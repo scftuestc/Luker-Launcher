@@ -336,6 +336,48 @@ def plan_window_placement(
     )
 
 
+@dataclass(frozen=True)
+class MonitorRefit:
+    """跨屏重排结果：目标显示器上的几何与新显示器签名。"""
+
+    placement: WindowPlacement
+    signature: tuple[int, int, int, int, int]
+
+
+def refit_window_to_monitor(
+    window: ctk.CTk | ctk.CTkToplevel,
+    *,
+    width: int,
+    height: int,
+    margin: int,
+    signature: tuple[int, int, int, int, int] | None,
+    minimum: tuple[int, int] | None = None,
+) -> MonitorRefit | None:
+    """显示器变化时按工作区重新规划并应用窗口几何；未变化返回 None。
+
+    调用方保存返回的签名，避免同一显示器的 Configure 事件反复重排。
+    设置窗口传 `minimum=None`，固定尺寸；日志窗口传最小尺寸。
+    """
+    monitor = get_monitor_info(hwnd=window.winfo_id())
+    monitor_signature = monitor.signature()
+    if monitor_signature == signature:
+        return None
+
+    scale = sync_window_scaling(window, monitor.scale)
+    placement = plan_window_placement(
+        width,
+        height,
+        monitor,
+        scale,
+        margin=margin,
+        minimum=minimum,
+        anchor="clamp",
+        current_position=(window.winfo_x(), window.winfo_y()),
+    )
+    window.geometry(placement.geometry)
+    return MonitorRefit(placement, monitor_signature)
+
+
 def sync_window_scaling(
     window: ctk.CTk | ctk.CTkToplevel,
     target_scale: float | None = None,

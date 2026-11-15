@@ -16,6 +16,7 @@ from luker_launcher.services.version import (
     UpdateTarget,
     VersionCheck,
 )
+from luker_launcher.ui import dpi as dpi_module
 from luker_launcher.ui import settings_window
 from luker_launcher.ui.dpi import MonitorInfo
 from luker_launcher.ui.settings_window import (
@@ -1115,8 +1116,8 @@ class SettingsMonitorFitTests(unittest.TestCase):
         window = self._make_window()
         monitor = MonitorInfo(0, 0, 1366, 728, 144)
         with (
-            patch.object(settings_window, "get_monitor_info", return_value=monitor),
-            patch.object(settings_window, "sync_window_scaling", return_value=1.5) as sync,
+            patch.object(dpi_module, "get_monitor_info", return_value=monitor),
+            patch.object(dpi_module, "sync_window_scaling", return_value=1.5) as sync,
         ):
             window._fit_to_current_monitor()
 
@@ -1131,8 +1132,8 @@ class SettingsMonitorFitTests(unittest.TestCase):
         monitor = MonitorInfo(0, 0, 1920, 1040, 96)
         window._monitor_signature = monitor.signature()
         with (
-            patch.object(settings_window, "get_monitor_info", return_value=monitor),
-            patch.object(settings_window, "sync_window_scaling") as sync,
+            patch.object(dpi_module, "get_monitor_info", return_value=monitor),
+            patch.object(dpi_module, "sync_window_scaling") as sync,
         ):
             window._fit_to_current_monitor()
 

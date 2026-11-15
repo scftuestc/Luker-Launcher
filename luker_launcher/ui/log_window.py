@@ -233,7 +233,7 @@ class LogWindow(ctk.CTk):
         self.protocol('WM_DELETE_WINDOW', self._on_close)
         self.bind('<Alt-F4>', lambda _event: self._on_close())
         # 按主屏工作区和当前缩放限制初始尺寸，避免 150% 下落入任务栏
-        self._resizer = WindowResizer(self, resizable=False)
+        self._resizer = WindowResizer(self)
         self._resizer.apply_initial_geometry()
 
         self._set_window_icon()

@@ -17,6 +17,7 @@ from luker_launcher.ui.dpi import (
     discard_window_scaling,
     get_monitor_info,
     plan_window_placement,
+    refit_window_to_monitor,
     sync_window_scaling,
 )
 from luker_launcher.ui.icons import theme_icon
@@ -331,23 +332,16 @@ class SettingsWindow(ctk.CTkToplevel):
         if self._destroyed or not self.winfo_exists():
             return
 
-        monitor = get_monitor_info(hwnd=self.winfo_id())
-        signature = monitor.signature()
-        if signature == self._monitor_signature:
-            return
-
-        self._monitor_signature = signature
-        scale = sync_window_scaling(self, monitor.scale)
-        placement = plan_window_placement(
-            SETTINGS_WIDTH,
-            SETTINGS_HEIGHT,
-            monitor,
-            scale,
+        result = refit_window_to_monitor(
+            self,
+            width=SETTINGS_WIDTH,
+            height=SETTINGS_HEIGHT,
             margin=SETTINGS_MARGIN,
-            anchor="clamp",
-            current_position=(self.winfo_x(), self.winfo_y()),
+            signature=self._monitor_signature,
         )
-        self.geometry(placement.geometry)
+        if result is None:
+            return
+        self._monitor_signature = result.signature
 
     def _on_destroy(self, event: tk.Event) -> None:
         if event.widget == self:

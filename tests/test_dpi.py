@@ -1,7 +1,9 @@
 import unittest
+from unittest.mock import patch
 
 import customtkinter as ctk
 
+from luker_launcher.ui import dpi
 from luker_launcher.ui.dpi import (
     MonitorInfo,
     centered_position,
@@ -12,6 +14,7 @@ from luker_launcher.ui.dpi import (
     fit_window_with_minimum,
     format_geometry,
     plan_window_placement,
+    refit_window_to_monitor,
 )
 
 
@@ -163,6 +166,89 @@ class WindowPlacementTests(unittest.TestCase):
                 1.0,
                 anchor="clamp",
             )
+
+
+class FakeRefitWindow:
+    def __init__(self, x: int = 1800, y: int = 900) -> None:
+        self.x = x
+        self.y = y
+        self.geometry_specs: list[str] = []
+
+    def winfo_id(self) -> int:
+        return 1
+
+    def winfo_x(self) -> int:
+        return self.x
+
+    def winfo_y(self) -> int:
+        return self.y
+
+    def geometry(self, spec: str) -> None:
+        self.geometry_specs.append(spec)
+
+
+class RefitWindowTests(unittest.TestCase):
+    def test_unchanged_monitor_returns_none_without_geometry(self):
+        monitor = MonitorInfo(0, 0, 1920, 1040, 96)
+        window = FakeRefitWindow()
+
+        with patch.object(dpi, 'get_monitor_info', return_value=monitor):
+            result = refit_window_to_monitor(
+                window,
+                width=600,
+                height=720,
+                margin=16,
+                signature=monitor.signature(),
+            )
+
+        self.assertIsNone(result)
+        self.assertEqual(window.geometry_specs, [])
+
+    def test_changed_monitor_applies_clamped_geometry(self):
+        monitor = MonitorInfo(0, 0, 1366, 728, 144)
+        window = FakeRefitWindow()
+
+        with (
+            patch.object(dpi, 'get_monitor_info', return_value=monitor),
+            patch.object(dpi, 'sync_window_scaling', return_value=1.5) as sync,
+        ):
+            result = refit_window_to_monitor(
+                window,
+                width=600,
+                height=720,
+                margin=16,
+                signature=(0, 0, 1920, 1040, 96),
+            )
+
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result.signature, monitor.signature())
+        self.assertEqual(result.placement.geometry, '600x464+458+24')
+        self.assertEqual(window.geometry_specs, ['600x464+458+24'])
+        sync.assert_called_once_with(window, 1.5)
+
+    def test_minimum_size_is_forwarded_to_planner(self):
+        monitor = MonitorInfo(0, 0, 1280, 672, 144)
+        window = FakeRefitWindow(x=0, y=0)
+
+        with (
+            patch.object(dpi, 'get_monitor_info', return_value=monitor),
+            patch.object(dpi, 'sync_window_scaling', return_value=1.5),
+        ):
+            result = refit_window_to_monitor(
+                window,
+                width=960,
+                height=640,
+                margin=24,
+                signature=None,
+                minimum=(700, 450),
+            )
+
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result.placement.minimum_width, 700)
+        self.assertEqual(result.placement.minimum_height, 416)
+        self.assertEqual(result.placement.geometry, '821x416+8+8')
 
 
 class CenterPositionTests(unittest.TestCase):
