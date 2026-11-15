@@ -5,7 +5,7 @@
 > **对应旧章节**：§4（2026-11-14 拆分前）
 > **内容**：已有实现、位置与复用注意事项
 > **更新时机**：新增/删除/迁移组件时
-> **事实截止**：2026-11-14
+> **事实截止**：2026-11-15
 > **权威性**：低于代码/测试/根 `README.md`；高于历史归档。
 > **导航**：[手册目录](README.md) · [文档总入口](../README.md) · [当前状态](../devlog/STATUS.md)
 
@@ -83,7 +83,8 @@
 | 显示器/缩放 | `get_monitor_info()`/`sync_window_scaling()` | `ui/dpi.py` | 不要自己调 GetDpiForWindow |
 | 窗口放置 | `plan_window_placement()` | `ui/dpi.py` | center/clamp/min size |
 | 几何字符串 | `format_geometry()` | `ui/dpi.py` | 负坐标 `+-100` |
-| 定尺/跨屏 | `WindowResizer` | `ui/resizing.py` | 日志窗口 `resizable=False` |
+| 固定根窗口定尺/跨屏 | `WindowResizer` | `ui/resizing.py` | 仅固定尺寸；日志窗口使用 |
+| 跨屏重排 | `refit_window_to_monitor()` | `ui/dpi.py` | 调用方保存显示器签名；设置/日志窗口共用 |
 | 动画步进 | `StepTicker` | `ui/motion.py` | generation 取消 |
 | 淡入淡出 | `WindowFade` | `ui/motion.py` | 只改 `-alpha` |
 | 调色板渐变 | `fade_palette()`/`ease_in_out_cubic()` | `ui/motion.py` | 主题切换 |

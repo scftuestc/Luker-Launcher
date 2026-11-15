@@ -5,7 +5,7 @@
 > **对应旧章节**：§8（2026-11-14 拆分前）
 > **内容**：测试布局、门禁、覆盖盲区、冒烟与测试数据规则
 > **更新时机**：测试命令/覆盖/门禁变化时
-> **事实截止**：2026-11-14
+> **事实截止**：2026-11-15
 > **权威性**：低于代码/测试/根 `README.md`；高于历史归档。
 > **导航**：[手册目录](README.md) · [文档总入口](../README.md) · [当前状态](../devlog/STATUS.md)
 
@@ -24,12 +24,12 @@
 | `test_config.py` | 35 | 归一化/BOM/路径/端口 |
 | `test_browser.py` | 33 | APPX/Edge/PWA/回退 |
 | `test_log_pipeline.py` | 30 | 队列/重放/控制器 |
-| `test_dpi.py` | 26 | 监视器/放置/缩放 |
+| `test_dpi.py` | 29 | 监视器/放置/缩放/跨屏重排 |
 | `test_log_search.py` | 26 | 搜索/高亮/调整 |
 | `test_log_window_theme.py` | 24 | 立绘/主题/DPI/动画 |
 | `test_ui_window_utils.py` | 22 | 模糊/圆角/拖动/字体 |
 | `test_application_process_coordinator.py` | 20 | 启停/路径/忙碌/线程失败 |
-| `test_ui_resizing.py` | 19 | 定尺/跨屏/拖拽 |
+| `test_ui_resizing.py` | 11 | 固定窗口定尺/跨屏 |
 | `test_application_lifecycle_coordinator.py` | 18 | ask/tray/exit/幂等 |
 | `test_ui_dispatch.py` | 18 | 合并/上限/control |
 | `test_ui_icons.py` | 18 | 图标渲染 |
@@ -43,7 +43,7 @@
 | `test_docs.py` | 1 | 文档结构校验器 |
 | 其余 | — | 日志存储/显示、进程、托盘键盘、主题、Win32 API |
 
-> 总计 **772**。`test_architecture.py` 不是可选检查。
+> 总计 **767**。`test_architecture.py` 不是可选检查。
 
 ### 8.2 门禁命令
 
@@ -61,9 +61,9 @@ check.bat
 
 ### 8.3 覆盖不足/需要人工
 
-- 真实 PyInstaller 构建后的 `_MEIPASS` 资源读取。
+- 真实 PyInstaller 构建后的 `_MEIPASS` 资源读取（2026-11-15 已手工验证，仍未自动化）。
 - 真实 125%/150%/200% Windows 设备观感。
-- 真实 npm 更新（单测是 fake Popen）。
+- 真实 npm 更新（2026-11-15 已在一次性副本手工验证；单测仍是 fake Popen）。
 - 真实托盘菜单/Explorer 重启/多显示器热插拔。
 - 真实进程强杀后的 Job Object 行为。
 - 托盘线程 `PostMessage` 失败等极端退出路径。

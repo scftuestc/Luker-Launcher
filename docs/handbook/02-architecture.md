@@ -5,7 +5,7 @@
 > **对应旧章节**：§2（2026-11-14 拆分前）
 > **内容**：分层依赖、模块地图、启动顺序、运行流程、线程与状态
 > **更新时机**：架构/启动/线程/流程变化时
-> **事实截止**：2026-11-14
+> **事实截止**：2026-11-15
 > **权威性**：低于代码/测试/根 `README.md`；高于历史归档。
 > **导航**：[手册目录](README.md) · [文档总入口](../README.md) · [当前状态](../devlog/STATUS.md)
 
@@ -81,7 +81,7 @@ main.py
 | `ui/settings_window.py` | 主题卡片、PWA、关闭行为、版本管理 | `SettingsWindow` |
 | `ui/dialogs.py` | 关闭选择、路径选择、首启引导 | `show_close_choice()`、`ensure_luker_path_configured()` |
 | `ui/dpi.py` | 显示器、窗口放置、缩放 | `plan_window_placement()`、`sync_window_scaling()` |
-| `ui/resizing.py` | 根窗口定尺、拖拽、跨屏 | `WindowResizer` |
+| `ui/resizing.py` | 固定根窗口定尺、跨屏 | `WindowResizer` |
 | `ui/motion.py` | 缓动、`StepTicker`、`WindowFade` | `StepTicker`、`WindowFade` |
 | `ui/window_utils.py` | DWM 模糊/圆角、拖动、字体 | `sync_window_blur()`、`bind_window_drag()` |
 | `ui/buttons.py` | 按钮角色/配色/创建 | `make_button()`、`button_colors()` |

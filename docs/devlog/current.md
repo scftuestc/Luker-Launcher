@@ -528,9 +528,57 @@
 
 - 下一条 `DEV-20261114-14`。
 
+<a id="dev-20261115-01"></a>
+#### DEV-20261115-01 | 完成构建、真实更新与跨屏重排验收
+
+| 字段 | 值 |
+|---|---|
+| 日期 | 2026-11-15 |
+| 分支 | ai-gijika |
+| 提交 | `24bc343`（代码）+ 本条 docs 提交 |
+| 类型 | test / refactor / chore |
+| 状态 | 已完成 |
+| 关联 | TODO-02–06、OPEN-02/03/04/05/06、ADR-09、HB-04 |
+| 证据等级 | [已验证] |
+
+**目标/背景**
+
+- 用户确认 TODO-02 已在真实 125%/150% 设备实测无问题，可验收。
+- 继续完成 TODO-03 完整构建冒烟、TODO-04 真实 npm 更新、TODO-05 固定窗口最终决策、TODO-06 跨屏重排去重。
+
+**改动**
+
+- `ui/resizing.py`：`WindowResizer` 改为固定尺寸窗口专用；删除 `resizable` 参数、边缘拖拽/光标、`EDGE_GRAB_PIXELS` 及对应 8 项测试。
+- `ui/dpi.py`：新增 `refit_window_to_monitor()`，统一显示器签名判断、缩放同步、`plan_window_placement(anchor="clamp")` 和 `geometry()`。
+- `ui/settings_window.py`、`ui/log_window.py`：跨屏适配改用共享函数；日志窗口构造不再传 `resizable=False`。
+- `tests/test_dpi.py` 新增 3 项重排测试；`tests/test_ui_resizing.py` 收敛为 11 项固定窗口测试；`tests/test_settings_window.py` 改测共享函数。
+- 未改 `launcher_config.json`、用户真实 Luker、npm 参数、窗口尺寸策略。
+
+**验证**
+
+- `check.bat`：通过，**767 tests / 74%**；ruff format/check、mypy 通过。
+- TODO-02：用户真实 125%/150% 设备实测无异常，验收通过。
+- TODO-03：`build.bat` 退出 0，exe 21,080,494 字节；`pyi-archive_viewer` 确认 `icon.ico`、`card.png`、`character.png`；隔离目录 + 假 Luker 启动，`node server.js` 正常，日志无资源加载错误/traceback；验证后恢复原根 exe，构建件保留在 `.zcode/build/todo03/`。
+- TODO-04：一次性合成 Luker 副本上执行真实 Git/npm（npm 11.19.0）：成功更新到 v2 并补装 `better_sqlite3.node`；目标 v3 的损坏 `package.json` 触发失败后回滚到 v1，依赖恢复且原生模块重新生成。用户主安装未触碰。
+- TODO-05/06：定向 94 项测试通过；固定窗口最小/最大尺寸锁定、跨屏重排、设置窗口重排均覆盖。
+- 代码提交 `24bc343`：GPG `G`，作者 `Yaoyao <jiayinyao24@outlook.com>`，无 AI 署名。
+
+**决策/风险**
+
+- TODO-05 按用户既有“固定日志窗口”决策执行：删除可缩放分支，不恢复拖拽缩放（ADR-09）。
+- 完整 PyInstaller 构建仍不在自动门禁（OPEN-03 保持已接受）；本次为发布前手工验证。
+- TODO-04 使用真实 git/npm 但非用户真实 Luker 安装；真实主安装更新仍需用户自行操作或另行授权。
+- 本轮未推送远程、未打标签、未 bump、未发布。
+
+**遗留/下一步**
+
+- TODO-01：发布 4.1 仍需用户确认；确认后才 bump/build/tag。
+- TODO-07/08/09 仍待开始。
+- 下一条 `DEV-20261115-02`。
+
 ---
 
-> 下一条日志 ID：`DEV-20261114-14`。追加后请更新 [`STATUS.md`](STATUS.md) 和 [`INDEX.md`](INDEX.md)；只有稳定知识变化时才改 [`../handbook/`](../handbook/README.md)。
+> 下一条日志 ID：`DEV-20261115-02`。追加后请更新 [`STATUS.md`](STATUS.md) 和 [`INDEX.md`](INDEX.md)；只有稳定知识变化时才改 [`../handbook/`](../handbook/README.md)。
 >
 > **追加点（本行之后）**：
 

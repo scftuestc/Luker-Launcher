@@ -10,10 +10,10 @@
 
 ## 1. 交接摘要（每次交接更新）
 
-- **当前状态**：`ai-gijika`（最后代码提交 `f3ffd54`；文档提交见 `git log`）；`origin/ai-gijika` 已同步；工作区 clean；772 tests / 75% / `check.bat` pass。
-- **最近完成**：文档体系拆分为 `handbook/`（稳定架构知识）+ `devlog/`（状态/日志）；01–04 归档合并为两册；新增根 `AGENTS.md` 固化 agent 开工说明；本地 12 个提交已推送到 `origin/ai-gijika`。
-- **当前阻塞**：`APP_VERSION` 仍为 4.0；HEAD 未 bump、未构建 exe、未在真实 125%/150% 设备验收；是否发布需用户确认。
-- **建议下一步**：先确认是否发布；若发布，按 `TODO-01` 做版本 bump + 构建 + 100%/125%/150% 验收。不要先做大重构。
+- **当前状态**：`ai-gijika`（最后代码提交 `24bc343`；文档提交见 `git log`）；`origin/ai-gijika` 停在 `dc89ef8`，本地新增提交未推送；工作区 clean；767 tests / 74% / `check.bat` pass。
+- **最近完成**：TODO-02 真实高 DPI 由用户验收；TODO-03 完整 exe 构建冒烟；TODO-04 一次性副本真实 npm 更新（含 SQLite 补装/失败回滚）；TODO-05 固定日志窗口删除可缩放分支；TODO-06 抽出 `refit_window_to_monitor()`。
+- **当前阻塞**：`APP_VERSION` 仍为 4.0；TODO-01 发布 bump/构建/发布尚未获用户确认。完整构建仍不在自动门禁（已手工验证）。
+- **建议下一步**：先确认 TODO-01 是否发布；不发布则继续 TODO-07/08/09。不要先做大重构。
 - **不要重复**：不要重新引入 GCL；不要恢复主题卡片悬停放大；不要加回座右铭；不要未经确认恢复日志窗口拖拽缩放；不要改 npm 参数；不要重建已删除的 `dev` 分支；不要恢复已拆分的单文件手册。
 - **文档入口**：先读 [`docs/README.md`](../README.md)；日常只写本目录（`current.md` + `STATUS.md`）；架构查 [`../handbook/`](../handbook/README.md)；历史查 [`archive/`](archive/README.md)。
 
@@ -38,16 +38,16 @@
 | 字段 | 当前值 | 更新时机 |
 |---|---|---|
 | 文档结构版本 | `5.0`（handbook + devlog 两类） | 结构调整时 |
-| 最后更新 | `2026-11-14` | 每次追加日志 |
-| 最新日志条目 | `DEV-20261114-13` | 每次追加日志 |
-| 下一条日志 ID | `DEV-20261114-14` | 每次追加日志 |
-| 代码分支 / 最后代码提交 | `ai-gijika` / `f3ffd54` | 每次任务开始/结束 |
-| 产品 / 代码修复提交 | 193 基线产品 + 3 代码修复 + 文档提交（见 `git log`） | 每次任务结束 |
+| 最后更新 | `2026-11-15` | 每次追加日志 |
+| 最新日志条目 | `DEV-20261115-01` | 每次追加日志 |
+| 下一条日志 ID | `DEV-20261115-02` | 每次追加日志 |
+| 代码分支 / 最后代码提交 | `ai-gijika` / `24bc343` | 每次任务开始/结束 |
+| 产品 / 代码修复提交 | 193 基线产品 + 4 代码提交（3 修复 + 1 重构）+ 文档提交（见 `git log`） | 每次任务结束 |
 | 标签 | 17 本地 / 16 远程；`v3.5` 仅本地 | 发布/标签变化时 |
 | 当前版本 | `APP_VERSION = 4.0` | 版本 bump 时 |
 | 工作区状态 | clean（文档改动随任务提交） | 每次任务结束 |
-| 质量基线 | 772 tests / 75% / `check.bat` pass | 每次任务结束 |
-| 历史归档 | 23 条已归档 + 当前 10 条；两册 + 00 快照 | 轮转时 |
+| 质量基线 | 767 tests / 74% / `check.bat` pass | 每次任务结束 |
+| 历史归档 | 23 条已归档 + 当前 13 条；两册 + 00 快照 | 轮转时 |
 
 ## 3. 开放问题与技术债（OPEN）
 
@@ -56,11 +56,7 @@
 | ID | 事项 | 影响 | 证据 | 建议 | 处置 |
 |---|---|---|---|---|---|
 | OPEN-01 | `APP_VERSION` 仍 4.0，HEAD 未构建 | 发布阻塞 | `config.py:25`、`version_info.txt` | 发布前 bump 4.1 + 构建 + 验证；先问用户 | tracked as TODO-01 |
-| OPEN-02 | 真实 125%/150% 未验收 | 视觉/DPI 风险 | 只有模拟截图 | 真实设备跑 `06-testing` §8.4 | tracked as TODO-02 |
-| OPEN-03 | 完整 PyInstaller 构建不在门禁 | 打包资源风险 | `tests/test_packaging.py` 只静态/批处理 | 发布前 `build.bat` + 启动检查 | tracked as TODO-03 |
-| OPEN-04 | 真实 npm 更新未验证 | 更新/回滚风险 | 单测 fake Popen | 一次性 Luker 副本验证 | tracked as TODO-04 |
-| OPEN-05 | `resizing.py` 可缩放分支是死代码 | 维护性 | 生产只 `log_window.py:242` `resizable=False` | 确认后删除或加注释 | tracked as TODO-05 |
-| OPEN-06 | 设置窗口与 `WindowResizer` 重复跨屏逻辑 | 维护性/重复逻辑 | `settings_window.py:329-350` / `resizing.py:119-159` | 抽 `refit_window_to_monitor()` | tracked as TODO-06 |
+| OPEN-03 | 完整 PyInstaller 构建不在门禁 | 打包资源风险 | `tests/test_packaging.py` 只静态/批处理 | 发布前 `build.bat` + 启动检查 | 已接受；2026-11-15 手工验证通过 |
 | OPEN-07 | `clear_scroll_bindings` 清全局绑定 | 其他滚动区失效 | `settings_window.py:110-119` | 保留单设置窗口不变量；CTk 升级后实例级解绑 | tracked as TODO-07 |
 | OPEN-08 | `_ThemeCardHighlight` 自建动画状态机 | 重复实现 | `settings_window.py:153-215`；已有 `StepTicker` | 下次改动画时复用 | tracked as TODO-08 |
 | OPEN-09 | `settings_window.py` 1369 行、`log_window.py` 1294 行 | 维护性 | 文件规模 | 只在下次必然修改时小步提取 | tracked as TODO-09 |
@@ -85,6 +81,11 @@
 | `dev` 分支删除 | `157f22a` / 2026-11-14 | 已删除 |
 | CTk 私有访问集中（OPEN-10） | `f3ffd54` / 2026-11-14 | 已完成，架构测试锁定 |
 | 单文件手册拆分（本次） | 2026-11-14 | 已拆为 `handbook/` + `devlog/`，不要恢复 |
+| 真实 125%/150% 验收 | 用户实测 / 2026-11-15 | 已通过，无异常 |
+| 完整 exe 构建冒烟 | `24bc343` / 2026-11-15 | `build.bat` 0；资源与启动通过 |
+| 真实 npm 更新（含 SQLite） | `24bc343` / 2026-11-15 | 一次性副本成功/回滚/补装通过 |
+| `resizing.py` 可缩放死代码 | `24bc343` / 2026-11-15 | 已删除 |
+| 跨屏重复逻辑 | `24bc343` / 2026-11-15 | 已抽 `refit_window_to_monitor()` |
 
 ## 4. 行动队列（TODO）
 
@@ -93,11 +94,11 @@
 | ID | 关联 OPEN | 优先级 | 任务 | 验收标准 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
 | TODO-01 | OPEN-01 | P1 | 发布验证 4.1 | bump + `build.bat` + 100/125/150% 主题/立绘/日志/设置正常 + 资源可读 | 用户确认发布 | 待确认 |
-| TODO-02 | OPEN-02 | P2 | 真实高 DPI 验收 | 真实 125/150% 设备跑 `06-testing` §8.4；记录截图/尺寸 | 设备 | 待开始 |
-| TODO-03 | OPEN-03 | P2 | 完整 exe 构建冒烟 | `build.bat` 0；`_MEIPASS` 资源存在；启动无资源告警 | PyInstaller | 待开始 |
-| TODO-04 | OPEN-04 | P2 | 真实 npm 更新（含 SQLite 扩展） | 一次性副本；成功/失败回滚/依赖恢复；原生模块缺失时补装成功；不动主安装 | 用户授权副本 | 待开始 |
-| TODO-05 | OPEN-05 | P3 | 固定日志窗口最终决策 | 用户确认；若否删除 `resizable=True` 分支及测试 | 产品确认 | 待确认 |
-| TODO-06 | OPEN-06 | P3 | 抽 `refit_window_to_monitor()` | 两窗口共用；行为不变；补测试 | 无 | 待开始 |
+| TODO-02 | — | P2 | 真实高 DPI 验收 | 真实 125/150% 设备跑 `06-testing` §8.4；记录截图/尺寸 | 设备 | 已完成 |
+| TODO-03 | OPEN-03 | P2 | 完整 exe 构建冒烟 | `build.bat` 0；`_MEIPASS` 资源存在；启动无资源告警 | PyInstaller | 已完成 |
+| TODO-04 | — | P2 | 真实 npm 更新（含 SQLite 扩展） | 一次性副本；成功/失败回滚/依赖恢复；原生模块缺失时补装成功；不动主安装 | 用户授权副本 | 已完成 |
+| TODO-05 | — | P3 | 固定日志窗口最终决策 | 用户确认；删除 `resizable=True` 分支及测试 | 产品确认 | 已完成 |
+| TODO-06 | — | P3 | 抽 `refit_window_to_monitor()` | 两窗口共用；行为不变；补测试 | 无 | 已完成 |
 | TODO-07 | OPEN-07 | P3 | 滚动绑定实例级解绑 | 关闭设置窗口不影响其他滚动区；补测试 | CTk 方案 | 待开始 |
 | TODO-08 | OPEN-08 | P3 | 复用 `StepTicker` 统一悬停动画 | 颜色过渡不变；少一套状态机 | 无 | 待开始 |
 | TODO-09 | OPEN-09 | P3 | 大 UI 文件按需小步提取 | 只在必然修改时做；行为不变；先补测试 | 实际需求 | 待开始 |
@@ -123,6 +124,7 @@
 | 2026-11-14 | 3.0 | ZCode | 精简主文档；完整细节归档 |
 | 2026-11-14 | 4.0 | 文档维护 | 迁入 `docs/` 并纳入 Git；拆 00–04 分册 |
 | 2026-11-14 | 5.0 | 文档维护 | 拆为 `handbook/`（HB-01–07）+ `devlog/`（STATUS/current/INDEX/archive）；01–04 归档合并为 01–02；移除单文件手册 |
+| 2026-11-15 | 5.1 | ZCode | TODO-02–06 验收；固定窗口删除可缩放分支；跨屏重排抽 `refit_window_to_monitor()`；基线 767/74 |
 
 **勘误（只追加，不改旧日志正文）**：
 
