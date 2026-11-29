@@ -628,9 +628,59 @@
 - TODO-01 发布 4.1 仍需用户确认；TODO-07/08/09 待开始。
 - 下一条 `DEV-20261129-02`。
 
+<a id="dev-20261129-02"></a>
+#### DEV-20261129-02 | 更新 DeepSeek/Claude 立绘并适配克己橙配色
+
+| 字段 | 值 |
+|---|---|
+| 日期 | 2026-11-29 |
+| 分支 | ai-gijika |
+| 提交 | `3d51bc5`（代码/资产）+ 本条 docs 提交 |
+| 类型 | feat |
+| 状态 | 已完成 |
+| 关联 | 用户需求、HB-02、HB-04、HB-06 |
+| 证据等级 | [已验证] |
+
+**目标/背景**
+
+- 用户提供 DeepSeek、Claude 各两张 3840×3840 立绘：`zt.png` 用于主题卡片，`rz.png` 用于日志窗口右侧立绘。
+- DeepSeek 卡片/日志立绘替换；Claude 新增主题图片；克己橙主题颜色适配 Claude 的橙红/近黑/奶白。
+- 用户确认：无原生透明版，由开发侧去背景；日志图裁 3:4；两套卡片图都加 5% 透明边缘淡出。
+
+**改动**
+
+- 资产预处理：DeepSeek `zt/rz`、Claude `zt` 为 RGB 棋盘格背景，按 HSV 背景键控去背并做 1px 边缘收缩/羽化；Claude `rz` 保留原 alpha。
+- 卡片：1024×1024 RGBA，四边 5% 线性 alpha 淡出；日志：中心裁 3:4 后 1056×1408 RGBA，3% 圆角。
+- 输出：覆盖 `assets/deepseek/card.png`、`assets/deepseek/character.png`；新增 `assets/claude/card.png`、`assets/claude/character.png`。
+- `theme.py`：`keji_orange` 增加 `card_image`/`log_image`；配色改为 `bg #12100e`、`card #1b1714`、`card_hover #261f1b`、`border #4a2b21`、`text #fff4ea`、`text_dim #e2c6b4`、`text_muted #a88876`、`accent #f05020`、`on_accent #1a0a05`、`warning #fbbf24`。
+- `launcher.spec`：加入 Claude 两张图片；`test_packaging.py`、`test_paths.py`、`test_theme.py`、`test_theme_assets.py` 同步。
+
+**验证**
+
+- `check.bat`：通过，**769 tests / 74%**；ruff format/check、mypy 通过。
+- 素材测试：两套卡片 1024×1024、日志 1056×1408、RGBA；卡片四边 alpha 中点 ≤16、中心 >200；日志四角 ≤8、中心 >200。
+- 临时配置截图（100%）：设置页两套卡片均显示新立绘，无棋盘格/灰底；日志窗口无忧蓝、克己橙均正常显示右侧立绘，左渐隐和圆角正常。
+- CTk 缩放 125%/150% 截图：克己橙卡片、文字、边框无重叠/裁切；真实设备仍由用户验收。
+- `build.bat` 退出 0，根目录 exe 24,789,391 字节，SHA256 `47f6e11c1637f8c949571a6b9cdd718c90223ede11c811ce2814ac6ea18ad327`。
+- `pyi-archive_viewer` 确认 4 张 PNG 均已打包；隔离目录 + 假 Luker 以克己橙启动，进程存活，日志无资源加载错误或 traceback。
+- 代码/资产提交 `3d51bc5`：GPG `G`，作者 `Yaoyao <jiayinyao24@outlook.com>`，无 AI 署名。
+
+**决策/风险**
+
+- 删除的棋盘格区域由 HSV 背景键控生成 alpha；原始素材仍保留在忽略的 `AI-gijika/`，未修改。
+- 日志图中心裁 3:4 会裁掉左右各约 12.5%，以换取填满右侧面板；后续素材最好直接按 3:4 构图。
+- 卡片/日志源图保留较高分辨率；200% DPI 下仍有足够像素，后续新素材建议不小于 1024×1024 / 1056×1408。
+- 本轮未推送、未打标签、未 bump、未发布。
+
+**遗留/下一步**
+
+- 用户运行根目录新 exe 验收两套主题。
+- TODO-01 发布 4.1 仍需用户确认；TODO-07/08/09 待开始。
+- 下一条 `DEV-20261129-03`。
+
 ---
 
-> 下一条日志 ID：`DEV-20261129-02`。追加后请更新 [`STATUS.md`](STATUS.md) 和 [`INDEX.md`](INDEX.md)；只有稳定知识变化时才改 [`../handbook/`](../handbook/README.md)。
+> 下一条日志 ID：`DEV-20261129-03`。追加后请更新 [`STATUS.md`](STATUS.md) 和 [`INDEX.md`](INDEX.md)；只有稳定知识变化时才改 [`../handbook/`](../handbook/README.md)。
 >
 > **追加点（本行之后）**：
 

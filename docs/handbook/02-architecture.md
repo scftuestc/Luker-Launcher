@@ -158,7 +158,8 @@ main.py
 - `PRESET_THEMES` 存颜色 + 元数据；`get_theme_colors()` 只返回颜色键。
 - 日志窗口 128ms 调色板渐变；设置窗口淡出 64ms → 重建 → 淡入 64ms；托盘菜单重建并保留选中/焦点。
 - 当前 4 套：`keji_orange`（克己橙）、`jingfen_purple`（精分紫）、`dagong_white`（打工白）、`deepseek`（无忧蓝）。
-- `dagong_white` 固定关闭毛玻璃；`deepseek` 唯一带卡片/立绘图片；无 `card_image` 的主题卡片留空。
+- `dagong_white` 固定关闭毛玻璃；`keji_orange`、`deepseek` 带卡片/立绘图片；无 `card_image` 的主题卡片留空。
+- 图片资源：卡片 1024×1024、日志立绘 1056×1408；卡片 5% 边缘淡出，日志立绘 3% 圆角和左侧渐隐。
 - 设置页主题卡 2 列 × 2 行，卡片内立绘 200×200 逻辑像素。
 - 旧 ID 迁移：`ocean_cyan→deepseek`；`deep_blue/summer→keji_orange`；`rose_pink/crimson/purple_night/forest_green→jingfen_purple`；`cloud_gray/warm_orange/bright_white/mist_gray→dagong_white`。
 

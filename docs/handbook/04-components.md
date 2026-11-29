@@ -41,6 +41,7 @@
 | 颜色运算 | `shade_color()`/`mix_color()`/`is_light_color()` | `theme.py` | 不要自己写 hex 解析 |
 | 模糊能力 | `theme_supports_blur()` | `theme.py` | 打工白固定关闭 |
 | 旧主题迁移 | `LEGACY_THEME_ALIASES` | `theme.py` | 配置读取自动迁移 |
+| 主题图片 | `theme_card_image()`/`theme_log_image()` | `ui/theme_assets.py` | 按 `card_image`/`log_image` 加载，缺失回退 |
 | 程序/资源路径 | `get_app_dir()`/`resource_path()` | `paths.py` | 打包后在 `_MEIPASS` |
 | 尺寸/字号 | `ui/tokens.py` | `ui/tokens.py` | 优先用令牌 |
 
