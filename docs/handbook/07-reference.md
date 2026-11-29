@@ -36,9 +36,9 @@
 | `luker_path` | string | `""` | Luker 根目录，需含 `Start.bat` + `server.js` |
 | `sillytavern_path` | string | 无 | 旧版兼容，写入新键后清理 |
 | `use_pwa_mode` | bool | `false` | 沉浸应用模式 |
-| `blur_enabled` | bool | `true` | 毛玻璃；雾灰固定关闭 |
+| `blur_enabled` | bool | `true` | 毛玻璃；打工白固定关闭 |
 | `close_behavior` | string | `"ask"` | `ask`/`tray`/`exit` |
-| `theme` | string | `"summer"` | 主题 ID；旧 ID 自动迁移 |
+| `theme` | string | `"keji_orange"` | 主题 ID；旧 ID 自动迁移 |
 | `pwa_app_id` | string | `""` | Edge PWA App ID（可选） |
 | `pwa_appx_family_name` | string | `""` | APPX PackageFamilyName（可选） |
 

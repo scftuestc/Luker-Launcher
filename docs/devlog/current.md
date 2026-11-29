@@ -576,9 +576,61 @@
 - TODO-07/08/09 仍待开始。
 - 下一条 `DEV-20261115-02`。
 
+<a id="dev-20261129-01"></a>
+#### DEV-20261129-01 | 主题精简为 4 套并放大主题卡片
+
+| 字段 | 值 |
+|---|---|
+| 日期 | 2026-11-29 |
+| 分支 | ai-gijika |
+| 提交 | `4070e58`（代码）+ 本条 docs 提交 |
+| 类型 | feat |
+| 状态 | 已完成 |
+| 关联 | 用户需求、HB-02、HB-04、HB-06、HB-07 |
+| 证据等级 | [已验证] |
+
+**目标/背景**
+
+- 用户确认：删除森林、玫瑰两套主题；`summer/purple_night/mist_gray` 的内部 ID 和显示名全部改为克己橙/精分紫/打工白；删除主题的旧配置统一回落到精分紫；非图片主题不再显示色块；只放大设置页卡片立绘，不改日志窗口立绘。
+- 新名称对应未来 AI 智能体素材；本次不新增素材或占位图。
+
+**改动**
+
+- `theme.py`：`PRESET_THEMES` 从 6 套减为 4 套（`keji_orange`、`jingfen_purple`、`dagong_white`、`deepseek`），颜色值不变；`DEFAULT_THEME='keji_orange'`；`BLUR_DISABLED_THEMES={'dagong_white'}`。
+- `theme.py`：`LEGACY_THEME_ALIASES` 覆盖全部旧 ID；`deep_blue/summer→keji_orange`，`purple_night/forest_green/crimson/rose_pink→jingfen_purple`，`mist_gray/cloud_gray/warm_orange/bright_white→dagong_white`。
+- `theme.py`：删除 `THEME_SWATCH_KEYS`、`theme_swatch_colors()` 及色块类型；卡片不再有非图片主题的色块预览。
+- `ui/tokens.py`：新增 `THEME_CARD_COLUMNS=2`；卡片高度 168→248，预览区 106→200，立绘 100→200；移除 `SWATCH_HEIGHT`、`RADIUS_SWATCH`。
+- `ui/settings_window.py`：主题卡改为 2 列 × 2 行；无 `card_image` 时留空；删除 `_build_theme_swatches()`。
+- `ui/icons.py`：删除仅森林/玫瑰使用的 `tree`、`rose` 图标分支与类型。
+- `README.md`、`docs/handbook/01/02/04/06/07`：同步主题名称、ID、迁移、测试数量与卡片尺寸。
+
+**验证**
+
+- `check.bat`：通过，**768 tests / 74%**；ruff format/check、mypy 通过。
+- 定向测试 205 项通过；新增主题集合/名称/迁移/卡片令牌断言，删除色块测试。
+- 临时配置打开真实设置窗口截图（`600×720`）：2×2 卡片，克己橙/精分紫/打工白/无忧蓝名称正确；DeepSeek 立绘 200×200，其余留空；选中边框、点击切换正常。
+- PyInstaller：用户关闭占用的启动器后，`build.bat` 退出 0，根目录 exe 21,082,143 字节，SHA256 `7f6cc387ce94a4324a62b6de83136f6738d7e5a6632756b8d4014279ac539bc1`；此前同一代码在 `.zcode/build/theme-cards/` 也构建成功。
+- `pyi-archive_viewer` 确认 `icon.ico`、`card.png`、`character.png` 已打包。
+- 隔离目录 + 假 Luker 启动新 exe：进程存活，日志仅启动/DPI 信息，无资源加载错误或 traceback；主窗口按设计隐藏到托盘。
+- 代码提交 `4070e58`：GPG `G`，作者 `Yaoyao <jiayinyao24@outlook.com>`，无 AI 署名。
+
+**决策/风险**
+
+- 内部 ID 使用拼音 slug（`keji_orange`/`jingfen_purple`/`dagong_white`），与显示名一一对应；旧 ID 全部走迁移。
+- 删除主题统一回落精分紫；`rose_pink` 不再经过 `crimson` 二次映射。
+- 200% DPI 下 200 逻辑像素立绘约 400 物理像素，现有 320×320 `card.png` 会轻微放大；100/125/150% 清晰。后续素材建议 1:1 且不小于 640×640。
+- 根目录 exe 已用新构建替换；旧 exe 备份在 `.zcode/backup/theme-cards/`。
+- 本轮未推送、未打标签、未 bump、未发布。
+
+**遗留/下一步**
+
+- 用户运行根目录新 exe 检查主题卡效果。
+- TODO-01 发布 4.1 仍需用户确认；TODO-07/08/09 待开始。
+- 下一条 `DEV-20261129-02`。
+
 ---
 
-> 下一条日志 ID：`DEV-20261115-02`。追加后请更新 [`STATUS.md`](STATUS.md) 和 [`INDEX.md`](INDEX.md)；只有稳定知识变化时才改 [`../handbook/`](../handbook/README.md)。
+> 下一条日志 ID：`DEV-20261129-02`。追加后请更新 [`STATUS.md`](STATUS.md) 和 [`INDEX.md`](INDEX.md)；只有稳定知识变化时才改 [`../handbook/`](../handbook/README.md)。
 >
 > **追加点（本行之后）**：
 

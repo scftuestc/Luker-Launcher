@@ -64,7 +64,7 @@ main.py
 | `application/update_coordinator.py` | 检查缓存、序号、更新、进度 | `UpdateCoordinator` |
 | `application/lifecycle_coordinator.py` | 关闭行为、退出、幂等 shutdown | `LifecycleCoordinator` |
 | `config.py` | 配置读写/归一化/通知/端口缓存/路径校验 | `config`、`Config` |
-| `theme.py` | 6 套主题元数据/颜色、旧 ID 迁移、颜色数学 | `PRESET_THEMES`、`get_theme_colors()` |
+| `theme.py` | 4 套主题元数据/颜色、旧 ID 迁移、颜色数学 | `PRESET_THEMES`、`get_theme_colors()` |
 | `paths.py` | exe 目录 vs `_MEIPASS` | `get_app_dir()`、`resource_path()` |
 | `infrastructure/win32.py` | 集中声明 Win32 `argtypes/restype` | `user32`、`kernel32`、`dwmapi`、`shell32` |
 | `infrastructure/logging_setup.py` | 文件日志、异常钩子、UI sink | `setup_logging()`、`add_ui_log_sink()` |
@@ -157,9 +157,10 @@ main.py
 
 - `PRESET_THEMES` 存颜色 + 元数据；`get_theme_colors()` 只返回颜色键。
 - 日志窗口 128ms 调色板渐变；设置窗口淡出 64ms → 重建 → 淡入 64ms；托盘菜单重建并保留选中/焦点。
-- 当前 6 套：`summer`、`purple_night`、`forest_green`、`mist_gray`、`deepseek`、`crimson`。
-- `mist_gray` 固定关闭毛玻璃；`deepseek` 唯一带卡片/立绘图片。
-- 旧 ID 迁移：`ocean_cyan→deepseek`、`deep_blue→summer`、`rose_pink→crimson`、`cloud_gray/warm_orange/bright_white→mist_gray`。
+- 当前 4 套：`keji_orange`（克己橙）、`jingfen_purple`（精分紫）、`dagong_white`（打工白）、`deepseek`（无忧蓝）。
+- `dagong_white` 固定关闭毛玻璃；`deepseek` 唯一带卡片/立绘图片；无 `card_image` 的主题卡片留空。
+- 设置页主题卡 2 列 × 2 行，卡片内立绘 200×200 逻辑像素。
+- 旧 ID 迁移：`ocean_cyan→deepseek`；`deep_blue/summer→keji_orange`；`rose_pink/crimson/purple_night/forest_green→jingfen_purple`；`cloud_gray/warm_orange/bright_white/mist_gray→dagong_white`。
 
 **DPI/窗口**
 

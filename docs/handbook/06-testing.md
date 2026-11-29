@@ -43,7 +43,7 @@
 | `test_docs.py` | 1 | 文档结构校验器 |
 | 其余 | — | 日志存储/显示、进程、托盘键盘、主题、Win32 API |
 
-> 总计 **767**。`test_architecture.py` 不是可选检查。
+> 总计 **768**。`test_architecture.py` 不是可选检查。
 
 ### 8.2 门禁命令
 

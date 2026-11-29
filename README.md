@@ -50,7 +50,7 @@
 右键托盘 → **设置**：
 
 - 🎨 主题切换
-- 🪟 毛玻璃效果开关（雾灰主题不提供）
+- 🪟 毛玻璃效果开关（打工白主题不提供）
 - 🌐 沉浸应用模式
 - 🚪 关闭日志窗口时的行为
 - 📁 Luker 管理（启动路径与版本）
@@ -72,7 +72,7 @@
 | :--- | :--- |
 | `luker_path` | Luker 启动根目录（含 `Start.bat` 和 `server.js`） |
 | `use_pwa_mode` | 沉浸应用模式（PWA） |
-| `blur_enabled` | 毛玻璃效果（雾灰主题固定关闭） |
+| `blur_enabled` | 毛玻璃效果（打工白主题固定关闭） |
 | `close_behavior` | `ask` 询问 / `tray` 隐藏到托盘 / `exit` 退出 |
 | `theme` | 主题 ID |
 | `pwa_app_id` | Edge PWA App ID（可选） |

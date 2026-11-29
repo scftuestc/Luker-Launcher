@@ -39,13 +39,12 @@
 | 路径校验 | `config.is_valid_luker_path()` | `config.py` | 要求两个普通文件 |
 | 主题颜色 | `get_theme_colors()` | `theme.py` | 渐变只用颜色副本 |
 | 颜色运算 | `shade_color()`/`mix_color()`/`is_light_color()` | `theme.py` | 不要自己写 hex 解析 |
-| 主题色块 | `theme_swatch_colors()` | `theme.py` | 设置页卡片 |
-| 模糊能力 | `theme_supports_blur()` | `theme.py` | 雾灰固定关闭 |
+| 模糊能力 | `theme_supports_blur()` | `theme.py` | 打工白固定关闭 |
 | 旧主题迁移 | `LEGACY_THEME_ALIASES` | `theme.py` | 配置读取自动迁移 |
 | 程序/资源路径 | `get_app_dir()`/`resource_path()` | `paths.py` | 打包后在 `_MEIPASS` |
 | 尺寸/字号 | `ui/tokens.py` | `ui/tokens.py` | 优先用令牌 |
 
-**新增主题检查**：`PRESET_THEMES`（颜色 + name/short_name/icon）→ 需要时 `THEME_SWATCH_KEYS`、`LEGACY_THEME_ALIASES`、`BLUR_DISABLED_THEMES` → 图片资源 → `launcher.spec` datas → `tests/test_packaging.py` 期望值 → 设置页/日志窗口视觉验证。
+**新增主题检查**：`PRESET_THEMES`（颜色 + name/short_name/icon）→ 需要时 `LEGACY_THEME_ALIASES`、`BLUR_DISABLED_THEMES`、`card_image` → 图片资源 → `launcher.spec` datas → `tests/test_packaging.py` 期望值 → 设置页/日志窗口视觉验证。
 
 **版本 bump 检查**：`config.APP_VERSION` 与 `version_info.txt` 必须同步；`tests/test_version.py` 校验；发布前按 [当前状态](../devlog/STATUS.md) 的发布检查。
 
