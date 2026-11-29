@@ -9,6 +9,13 @@ from luker_launcher.ui import theme_assets
 
 DEEPSEEK_CARD = "luker_launcher/assets/deepseek/card.png"
 DEEPSEEK_CHARACTER = "luker_launcher/assets/deepseek/character.png"
+CLAUDE_CARD = "luker_launcher/assets/claude/card.png"
+CLAUDE_CHARACTER = "luker_launcher/assets/claude/character.png"
+
+BUNDLED_THEME_ASSETS = {
+    "deepseek": (DEEPSEEK_CARD, DEEPSEEK_CHARACTER),
+    "claude": (CLAUDE_CARD, CLAUDE_CHARACTER),
+}
 
 
 class ThemeAssetTests(unittest.TestCase):
@@ -73,52 +80,58 @@ class ThemeAssetTests(unittest.TestCase):
             self.assertIsNone(theme_assets.theme_card_image({}))
             self.assertIsNone(theme_assets.theme_log_image({}))
 
-    def test_bundled_deepseek_assets_have_expected_shape(self):
-        card = theme_assets.load_theme_image(DEEPSEEK_CARD)
-        character = theme_assets.load_theme_image(DEEPSEEK_CHARACTER)
+    def test_bundled_theme_assets_have_expected_shape(self):
+        for theme, (card_path, character_path) in BUNDLED_THEME_ASSETS.items():
+            with self.subTest(theme=theme):
+                card = theme_assets.load_theme_image(card_path)
+                character = theme_assets.load_theme_image(character_path)
 
-        self.assertIsNotNone(card)
-        self.assertIsNotNone(character)
-        self.assertGreaterEqual(card.width, 256)
-        self.assertLessEqual(card.width, 512)
-        self.assertLessEqual(abs(card.width - card.height), 2)
-        self.assertGreaterEqual(character.width, 384)
-        self.assertLessEqual(character.width, 768)
-        self.assertAlmostEqual(character.width / character.height, 3 / 4, delta=0.02)
-        self.assertEqual(card.mode, "RGBA")
-        self.assertEqual(character.mode, "RGBA")
-        self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
-        self.assertGreaterEqual(character.getchannel("A").getextrema()[1], 200)
+                self.assertIsNotNone(card)
+                self.assertIsNotNone(character)
+                self.assertGreaterEqual(card.width, 768)
+                self.assertLessEqual(card.width, 1536)
+                self.assertLessEqual(abs(card.width - card.height), 2)
+                self.assertGreaterEqual(character.width, 768)
+                self.assertLessEqual(character.width, 1536)
+                self.assertAlmostEqual(character.width / character.height, 3 / 4, delta=0.02)
+                self.assertEqual(card.mode, "RGBA")
+                self.assertEqual(character.mode, "RGBA")
+                self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
+                self.assertGreaterEqual(character.getchannel("A").getextrema()[1], 200)
 
     def test_card_art_fades_out_on_all_four_edges(self):
-        card = theme_assets.load_theme_image(DEEPSEEK_CARD)
-        self.assertIsNotNone(card)
-        alpha = card.getchannel("A")
-        width, height = card.size
+        for theme, (card_path, _character_path) in BUNDLED_THEME_ASSETS.items():
+            with self.subTest(theme=theme):
+                card = theme_assets.load_theme_image(card_path)
+                self.assertIsNotNone(card)
+                alpha = card.getchannel("A")
+                width, height = card.size
 
-        for point in (
-            (0, height // 2),
-            (width - 1, height // 2),
-            (width // 2, 0),
-            (width // 2, height - 1),
-        ):
-            self.assertLessEqual(alpha.getpixel(point), 16, point)
-        self.assertGreater(alpha.getpixel((width // 2, height // 2)), 200)
+                for point in (
+                    (0, height // 2),
+                    (width - 1, height // 2),
+                    (width // 2, 0),
+                    (width // 2, height - 1),
+                ):
+                    self.assertLessEqual(alpha.getpixel(point), 16, point)
+                self.assertGreater(alpha.getpixel((width // 2, height // 2)), 200)
 
     def test_character_art_has_rounded_transparent_corners(self):
-        character = theme_assets.load_theme_image(DEEPSEEK_CHARACTER)
-        self.assertIsNotNone(character)
-        alpha = character.getchannel("A")
-        width, height = character.size
+        for theme, (_card_path, character_path) in BUNDLED_THEME_ASSETS.items():
+            with self.subTest(theme=theme):
+                character = theme_assets.load_theme_image(character_path)
+                self.assertIsNotNone(character)
+                alpha = character.getchannel("A")
+                width, height = character.size
 
-        for point in (
-            (0, 0),
-            (width - 1, 0),
-            (0, height - 1),
-            (width - 1, height - 1),
-        ):
-            self.assertLessEqual(alpha.getpixel(point), 8, point)
-        self.assertGreater(alpha.getpixel((width // 2, height // 2)), 200)
+                for point in (
+                    (0, 0),
+                    (width - 1, 0),
+                    (0, height - 1),
+                    (width - 1, height - 1),
+                ):
+                    self.assertLessEqual(alpha.getpixel(point), 8, point)
+                self.assertGreater(alpha.getpixel((width // 2, height // 2)), 200)
 
 
 if __name__ == "__main__":

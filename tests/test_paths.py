@@ -13,10 +13,13 @@ class SourcePathTests(unittest.TestCase):
         self.assertEqual(paths.get_app_dir(), root)
         self.assertEqual(paths.get_bundle_dir(), root)
         self.assertTrue(paths.resource_path("icon.ico").is_file())
-        self.assertTrue(paths.resource_path("luker_launcher/assets/deepseek/card.png").is_file())
-        self.assertTrue(
-            paths.resource_path("luker_launcher/assets/deepseek/character.png").is_file()
-        )
+        for asset in (
+            "luker_launcher/assets/deepseek/card.png",
+            "luker_launcher/assets/deepseek/character.png",
+            "luker_launcher/assets/claude/card.png",
+            "luker_launcher/assets/claude/character.png",
+        ):
+            self.assertTrue(paths.resource_path(asset).is_file(), asset)
 
 
 class FrozenPathTests(unittest.TestCase):

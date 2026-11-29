@@ -119,6 +119,16 @@ class ThemeTests(unittest.TestCase):
             "luker_launcher/assets/deepseek/character.png",
         )
 
+    def test_keji_orange_theme_declares_card_and_log_art(self):
+        theme = PRESET_THEMES["keji_orange"]
+
+        self.assertEqual(theme["short_name"], "克己橙")
+        self.assertEqual(theme["card_image"], "luker_launcher/assets/claude/card.png")
+        self.assertEqual(
+            theme["log_image"],
+            "luker_launcher/assets/claude/character.png",
+        )
+
     def test_returned_theme_is_a_copy(self):
         colors = get_theme_colors(DEFAULT_THEME)
         colors["bg"] = "#000000"
