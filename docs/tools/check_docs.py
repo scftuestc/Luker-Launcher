@@ -39,11 +39,13 @@ REQUIRED = [
     ARCHIVE / "00-detailed-handbook-2026-11-14.md",
     ARCHIVE / "01-v1.0-v3.3.md",
     ARCHIVE / "02-v3.4-v4.0.md",
+    ARCHIVE / "03-docs-workflow-2026-11-14.md",
 ]
 
 ARCHIVE_COUNTS = {
     "01-v1.0-v3.3.md": 13,
     "02-v3.4-v4.0.md": 10,
+    "03-docs-workflow-2026-11-14.md": 12,
 }
 DEV_RE = r"DEV-\d{8}-\d{2}"
 
@@ -75,13 +77,10 @@ def check_control(current: str, status: str) -> str | None:
         return "current.md has no DEV entries"
     if len(ids) != len(set(ids)):
         return "duplicate DEV IDs in current.md"
-    latest = re.search(rf"\| 最新日志条目 \| `({DEV_RE})` \|", status)
-    next_id = re.search(rf"\| 下一条日志 ID \| `({DEV_RE})` \|", status)
-    if latest is None or next_id is None:
-        return "STATUS.md control table latest/next missing"
-    if ids[-1] != latest.group(1):
-        return f"last DEV {ids[-1]} != STATUS latest {latest.group(1)}"
-    last_date, last_nn = latest.group(1)[4:12], int(latest.group(1)[-2:])
+    next_id = re.search(rf"\*\*下一条日志\*\*：`({DEV_RE})`", status)
+    if next_id is None:
+        return "STATUS.md next DEV ID missing"
+    last_date, last_nn = ids[-1][4:12], int(ids[-1][-2:])
     next_date, next_nn = next_id.group(1)[4:12], int(next_id.group(1)[-2:])
     if next_date == last_date:
         expected = last_nn + 1
@@ -114,8 +113,9 @@ def check_index(current: str, index: str) -> str | None:
     if live_ids != current_ids:
         return f"INDEX current rows {live_ids} != current.md {current_ids}"
     archived_ids = table_dev_ids(archived_block)
-    if len(archived_ids) != 23:
-        return f"INDEX archived rows {len(archived_ids)} != 23"
+    expected_archived = sum(ARCHIVE_COUNTS.values())
+    if len(archived_ids) != expected_archived:
+        return f"INDEX archived rows {len(archived_ids)} != {expected_archived}"
     return None
 
 
@@ -127,7 +127,7 @@ def check_archive() -> tuple[list[str], list[str]]:
         if not path.exists():
             continue
         matches = re.findall(
-            rf'<a id="(dev-\d{{8}}-\d{{2}})"></a>\n### ({DEV_RE}) \|',
+            rf'<a id="(dev-\d{{8}}-\d{{2}})"></a>\n(?:###|####) ({DEV_RE}) \|',
             read(path),
         )
         anchors = [anchor for anchor, _ in matches]

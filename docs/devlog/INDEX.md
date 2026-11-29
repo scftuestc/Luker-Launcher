@@ -1,11 +1,10 @@
 # Luker Launcher 开发日志索引
 
-> 本文件是 `DEV` 条目、关键提交、ADR/LSN 的导航索引；归档正文只读。当前事实以 [`STATUS.md`](STATUS.md) 和 [`../handbook/`](../handbook/README.md) 为准。
-> 最后更新：2026-11-29。新增条目时更新本文件；轮转时同时更新 `archive/README.md`，不要修改已冻结的分册正文。
+> 只导航 DEV 与版本历史；ADR/LSN 直接查 `handbook/03`/`05`，提交详情用 `git show`。当前事实以 [`STATUS.md`](STATUS.md) 为准。
 
 ## 1. DEV 条目索引
 
-### 已归档条目（23 条）
+### 已归档条目（35 条）
 
 | DEV | 日期 | 原分册 | 提交/范围 | 状态 | 摘要 | 详情（新卷） |
 |---|---|---|---|---|---|---|
@@ -35,126 +34,57 @@
 
 > “原分册”是 2026-11-14 合并前的编号；详情列链接到合并后的新卷（原 `01`+`02` → 新 `01`，原 `03`+`04` → 新 `02`）。
 
-### 当前条目（未归档，15 条）
+| DEV-20261114-02 | 2026-11-14 | 03 | 见 Git | 已完成 | 精简主文档；完整细节归档 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-02) |
+| DEV-20261114-03 | 2026-11-14 | 03 | 见 Git | 已完成 | 文档迁入 docs；归档拆分与写入目标 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-03) |
+| DEV-20261114-04 | 2026-11-14 | 03 | 见 Git | 已完成 | 删除 dev 分支；更新分支与交接状态 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-04) |
+| DEV-20261114-05 | 2026-11-14 | 03 | 见 Git | 已完成 | 追加点、读写契约与版本坐标修正 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-05) |
+| DEV-20261114-06 | 2026-11-14 | 03 | `c8cf48d..f3ffd54` | 已完成 | lifecycle 控制通道、SQLite 步骤、CTk 适配 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-06) |
+| DEV-20261114-07 | 2026-11-14 | 03 | 见 Git | 已完成 | 词表、ID registry、工作队列与测试数据规则 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-07) |
+| DEV-20261114-08 | 2026-11-14 | 03 | 见 Git | 已完成 | 文档入口、日志索引与去重 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-08) |
+| DEV-20261114-09 | 2026-11-14 | 03 | 见 Git | 已完成 | 归档锚点、索引和归档契约 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-09) |
+| DEV-20261114-10 | 2026-11-14 | 03 | 见 Git | 已完成 | 文档结构校验器与门禁测试 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-10) |
+| DEV-20261114-11 | 2026-11-14 | 03 | 见 Git | 已完成 | 拆分为 handbook + devlog；合并旧归档 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-11) |
+| DEV-20261114-12 | 2026-11-14 | 03 | 见 Git | 已完成 | 固化 Agent 开工说明 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-12) |
+| DEV-20261114-13 | 2026-11-14 | 03 | `5c65144` | 已完成 | 按用户授权同步 12 个提交到远程 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-13) |
+
+### 当前条目（未归档，4 条）
 
 | DEV | 日期 | 类型 | 状态 | 证据 | 摘要 | 详情 |
 |---|---|---|---|---|---|---|
-| DEV-20261114-02 | 2026-11-14 | docs | 已完成 | [已验证] | 精简主文档；完整细节归档 | [current.md](current.md#dev-20261114-02) |
-| DEV-20261114-03 | 2026-11-14 | docs | 已完成 | [已验证] | 文档迁入 docs；归档拆分 00–04；明确唯一写入目标 | [current.md](current.md#dev-20261114-03) |
-| DEV-20261114-04 | 2026-11-14 | chore/docs | 已完成 | [已验证] | 删除本地/远程 `dev`；更新分支表与交接状态 | [current.md](current.md#dev-20261114-04) |
-| DEV-20261114-05 | 2026-11-14 | docs | 已完成 | [已验证] | 追加点/读写契约/架构事实/版本坐标修正 | [current.md](current.md#dev-20261114-05) |
-| DEV-20261114-06 | 2026-11-14 | fix/refactor | 已完成 | [已验证] | lifecycle 控制通道、Start.bat SQLite 步骤、CTk 私有访问集中 | [current.md](current.md#dev-20261114-06) |
-| DEV-20261114-07 | 2026-11-14 | docs | 已完成 | [已验证] | 统一词表、ID registry、§6/§7 工作队列、测试数据规则 | [current.md](current.md#dev-20261114-07) |
-| DEV-20261114-08 | 2026-11-14 | docs | 已完成 | [已验证] | TOC、docs/README 重写、§10 索引/去重、主题检查 | [current.md](current.md#dev-20261114-08) |
-| DEV-20261114-09 | 2026-11-14 | docs | 已完成 | [已验证] | 归档锚点、INDEX.md、归档契约/已取代声明、重新冻结 | [current.md](current.md#dev-20261114-09) |
-| DEV-20261114-10 | 2026-11-14 | test/docs | 已完成 | [已验证] | 文档结构校验器 + 测试，772/75/118 收尾 | [current.md](current.md#dev-20261114-10) |
-| DEV-20261114-11 | 2026-11-14 | docs | 已完成 | [已验证] | 拆分为 handbook + devlog；归档合并为两册 | [current.md](current.md#dev-20261114-11) |
-| DEV-20261114-12 | 2026-11-14 | docs | 已完成 | [已验证] | 固化 agent 开工说明到 AGENTS.md | [current.md](current.md#dev-20261114-12) |
-| DEV-20261114-13 | 2026-11-14 | docs/chore | 已完成 | [已验证] | 同步推送 12 个本地提交到远程 | [current.md](current.md#dev-20261114-13) |
 | DEV-20261115-01 | 2026-11-15 | test/refactor | 已完成 | [已验证] | TODO-02–06：真实 DPI、构建、npm 更新、固定窗口、跨屏重排 | [current.md](current.md#dev-20261115-01) |
 | DEV-20261129-01 | 2026-11-29 | feat | 已完成 | [已验证] | 主题精简为 4 套并改 ID/名称；主题卡 2×2、立绘 200×200 | [current.md](current.md#dev-20261129-01) |
 | DEV-20261129-02 | 2026-11-29 | feat | 已完成 | [已验证] | DeepSeek/Claude 新立绘；克己橙橙红配色；exe 重建 | [current.md](current.md#dev-20261129-02) |
+| DEV-20261129-03 | 2026-11-29 | docs | 已完成 | [已验证] | 默认按需阅读；STATUS/手册/索引去重；12 条旧日志轮转 | [current.md](current.md#dev-20261129-03) |
 
-## 2. 关键提交索引
+## 2. 版本坐标
 
-> 只列里程碑提交；完整提交历史用 `git log`。
+> 范围遵循 Git `A..B`（不含 A）；提交内容用 `git show`，相关 DEV 见上表。
 
-| 提交 | 主题 | 相关 DEV |
-|---|---|---|
-| `cb75d8b` | 初始导入（v1.0） | DEV-20261002-01 |
-| `4c91e77` | 日志时间戳/清除/GCL 饥饿 | DEV-20261018-01 |
-| `6d2e987` | 进程启停后台化 | DEV-20261018-01 |
-| `4c32010` | 合并 Luker/GCL 进程管理器 | DEV-20261018-03 |
-| `0755a14` | 拆分日志/主题/配置 | DEV-20261018-03 |
-| `c7ff0b6` | UI 队列 + 托盘生命周期 | DEV-20261018-03 |
-| `6f2258d` | 单实例/Job Object/外部 Luker | DEV-20261018-03 |
-| `34f95d2` | 高 DPI 适配 | DEV-20261019-02 |
-| `555f658` | APPX 包族名校验（命令注入） | DEV-20261020-01 |
-| `a8f9b5e` | 日志队列/搜索上限 | DEV-20261020-01 |
-| `f93b14f` | 日志分块重放 | DEV-20261020-01 |
-| `6f1f6ec` | 主题切换构建时绑定 | DEV-20261022-01 |
-| `42b1e13` | 应用主体移入独立模块 | DEV-20261024-01 |
-| `2f96c3e` | Luker 版本检查/更新 | DEV-20261025-01 |
-| `3260c48` | 托盘句柄/消息循环加固 | DEV-20261030-01 |
-| `69dc96f` | 配置读取/路径边界 | DEV-20261030-01 |
-| `cc6f815` | 构建失败返回非零 | DEV-20261030-01 |
-| `79e2a78` | npm `NODE_ENV=production` | DEV-20261030-01 |
-| `b840bf1` | **移除 GCL** | DEV-20261102-01 |
-| `ce3bc04` | 托盘键盘导航 | DEV-20261102-01 |
-| `5a41744` | CTk 私有开关适配层 | DEV-20261103-02 |
-| `547160a` | Coordinator 基础 | DEV-20261105-01 |
-| `a66f873` | v4.0 | DEV-20261105-01 |
-| `64f1a06` | DeepSeek 主题 | DEV-20261108-01 |
-| `00dec31` | 固定日志窗口/立绘 | DEV-20261109-01 |
-| `707dd44` | 退出失败同步停止 | DEV-20261109-02 |
-| `16dbd3f` | 高 DPI 立绘修复 | DEV-20261109-02 |
-| `3966429` | 打包/门禁测试补强 | DEV-20261109-02 |
-| `e9bc44f` | 回滚主题卡片悬停放大 | DEV-20261109-03 |
-| `a7a1c68` | 最终立绘布局 | DEV-20261109-03、DEV-20261110-01 |
-| `8f3f84b` | 搜索实时日志保留结果/视口 | DEV-20261024-01 |
-| `994ce62` | 设置窗口滚动绑定清理 | DEV-20261020-01 |
-| `b6ce9f5` | 主题卡片悬停回滚（配合 `e9bc44f`） | DEV-20261109-01 |
-| `3ad154f` | 组合根构造期回调保护 | DEV-20261109-02 |
-| `a512226` | 方案 A 立绘布局（dev） | DEV-20261109-03 |
-| `157f22a` | 合并方案 A | DEV-20261110-01 |
-| `24bc343` | 固定窗口 + 共享跨屏重排 | DEV-20261115-01 |
-| `4070e58` | 主题精简 + 卡片放大 | DEV-20261129-01 |
-| `3d51bc5` | 主题立绘更新 + 克己橙配色 | DEV-20261129-02 |
+| 版本 | 日期 | 提交范围 | 数量 | 摘要 |
+|---|---|---|---:|---|
+| `v1.0` | 2026-10-02 | `cb75d8b` | 1 | 原型导入 |
+| `v1.1` | 2026-10-18 | `v1.0..v1.1` | 10 | 日志、进程、PWA、托盘修复 |
+| `v1.2` | 2026-10-18 | `v1.1..v1.2` | 6 | 日志/资源优化、自动路径 |
+| `v2.0` | 2026-10-18~19 | `v1.2..v2.0` | 10 | 日志/主题/配置分包、UI 队列、单实例 |
+| `v2.1` | 2026-10-19 | `v2.0..v2.1` | 7 | 工程化、窗口拆分、类型注解 |
+| `v2.2` | 2026-10-19 | `v2.1..v2.2` | 6 | 高 DPI、托盘/进程生命周期 |
+| `v2.3` | 2026-10-20~21 | `v2.2..v2.3` | 10 | 竞态、安全校验、队列上限 |
+| `v2.4` | 2026-10-21 | `v2.3..v2.4` | 17 | 日志/搜索拆分、UI 调度器 |
+| `v3.0` | 2026-10-22~23 | `v2.4..v3.0` | 20 | 主题、毛玻璃、圆角与托盘图标 |
+| `v3.1` | 2026-10-24~25 | `v3.0..v3.1` | 20 | 应用主体与日志/搜索拆分 |
+| `v3.2` | 2026-10-25~27 | `v3.1..v3.2` | 14 | 关闭记忆、版本更新、设置页 |
+| `v3.3` | 2026-10-30 | `v3.2..v3.3` | 9 | 配置边界、构建、npm 生产环境 |
+| `v3.4` | 2026-11-02 | `v3.3..v3.4` | 8 | 设计令牌、移除 GCL |
+| `v3.4.1` | 2026-11-03 | `v3.4..v3.4.1` | 1 | 版本补丁 |
+| `v3.5` | 2026-11-03~04 | `v3.4.1..v3.5` | 16 | 主题、配置 BOM、CTk 适配层 |
+| `v4.0` | 2026-11-05 | `v3.5..v4.0` | 18 | Coordinator 架构、单包与架构测试 |
+| `v4.0+` | 2026-11-05~10 | `v4.0..a7a1c68` | 20 | 主题、立绘、DPI/退出与布局迭代 |
 
-## 3. 决策与经验索引
+`v3.5` 与 `v3.5.0` 指向同一提交；当前发布状态见 `STATUS.md`，历史提交中的状态不作为当前事实。
 
-### ADR
+## 3. 其他导航
 
-| ADR | 决策 | 架构手册 | 归档完整论证 | 相关 DEV |
-|---|---|---|---|---|
-| ADR-01 | 用 `node server.js`，不通过 `Start.bat` | [03](../handbook/03-decisions.md#adr-01) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-01) | DEV-20261002-01 |
-| ADR-02 | Job Object + 单实例 | [03](../handbook/03-decisions.md#adr-02) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-02) | DEV-20261018-03、DEV-20261030-01 |
-| ADR-03 | 后台线程统一经 `UiDispatcher` 回主线程 | [03](../handbook/03-decisions.md#adr-03) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-03) | DEV-20261018-03、DEV-20261024-01、DEV-20261105-01 |
-| ADR-04 | 就绪=连续 2 次成功 + READY 粘滞 | [03](../handbook/03-decisions.md#adr-04) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-04) | — |
-| ADR-05 | 配置归一化/原子写入/BOM/端口缓存 | [03](../handbook/03-decisions.md#adr-05) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-05) | DEV-20261019-02、DEV-20261030-01、DEV-20261103-02 |
-| ADR-06 | 路径切换只在停止时进行 | [03](../handbook/03-decisions.md#adr-06) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-06) | DEV-20261105-01 |
-| ADR-07 | 更新固定完整 SHA、dirty 检查、可回滚 | [03](../handbook/03-decisions.md#adr-07) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-07) | DEV-20261025-01、DEV-20261030-01 |
-| ADR-08 | 移除 GCL | [03](../handbook/03-decisions.md#adr-08) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-08) | DEV-20261002-01、DEV-20261102-01 |
-| ADR-09 | 日志窗口固定尺寸 | [03](../handbook/03-decisions.md#adr-09) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-09) | DEV-20261109-01、DEV-20261110-01 |
-| ADR-10 | 主题卡片悬停放大已回滚 | [03](../handbook/03-decisions.md#adr-10) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-10) | DEV-20261022-01、DEV-20261109-01 |
-| ADR-11 | 座右铭已移除 | [03](../handbook/03-decisions.md#adr-11) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-11) | DEV-20261109-01、DEV-20261109-03、DEV-20261110-01 |
-| ADR-12 | 门禁只在本地 | [03](../handbook/03-decisions.md#adr-12) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-12) | DEV-20261019-01、DEV-20261024-01、DEV-20261025-01 |
-| ADR-13 | CTk 私有接口隔离 + 版本锁 | [03](../handbook/03-decisions.md#adr-13) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-13) | DEV-20261103-02、DEV-20261105-01 |
-| ADR-14 | 主题颜色与元数据分离 | [03](../handbook/03-decisions.md#adr-14) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-14) | DEV-20261022-01、DEV-20261108-01 |
-| ADR-15 | 版本/打包一起验证，发布需确认 | [03](../handbook/03-decisions.md#adr-15) | [00 §3](archive/00-detailed-handbook-2026-11-14.md#adr-15) | — |
-
-### LSN
-
-| LSN | 现象 | 架构手册 | 相关 DEV |
-|---|---|---|---|
-| LSN-01 | 日志时间戳错乱、清空后旧日志复现、GCL 日志饥饿 | [05](../handbook/05-lessons.md#lsn-01) | DEV-20261002-01、DEV-20261002-02、DEV-20261018-01 |
-| LSN-02 | 启停 Luker 时界面卡住 | [05](../handbook/05-lessons.md#lsn-02) | DEV-20261018-01 |
-| LSN-03 | 主题切换后旧回调操作已销毁控件 | [05](../handbook/05-lessons.md#lsn-03) | DEV-20261018-01、DEV-20261021-01 |
-| LSN-04 | 托盘/进程线程直接操作 Tk 随机崩溃 | [05](../handbook/05-lessons.md#lsn-04) | DEV-20261018-03、DEV-20261021-01 |
-| LSN-05 | 托盘图标消失/重复/残影 | [05](../handbook/05-lessons.md#lsn-05) | DEV-20261019-02 |
-| LSN-06 | 64 位 Windows 句柄偶发异常 | [05](../handbook/05-lessons.md#lsn-06) | DEV-20261019-02、DEV-20261030-01、DEV-20261103-02 |
-| LSN-07 | 启动器强杀后 node 占端口 | [05](../handbook/05-lessons.md#lsn-07) | DEV-20261002-01、DEV-20261018-03 |
-| LSN-08 | 150% 下立绘过大/裁切 | [05](../handbook/05-lessons.md#lsn-08) | DEV-20261109-02 |
-| LSN-09 | 长时间运行内存上涨 | [05](../handbook/05-lessons.md#lsn-09) | DEV-20261018-02、DEV-20261020-01 |
-| LSN-10 | 打开日志窗口卡顿 | [05](../handbook/05-lessons.md#lsn-10) | DEV-20261020-01 |
-| LSN-11 | 实时日志到达搜索跳回第一条 | [05](../handbook/05-lessons.md#lsn-11) | DEV-20261020-01 |
-| LSN-12 | 关闭设置窗口后其他滚动区滚轮失效 | [05](../handbook/05-lessons.md#lsn-12) | DEV-20261021-01、DEV-20261102-01、DEV-20261103-02 |
-| LSN-13 | CTk 升级后开关/文本失效 | [05](../handbook/05-lessons.md#lsn-13) | DEV-20261102-01 |
-| LSN-14 | 副屏在左/上时窗口跑到另一端 | [05](../handbook/05-lessons.md#lsn-14) | — |
-| LSN-15 | 标题栏空白不能拖动 | [05](../handbook/05-lessons.md#lsn-15) | — |
-| LSN-16 | `check.bat` 门禁失败却继续/静默中断 | [05](../handbook/05-lessons.md#lsn-16) | DEV-20261019-01、DEV-20261030-01、DEV-20261109-02 |
-| LSN-17 | 更新提交号可能被 git 当选项 | [05](../handbook/05-lessons.md#lsn-17) | DEV-20261025-01、DEV-20261030-01 |
-| LSN-18 | npm 安装环境与 Start.bat 不一致 | [05](../handbook/05-lessons.md#lsn-18) | DEV-20261025-01、DEV-20261030-01 |
-| LSN-19 | 主题卡片悬停残影 | [05](../handbook/05-lessons.md#lsn-19) | DEV-20261022-01、DEV-20261109-01、DEV-20261109-03 |
-| LSN-20 | 退出线程失败残留 Luker | [05](../handbook/05-lessons.md#lsn-20) | DEV-20261109-02 |
-| LSN-21 | 组合根构造期回调访问未初始化 `_status` | [05](../handbook/05-lessons.md#lsn-21) | DEV-20261109-02 |
-| LSN-22 | 打包后图片缺失但测试通过 | [05](../handbook/05-lessons.md#lsn-22) | DEV-20261109-02 |
-| LSN-23 | 座右铭/字体/立绘反复 | [05](../handbook/05-lessons.md#lsn-23) | DEV-20261108-01、DEV-20261109-01、DEV-20261109-03 |
-
-## 4. 当前工作
-
-可执行任务、优先级和状态以 [`STATUS.md`](STATUS.md) 为准；未排期风险见同文件 §3。
-
----
-
-[归档说明](archive/README.md) · [架构手册](../handbook/README.md) · [当前状态](STATUS.md)
+- ADR：[`../handbook/03-decisions.md`](../handbook/03-decisions.md)；旧完整论证查 `archive/00`。
+- LSN：[`../handbook/05-lessons.md`](../handbook/05-lessons.md)。
+- 当前 OPEN/TODO：[`STATUS.md`](STATUS.md)。
+- 分册边界与轮转：[`archive/README.md`](archive/README.md)。
