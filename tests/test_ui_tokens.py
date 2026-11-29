@@ -30,6 +30,12 @@ class TokenValueTests(unittest.TestCase):
         self.assertEqual(tokens.CONTROL_HEIGHT_XL, 40)
         self.assertEqual(tokens.SWITCH_WIDTH, 44)
 
+    def test_theme_cards_use_two_columns_and_large_art(self):
+        self.assertEqual(tokens.THEME_CARD_COLUMNS, 2)
+        self.assertEqual(tokens.THEME_CARD_HEIGHT, 248)
+        self.assertEqual(tokens.THEME_CARD_PREVIEW_HEIGHT, 200)
+        self.assertEqual(tokens.THEME_CARD_ART_SIZE, 200)
+
 
 class LegacyConstantTests(unittest.TestCase):
     def test_legacy_constants_still_importable(self):

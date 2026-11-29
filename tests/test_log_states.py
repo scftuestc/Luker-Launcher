@@ -38,7 +38,7 @@ class TruncateLogTextTests(unittest.TestCase):
 
 class ErrorBannerColorTests(unittest.TestCase):
     def test_mixes_card_and_error(self):
-        colors = PRESET_THEMES['summer']
+        colors = PRESET_THEMES['keji_orange']
         banner = error_banner_colors(colors)
         self.assertEqual(
             banner['fg_color'],

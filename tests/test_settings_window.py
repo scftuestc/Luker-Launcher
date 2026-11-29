@@ -874,17 +874,17 @@ class ThemeCardHighlightTests(unittest.TestCase):
 class SettingsInteractionTests(unittest.TestCase):
     def test_selecting_current_theme_is_a_noop(self):
         window = object.__new__(SettingsWindow)
-        fake_config = SimpleNamespace(theme_name='summer')
+        fake_config = SimpleNamespace(theme_name='keji_orange')
 
         with patch.object(settings_window, 'config', fake_config):
-            window._select_theme('summer')
-            self.assertEqual(fake_config.theme_name, 'summer')
+            window._select_theme('keji_orange')
+            self.assertEqual(fake_config.theme_name, 'keji_orange')
 
-            window._select_theme('mist_gray')
-            self.assertEqual(fake_config.theme_name, 'mist_gray')
+            window._select_theme('dagong_white')
+            self.assertEqual(fake_config.theme_name, 'dagong_white')
 
             window._select_theme('not-a-theme')
-            self.assertEqual(fake_config.theme_name, 'mist_gray')
+            self.assertEqual(fake_config.theme_name, 'dagong_white')
 
     def test_configure_events_are_coalesced(self):
         window = object.__new__(SettingsWindow)

@@ -83,7 +83,7 @@ class CtkSwitchAdapterTests(unittest.TestCase):
 
 class SwitchColorTests(unittest.TestCase):
     def test_track_uses_border_and_accent_without_hover(self):
-        colors = get_theme_colors('summer')
+        colors = get_theme_colors('keji_orange')
 
         self.assertEqual(switch_track_colors(colors, False), (colors['border'], colors['accent']))
 

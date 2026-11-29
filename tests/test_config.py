@@ -120,9 +120,9 @@ class ConfigTests(unittest.TestCase):
         config = Config(self.config_path)
         config.theme_name = "deep_blue"
 
-        self.assertEqual(config.theme_name, "summer")
+        self.assertEqual(config.theme_name, "keji_orange")
         saved = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(saved["theme"], "summer")
+        self.assertEqual(saved["theme"], "keji_orange")
 
     def test_legacy_path_key_is_supported(self):
         self._write({"sillytavern_path": "D:/Old/Luker"})
@@ -215,14 +215,14 @@ class ConfigTests(unittest.TestCase):
         reloaded = Config(self.config_path)
         self.assertFalse(reloaded.blur_enabled)
 
-    def test_mist_gray_disables_blur_but_keeps_saved_preference(self):
-        self._write({"theme": "mist_gray", "blur_enabled": True})
+    def test_dagong_white_disables_blur_but_keeps_saved_preference(self):
+        self._write({"theme": "dagong_white", "blur_enabled": True})
         config = Config(self.config_path)
 
         self.assertFalse(config.blur_available)
         self.assertFalse(config.blur_enabled)
 
-        config.theme_name = "summer"
+        config.theme_name = "keji_orange"
 
         self.assertTrue(config.blur_available)
         self.assertTrue(config.blur_enabled)

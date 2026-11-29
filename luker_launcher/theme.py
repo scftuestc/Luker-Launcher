@@ -36,11 +36,11 @@ THEME_COLOR_KEYS: tuple[ThemeColorKey, ...] = (
     'info',
 )
 
-# 主题图标使用 ui.icons 的 kind 名称（sun/moon/tree/cloud/wave/rose），不再是 emoji
+# 主题图标使用 ui.icons 的 kind 名称（sun/moon/cloud/wave），不再是 emoji
 PRESET_THEMES: dict[str, dict[str, str]] = {
-    'summer': {
-        'name': '夏日暖阳',
-        'short_name': '夏日',
+    'keji_orange': {
+        'name': '克己橙',
+        'short_name': '克己橙',
         'icon': 'sun',
         'bg': '#14110b',
         'card': '#1e1911',
@@ -56,9 +56,9 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'warning': '#fb923c',
         'info': '#38bdf8',
     },
-    'purple_night': {
-        'name': '紫罗兰夜',
-        'short_name': '紫夜',
+    'jingfen_purple': {
+        'name': '精分紫',
+        'short_name': '精分紫',
         'icon': 'moon',
         'bg': '#13111c',
         'card': '#1a1625',
@@ -74,27 +74,9 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'warning': '#fbbf24',
         'info': '#a78bfa',
     },
-    'forest_green': {
-        'name': '森林绿意',
-        'short_name': '森林',
-        'icon': 'tree',
-        'bg': '#0f1610',
-        'card': '#161f18',
-        'card_hover': '#1e2a21',
-        'border': '#2d4033',
-        'text': '#e8f5e9',
-        'text_dim': '#9cbc9e',
-        'text_muted': '#6a8a6c',
-        'accent': '#4ade80',
-        'on_accent': '#ffffff',
-        'success': '#22c55e',
-        'error': '#ef4444',
-        'warning': '#eab308',
-        'info': '#34d399',
-    },
-    'mist_gray': {
-        'name': '雾灰静谧',
-        'short_name': '雾灰',
+    'dagong_white': {
+        'name': '打工白',
+        'short_name': '打工白',
         'icon': 'cloud',
         'bg': '#aeb3b9',
         'card': '#c9ced3',
@@ -130,30 +112,12 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'warning': '#fbbf24',
         'info': '#60a5fa',
     },
-    'crimson': {
-        'name': '玫瑰烈焰',
-        'short_name': '玫瑰',
-        'icon': 'rose',
-        'bg': '#160b0e',
-        'card': '#211014',
-        'card_hover': '#2e171d',
-        'border': '#4d2530',
-        'text': '#fff1f2',
-        'text_dim': '#d9a5ad',
-        'text_muted': '#a8747d',
-        'accent': '#e11d48',
-        'on_accent': '#ffffff',
-        'success': '#4ade80',
-        'error': '#fb7185',
-        'warning': '#fbbf24',
-        'info': '#f472b6',
-    },
 }
 
-DEFAULT_THEME = 'summer'
+DEFAULT_THEME = 'keji_orange'
 
-# 雾灰是唯一的浅色主题，毛玻璃会让文字发灰，不提供该效果
-BLUR_DISABLED_THEMES = frozenset({'mist_gray'})
+# 打工白是唯一的浅色主题，毛玻璃会让文字发灰，不提供该效果
+BLUR_DISABLED_THEMES = frozenset({'dagong_white'})
 
 
 def theme_supports_blur(name: str) -> bool:
@@ -162,26 +126,20 @@ def theme_supports_blur(name: str) -> bool:
     return effective not in BLUR_DISABLED_THEMES
 
 
-# 主题卡片四个色块取用的调色板角色；'deep' 表示 accent 的深色版本。
-# 单独成表，避免新增主题时还要改 theme_swatch_colors 的分支。
-SwatchKey = Literal['accent', 'text_dim', 'success', 'info', 'warning', 'error', 'deep']
-THEME_SWATCH_KEYS: dict[str, tuple[SwatchKey, SwatchKey, SwatchKey, SwatchKey]] = {
-    'summer': ('accent', 'text_dim', 'deep', 'info'),
-    'purple_night': ('accent', 'text_dim', 'deep', 'warning'),
-    'forest_green': ('accent', 'text_dim', 'deep', 'warning'),
-    'mist_gray': ('accent', 'success', 'info', 'warning'),
-    'deepseek': ('accent', 'deep', 'warning', 'error'),
-    'crimson': ('accent', 'text_dim', 'info', 'warning'),
-}
-
-# 旧版本保存的主题 ID -> 当前 ID；读取配置时迁移
+# 旧版本保存的主题 ID -> 当前 ID；读取配置时迁移。
+# 已删除的森林/玫瑰统一回落到精分紫。
 LEGACY_THEME_ALIASES: dict[str, str] = {
     'ocean_cyan': 'deepseek',
-    'deep_blue': 'summer',
-    'rose_pink': 'crimson',
-    'cloud_gray': 'mist_gray',
-    'warm_orange': 'mist_gray',
-    'bright_white': 'mist_gray',
+    'deep_blue': 'keji_orange',
+    'summer': 'keji_orange',
+    'rose_pink': 'jingfen_purple',
+    'crimson': 'jingfen_purple',
+    'purple_night': 'jingfen_purple',
+    'forest_green': 'jingfen_purple',
+    'cloud_gray': 'dagong_white',
+    'warm_orange': 'dagong_white',
+    'bright_white': 'dagong_white',
+    'mist_gray': 'dagong_white',
 }
 
 # 启动器 logo 的四条竖条基础颜色；动画按亮度在基色与暗色之间摆动
@@ -260,19 +218,6 @@ def get_theme_colors(name: str) -> dict[str, str]:
     """
     theme = PRESET_THEMES.get(name, PRESET_THEMES[DEFAULT_THEME])
     return {key: theme[key] for key in THEME_COLOR_KEYS}
-
-
-def theme_swatch_colors(name: str) -> tuple[str, str, str, str]:
-    """返回主题卡片展示的四个特征色：主色、浅色、深色与点缀色。"""
-    effective = name if name in PRESET_THEMES else DEFAULT_THEME
-    colors = get_theme_colors(effective)
-    keys = THEME_SWATCH_KEYS.get(effective, THEME_SWATCH_KEYS[DEFAULT_THEME])
-    deep = shade_color(colors['accent'], 0.6)
-
-    def resolve(key: SwatchKey) -> str:
-        return deep if key == 'deep' else colors[key]
-
-    return resolve(keys[0]), resolve(keys[1]), resolve(keys[2]), resolve(keys[3])
 
 
 def shade_color(color: str, factor: float) -> str:

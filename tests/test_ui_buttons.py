@@ -6,7 +6,7 @@ from luker_launcher.ui.buttons import button_colors
 
 class ButtonColorTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.colors = get_theme_colors('summer')
+        self.colors = get_theme_colors('keji_orange')
 
     def test_primary_uses_accent_fill(self):
         self.assertEqual(

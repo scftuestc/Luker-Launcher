@@ -129,7 +129,7 @@ class ThemeArtTests(unittest.TestCase):
         window, panel, _ = self.make_window()
 
         with (
-            patch.object(log_window, 'config', SimpleNamespace(theme_name='summer')),
+            patch.object(log_window, 'config', SimpleNamespace(theme_name='keji_orange')),
             patch.object(log_window, 'theme_log_image', return_value=None),
         ):
             window._apply_theme_art()

@@ -74,7 +74,7 @@ class LogWindowStateTests(unittest.TestCase):
         index: str | None = None,
     ) -> LogWindow:
         window = object.__new__(LogWindow)
-        window.COLORS = PRESET_THEMES["summer"]
+        window.COLORS = PRESET_THEMES["keji_orange"]
         window._luker_state = state
         window._replaying = replaying
         window._display = FakeDisplay(count, index)

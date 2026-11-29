@@ -11,9 +11,9 @@ from luker_launcher.ui.tokens import ICON_MENU, ICON_RENDER, ICON_THEME, ICON_TO
 
 TransportIcon = Literal['play', 'stop']
 MenuIcon = Literal['window', 'play', 'stop', 'refresh', 'globe', 'settings', 'power']
-ThemeIcon = Literal['sun', 'moon', 'tree', 'cloud', 'wave', 'rose']
+ThemeIcon = Literal['sun', 'moon', 'cloud', 'wave']
 ToolbarIcon = Literal['search', 'trash', 'scroll', 'pause']
-THEME_ICON_KINDS: tuple[ThemeIcon, ...] = ('sun', 'moon', 'tree', 'cloud', 'wave', 'rose')
+THEME_ICON_KINDS: tuple[ThemeIcon, ...] = ('sun', 'moon', 'cloud', 'wave')
 
 # 图标按 24x24 的 viewBox 设计，绘制时放大后缩放，保证小尺寸下边缘平滑
 VIEWBOX = 24
@@ -149,14 +149,6 @@ def _render_theme_icon_cached(kind: str, color: str, size: int) -> Image.Image:
         moon.putalpha(mask)
         canvas.alpha_composite(moon)
         draw.ellipse([*point(16.5, 4), *point(18.5, 6)], fill=color)
-    elif kind == 'tree':
-        draw.line(
-            [point(12, 3), point(4.5, 17), point(19.5, 17), point(12, 3)],
-            fill=color,
-            width=stroke,
-            joint='curve',
-        )
-        draw.line([point(12, 17), point(12, 21.5)], fill=color, width=stroke)
     elif kind == 'cloud':
         draw.arc(
             [*point(2.5, 9.5), *point(11.5, 19.5)], start=180, end=360, fill=color, width=stroke
@@ -183,11 +175,6 @@ def _render_theme_icon_cached(kind: str, color: str, size: int) -> Image.Image:
                 width=stroke,
                 joint='curve',
             )
-    elif kind == 'rose':
-        draw.arc([*point(4, 3), *point(20, 19)], start=0, end=300, fill=color, width=stroke)
-        draw.arc([*point(7, 6), *point(17, 16)], start=120, end=420, fill=color, width=stroke)
-        draw.arc([*point(10, 9), *point(14, 13)], start=240, end=540, fill=color, width=stroke)
-        draw.line([point(12, 19), point(12, 22)], fill=color, width=stroke)
     else:  # sun
         draw.ellipse([*point(7.5, 7.5), *point(16.5, 16.5)], outline=color, width=stroke)
         for dx, dy in (

@@ -10,7 +10,7 @@ from PIL import Image
 
 from luker_launcher.config import config
 from luker_launcher.services.version import TargetInfo, UpdateProgress, UpdateTarget, VersionCheck
-from luker_launcher.theme import PRESET_THEMES, mix_color, shade_color, theme_swatch_colors
+from luker_launcher.theme import PRESET_THEMES, mix_color, shade_color
 from luker_launcher.ui.buttons import make_button
 from luker_launcher.ui.dialogs import select_luker_path
 from luker_launcher.ui.dpi import (
@@ -59,10 +59,9 @@ from luker_launcher.ui.tokens import (
     RADIUS_CARD_LG,
     RADIUS_CONTROL,
     RADIUS_PILL,
-    RADIUS_SWATCH,
     SEPARATOR_HEIGHT,
-    SWATCH_HEIGHT,
     THEME_CARD_ART_SIZE,
+    THEME_CARD_COLUMNS,
     THEME_CARD_HEIGHT,
     THEME_CARD_INNER_PAD,
     THEME_CARD_PREVIEW_HEIGHT,
@@ -719,11 +718,11 @@ class SettingsWindow(ctk.CTkToplevel):
             card.grid(row=0, column=0, sticky="nsew")
 
             col += 1
-            if col >= 3:
+            if col >= THEME_CARD_COLUMNS:
                 col = 0
                 row += 1
 
-        for i in range(3):
+        for i in range(THEME_CARD_COLUMNS):
             grid.columnconfigure(i, weight=1)
 
     def _create_theme_card(
@@ -753,8 +752,6 @@ class SettingsWindow(ctk.CTkToplevel):
         art = theme_card_image(colors)
         if art is not None:
             self._build_theme_card_art(inner, art)
-        else:
-            self._build_theme_swatches(inner, theme_id)
 
         highlight = _ThemeCardHighlight(self, card, colors, is_selected)
         bind_click_recursive(card, lambda _event: self._select_theme(theme_id))
@@ -807,35 +804,6 @@ class SettingsWindow(ctk.CTkToplevel):
             fg_color="transparent",
         )
         label.place(relx=0.5, rely=0.5, anchor="center")
-
-    def _build_theme_swatches(
-        self,
-        parent: tk.Misc,
-        theme_id: str,
-    ) -> None:
-        preview = ctk.CTkFrame(
-            parent,
-            fg_color="transparent",
-            height=THEME_CARD_PREVIEW_HEIGHT,
-        )
-        preview.pack(fill="x", pady=(0, GAP_INLINE_SM))
-        preview.pack_propagate(False)
-
-        row = ctk.CTkFrame(preview, fg_color="transparent")
-        row.place(relx=0.5, rely=0.5, anchor="center", relwidth=1.0)
-        for index, color in enumerate(theme_swatch_colors(theme_id)):
-            ctk.CTkFrame(
-                row,
-                height=SWATCH_HEIGHT,
-                fg_color=color,
-                corner_radius=RADIUS_SWATCH,
-            ).grid(
-                row=0,
-                column=index,
-                sticky="ew",
-                padx=(0 if index == 0 else GAP_INLINE_SM, 0),
-            )
-            row.columnconfigure(index, weight=1)
 
     def _select_theme(self, theme_id: str) -> None:
         if theme_id in PRESET_THEMES and theme_id != config.theme_name:

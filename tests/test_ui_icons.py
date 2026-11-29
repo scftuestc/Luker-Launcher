@@ -90,7 +90,7 @@ class MenuIconTests(unittest.TestCase):
 
 
 class ThemeIconTests(unittest.TestCase):
-    KINDS = ('sun', 'moon', 'tree', 'cloud', 'wave', 'rose')
+    KINDS = ('sun', 'moon', 'cloud', 'wave')
 
     def test_all_theme_icons_are_transparent_rgba(self):
         for kind in self.KINDS:
