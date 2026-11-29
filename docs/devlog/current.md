@@ -190,4 +190,20 @@
 >
 > **追加点（本行之后）**：
 
+<a id="dev-20261129-04"></a>
+#### DEV-20261129-04 | 同步 7 个本地提交到远程
+
+- 日期 / 提交：2026-11-29 / `edcc72d`（推送范围 `dc89ef8..edcc72d`）+ 本条 docs 提交。
+- 类型 / 状态 / 关联：chore / 已完成 / 用户验收通过后的推送请求。
+- 目标：exe 本地验收通过后，把主题精简、立绘更新和文档优化共 7 个提交同步到 `origin/ai-gijika`。
+- 改动：仅 Git 推送与文档状态更新，无代码/资产变化。
+- 验证：`git push` 成功，`dc89ef8..edcc72d ai-gijika -> ai-gijika`；`git fetch` 后 `origin/ai-gijika...HEAD` 为 `0 0`，远程 HEAD 与本地一致；工作区 clean；7 个提交 GPG `G`，作者仅 `Yaoyao <jiayinyao24@outlook.com>`。
+- 风险/遗留：未打标签、未发布、未 bump，`APP_VERSION` 仍 4.0；TODO-01 发布 4.1 待用户确认。
+
+---
+
+> 下一条日志 ID 从 [`STATUS.md`](STATUS.md) 领取；追加后更新交接摘要和 [`INDEX.md`](INDEX.md)。
+>
+> **追加点（本行之后）**：
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
