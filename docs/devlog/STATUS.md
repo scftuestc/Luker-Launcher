@@ -4,7 +4,7 @@
 
 ## 1. 交接摘要
 
-- **分支**：`ai-gijika`；最后代码提交 `3d51bc5`。`origin/ai-gijika` 已同步到 `edcc72d`，本地与远程一致；工作区 clean。
+- **分支**：`ai-gijika`；最后代码提交 `3d51bc5`。`origin/ai-gijika` 与本地一致（含本次 docs 提交）；工作区 clean。
 - **质量**：769 tests / 74% / `check.bat` pass；`APP_VERSION = 4.0`。
 - **最近完成**：DeepSeek/Claude 新立绘与克己橙配色，4 套主题、2×2 卡片、200×200 卡片立绘；根目录 exe 已重建；7 个本地提交已推送远程。
 - **当前阻塞**：TODO-01 发布 4.1 需用户确认。真实高 DPI、完整构建、npm/SQLite 更新已于 2026-11-15 验收，不要重复执行。
