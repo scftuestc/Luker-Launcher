@@ -36,4 +36,22 @@
 >
 > **追加点（本行之后）**：
 
+<a id="dev-20261130-02"></a>
+#### DEV-20261130-02 | 完成滚动绑定实例级清理与悬停动画复用
+
+- 日期 / 提交：2026-11-30 / `8627207`（代码）+ 本条 docs 提交。
+- 类型 / 状态 / 关联：refactor / 已完成 / TODO-07、TODO-08、OPEN-07、OPEN-08、OPEN-12。
+- 目标：设置页关闭/重建时不再清空 root 全局滚动绑定；主题卡片悬停改用共享 `StepTicker`，减少自建状态机。
+- 改动：`ui/settings_window.py` 新增 `remove_binding_script()` 与 `_TrackedScrollableFrame`，记录 CTk `bind_all` 返回的 Tcl 命令名，`destroy()` 前只删除自身脚本行；删除 `clear_scroll_bindings()` 和单设置窗口不变量。
+- 改动：`_ThemeCardHighlight` 改为持有 `StepTicker`，按剩余步数从当前进度过渡到目标；窗口用 `_theme_highlights` 统一取消，删除 `_theme_hover_jobs`、手写 `_tick` 与延时调度。
+- 验证：`check.bat` 通过，**772 tests / 74%**；ruff format/check、mypy 通过；新增滚动脚本保护、悬停反向与取消测试。
+- 验证：真实 Tk 冒烟（设置窗口重建/关闭）自身 5 条全局绑定全部移除，其他测试绑定保留；卡片悬停 0→6→0 正常。
+- 风险/遗留：仍依赖 CTk 6.0 的 `bind_all` 调用形态，升级 CTk 后回归 `_TrackedScrollableFrame`；本次代码提交未推送。
+
+---
+
+> 下一条日志 ID 从 [`STATUS.md`](STATUS.md) 领取；追加后更新交接摘要和 [`INDEX.md`](INDEX.md)。
+>
+> **追加点（本行之后）**：
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
