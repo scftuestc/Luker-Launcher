@@ -3,7 +3,24 @@ from unittest.mock import patch
 
 import customtkinter as ctk
 
-from luker_launcher.ui.settings_window import _TrackedScrollableFrame
+from luker_launcher.ui.scrollable_frame import _TrackedScrollableFrame, remove_binding_script
+
+
+class ScrollBindingTests(unittest.TestCase):
+    def test_removes_only_own_callback_line(self):
+        script = 'if {"[111 %W]" == "break"} break\nif {"[222 %W]" == "break"} break'
+
+        updated = remove_binding_script(script, '111')
+
+        self.assertEqual(updated, 'if {"[222 %W]" == "break"} break')
+
+    def test_keeps_script_when_callback_is_absent(self):
+        script = 'if {"[222 %W]" == "break"} break'
+
+        self.assertEqual(remove_binding_script(script, '111'), script)
+
+    def test_empty_script_is_unchanged(self):
+        self.assertEqual(remove_binding_script('', '111'), '')
 
 
 class FakeTk:

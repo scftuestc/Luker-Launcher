@@ -25,7 +25,6 @@ from luker_launcher.ui.settings_window import (
     _ThemeCardHighlight,
     bind_click_recursive,
     bind_hover_recursive,
-    remove_binding_script,
     theme_card_hover_colors,
     update_button_state_colors,
 )
@@ -91,23 +90,6 @@ class FakeTrayMenu:
 class FakeLogWindow:
     def is_visible(self) -> bool:
         return False
-
-
-class ScrollBindingTests(unittest.TestCase):
-    def test_removes_only_own_callback_line(self):
-        script = 'if {"[111 %W]" == "break"} break\nif {"[222 %W]" == "break"} break'
-
-        updated = remove_binding_script(script, '111')
-
-        self.assertEqual(updated, 'if {"[222 %W]" == "break"} break')
-
-    def test_keeps_script_when_callback_is_absent(self):
-        script = 'if {"[222 %W]" == "break"} break'
-
-        self.assertEqual(remove_binding_script(script, '111'), script)
-
-    def test_empty_script_is_unchanged(self):
-        self.assertEqual(remove_binding_script('', '111'), '')
 
 
 class ClickBindingTests(unittest.TestCase):

@@ -22,6 +22,7 @@ from luker_launcher.ui.dpi import (
 )
 from luker_launcher.ui.icons import theme_icon
 from luker_launcher.ui.motion import StepTicker, WindowFade
+from luker_launcher.ui.scrollable_frame import _TrackedScrollableFrame
 from luker_launcher.ui.switch import AnimatedSwitch
 from luker_launcher.ui.theme_assets import theme_card_image
 from luker_launcher.ui.tokens import (
@@ -95,49 +96,6 @@ THEME_HOVER_STEPS = MOTION_HOVER_STEPS
 THEME_HOVER_INTERVAL_MS = MOTION_HOVER_INTERVAL_MS
 BUTTON_FADE_STEPS = MOTION_HOVER_STEPS
 BUTTON_FADE_INTERVAL_MS = MOTION_HOVER_INTERVAL_MS
-
-
-# CTkScrollableFrame 通过 bind_all 注册全局滚轮/Shift 事件；CTk 6.0 销毁时
-# 不会解绑，旧控件树会被 root 的绑定脚本一直引用。这里只清理本控件注册的
-# 回调，避免影响其他滚动区域。
-def remove_binding_script(script: str, funcid: str) -> str:
-    """从 root 的 "all" 绑定脚本中删除指定回调行。"""
-    if not script or funcid not in script:
-        return script
-    return '\n'.join(line for line in script.splitlines() if funcid not in line)
-
-
-class _TrackedScrollableFrame(ctk.CTkScrollableFrame):
-    """记录并清理自身全局滚动绑定的 CTkScrollableFrame。"""
-
-    def __init__(self, *args: object, **kwargs: object) -> None:
-        self._global_bindings: list[tuple[str, str]] = []
-        super().__init__(*args, **kwargs)
-
-    def bind_all(
-        self,
-        sequence: str | None = None,
-        func: Callable[[tk.Event], object] | str | None = None,
-        add: bool | str | None = None,
-    ) -> str | None:
-        funcid = super().bind_all(sequence, func, add)
-        if isinstance(sequence, str) and callable(func) and isinstance(funcid, str):
-            self._global_bindings.append((sequence, funcid))
-        return funcid
-
-    def cleanup_scroll_bindings(self) -> None:
-        """从 root 的 "all" 绑定中移除本控件注册的回调。"""
-        for sequence, funcid in self._global_bindings:
-            with contextlib.suppress(tk.TclError):
-                script = str(self.tk.call('bind', 'all', sequence))
-                updated = remove_binding_script(script, funcid)
-                if updated != script:
-                    self.tk.call('bind', 'all', sequence, updated)
-        self._global_bindings.clear()
-
-    def destroy(self) -> None:
-        self.cleanup_scroll_bindings()
-        super().destroy()
 
 
 def bind_click_recursive(widget: tk.Misc, callback: Callable[[tk.Event], None]) -> None:
