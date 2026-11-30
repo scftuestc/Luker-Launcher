@@ -16,8 +16,8 @@ class TokenValueTests(unittest.TestCase):
 
     def test_radii_and_typography(self):
         self.assertEqual(tokens.RADIUS_CARD, 10)
-        self.assertEqual(tokens.RADIUS_CARD_LG, 14)
-        self.assertEqual(tokens.RADIUS_BUTTON, 12)
+        self.assertEqual(tokens.RADIUS_CARD_LG, 12)
+        self.assertEqual(tokens.RADIUS_BUTTON, 10)
         self.assertEqual(tokens.FONT_BODY, 13)
         self.assertEqual(tokens.FONT_TITLE, 16)
         self.assertEqual(tokens.FONT_MENU_TITLE, 18)
@@ -39,7 +39,7 @@ class TokenValueTests(unittest.TestCase):
 
 class LegacyConstantTests(unittest.TestCase):
     def test_legacy_constants_still_importable(self):
-        self.assertEqual(buttons.BUTTON_RADIUS['primary'], 12)
+        self.assertEqual(buttons.BUTTON_RADIUS['primary'], 10)
         self.assertEqual(buttons.BUTTON_HEIGHT['primary'], 40)
         self.assertEqual(switch.SWITCH_WIDTH, 44)
         self.assertEqual(switch.SWITCH_ANIMATION_STEPS, 6)

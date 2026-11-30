@@ -28,7 +28,7 @@ from luker_launcher.theme import (
 from luker_launcher.ui import ctk_adapter
 from luker_launcher.ui.buttons import ButtonRole, button_colors, make_button
 from luker_launcher.ui.character_art import render_character
-from luker_launcher.ui.icons import TransportIcon, toolbar_icon, transport_icon
+from luker_launcher.ui.icons import TransportIcon, toolbar_icon, transport_icon, window_icon
 from luker_launcher.ui.log_view.display import LogDisplay, configure_log_tags
 from luker_launcher.ui.log_view.formatting import (
     auto_scroll_button_colors,
@@ -466,9 +466,15 @@ class LogWindow(ctk.CTk):
         self._update_log_state()
 
     def _make_card(self, parent: tk.Misc, **kwargs: object) -> ctk.CTkFrame:
-        """创建主题卡片并登记背景色，避免每个调用点重复绑定。"""
-        card = ctk.CTkFrame(parent, fg_color=self.COLORS['card'], **kwargs)
-        self._bind_theme(card, fg_color='card')
+        """创建带细边界的主题表面，并随主题同步底色和描边。"""
+        card = ctk.CTkFrame(
+            parent,
+            fg_color=self.COLORS['bg'],
+            border_color=self.COLORS['border'],
+            border_width=1,
+            **kwargs,
+        )
+        self._bind_theme(card, fg_color='bg', border_color='border')
         return card
 
     def _make_muted_label(
@@ -490,9 +496,7 @@ class LogWindow(ctk.CTk):
         return label
 
     def _build_titlebar(self, parent: tk.Misc) -> None:
-        self._titlebar = self._make_card(
-            parent, height=TITLEBAR_MAIN_HEIGHT, corner_radius=RADIUS_CARD_LG
-        )
+        self._titlebar = ctk.CTkFrame(parent, fg_color="transparent", height=TITLEBAR_MAIN_HEIGHT)
         self._titlebar.pack(fill="x", pady=(0, GAP_WINDOW))
         self._titlebar.pack_propagate(False)
 
@@ -538,7 +542,8 @@ class LogWindow(ctk.CTk):
             right,
             'ghost',
             self.COLORS,
-            text="─",
+            text="",
+            image=window_icon('minimize', self.COLORS['text_dim']),
             width=40,
             height=CONTROL_HEIGHT_MD,
             corner_radius=RADIUS_CONTROL,
@@ -553,7 +558,8 @@ class LogWindow(ctk.CTk):
             right,
             'danger_ghost',
             self.COLORS,
-            text="✕",
+            text="",
+            image=window_icon('close', self.COLORS['text_dim']),
             width=40,
             height=CONTROL_HEIGHT_MD,
             corner_radius=RADIUS_CONTROL,
@@ -1078,14 +1084,18 @@ class LogWindow(ctk.CTk):
                 self._log_scrollbar.grid_remove()
 
     def _build_statusbar(self, parent: tk.Misc) -> None:
-        self._statusbar = self._make_card(
-            parent, height=STATUSBAR_HEIGHT, corner_radius=RADIUS_CARD
-        )
+        self._statusbar = ctk.CTkFrame(parent, fg_color="transparent", height=STATUSBAR_HEIGHT)
         self._statusbar.pack(fill="x")
         self._statusbar.pack_propagate(False)
 
-        self.count_label = self._make_muted_label(self._statusbar, "📝 0 条日志")
-        self.count_label.pack(side="left", padx=PAD_CARD, pady=GAP_WINDOW)
+        self._count_icon = ctk.CTkLabel(
+            self._statusbar,
+            text="",
+            image=toolbar_icon('log', self.COLORS['text_muted']),
+        )
+        self._count_icon.pack(side="left", padx=(GAP_GRID, GAP_GRID))
+        self.count_label = self._make_muted_label(self._statusbar, "0 条日志")
+        self.count_label.pack(side="left", pady=GAP_WINDOW)
 
         self._version_label = self._make_muted_label(self._statusbar, f"v{APP_VERSION}")
         self._version_label.pack(side="right", padx=PAD_CARD, pady=GAP_WINDOW)
@@ -1139,6 +1149,9 @@ class LogWindow(ctk.CTk):
     def _refresh_toolbar_icons(self) -> None:
         """按当前主题重新生成工具栏图标。"""
         self._clear_btn.configure(image=toolbar_icon('trash', self.COLORS['text']))
+        self._count_icon.configure(image=toolbar_icon('log', self.COLORS['text_muted']))
+        self._min_btn.configure(image=window_icon('minimize', self.COLORS['text_dim']))
+        self._close_btn.configure(image=window_icon('close', self.COLORS['text_dim']))
         self._apply_auto_scroll_ui()
 
     def _toggle_running(self) -> None:

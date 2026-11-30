@@ -20,7 +20,7 @@ from luker_launcher.ui.dpi import (
     refit_window_to_monitor,
     sync_window_scaling,
 )
-from luker_launcher.ui.icons import theme_icon
+from luker_launcher.ui.icons import SectionIcon, menu_icon, section_icon, theme_icon, window_icon
 from luker_launcher.ui.motion import WindowFade
 from luker_launcher.ui.scrollable_frame import _TrackedScrollableFrame
 from luker_launcher.ui.switch import AnimatedSwitch
@@ -427,29 +427,33 @@ class SettingsWindow(ctk.CTkToplevel):
         self._build_footer(main)
 
     def _build_titlebar(self, parent: tk.Misc) -> None:
-        bar = ctk.CTkFrame(
-            parent,
-            height=TITLEBAR_SETTINGS_HEIGHT,
-            fg_color=self.COLORS['card'],
-            corner_radius=RADIUS_CARD_LG,
-        )
+        bar = ctk.CTkFrame(parent, fg_color="transparent", height=TITLEBAR_SETTINGS_HEIGHT)
         bar.pack(fill="x", pady=(0, GAP_TITLEBAR))
         bar.pack_propagate(False)
 
         bind_window_drag(self, bar)
 
+        title = ctk.CTkFrame(bar, fg_color="transparent")
+        title.pack(side="left", padx=GAP_GRID, pady=GAP_SECTION)
+        bind_window_drag(self, title)
         ctk.CTkLabel(
-            bar,
-            text="⚙️  设置",
+            title,
+            text="",
+            image=section_icon('settings', self.COLORS['text_dim']),
+        ).pack(side="left", padx=(0, GAP_INLINE))
+        ctk.CTkLabel(
+            title,
+            text="设置",
             font=ctk.CTkFont(family=self.UI_FONT, size=FONT_TITLE, weight="bold"),
             text_color=self.COLORS['text'],
-        ).pack(side="left", padx=PAD_CARD, pady=GAP_SECTION)
+        ).pack(side="left")
 
         make_button(
             bar,
-            'danger_ghost',
+            'ghost',
             self.COLORS,
-            text="✕",
+            text="",
+            image=window_icon('close', self.COLORS['text_dim']),
             width=36,
             height=CONTROL_HEIGHT_SM,
             corner_radius=RADIUS_CONTROL,
@@ -484,27 +488,44 @@ class SettingsWindow(ctk.CTkToplevel):
         title: str,
         command: Callable[[], None],
         selected: bool,
+        icon: SectionIcon = 'globe',
     ) -> AnimatedSwitch:
         """创建“标题 + 右侧开关”的 section 头部。"""
         header = ctk.CTkFrame(parent, fg_color="transparent")
         header.pack(fill="x", pady=(0, GAP_SECTION_HEADER))
-        ctk.CTkLabel(
-            header,
-            text=title,
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_HEADING, weight="bold"),
-            text_color=self.COLORS['text'],
-        ).pack(side="left")
+        self._make_section_heading(header, icon, title).pack(side="left")
         switch = self._make_switch(header, text="", command=command, selected=selected)
         switch.pack(side="right")
         return switch
 
     def _create_section(self, parent: tk.Misc) -> tuple[ctk.CTkFrame, ctk.CTkFrame]:
-        """创建 section 外壳和内容区，统一边距。"""
-        section = ctk.CTkFrame(parent, fg_color=self.COLORS['card'], corner_radius=RADIUS_CARD_LG)
+        """创建单层分区表面和内容区，统一边距与细边界。"""
+        section = ctk.CTkFrame(
+            parent,
+            fg_color=self.COLORS['card'],
+            corner_radius=RADIUS_CARD_LG,
+            border_color=self.COLORS['border'],
+            border_width=1,
+        )
         section.pack(fill="x", pady=(0, GAP_SECTION))
         inner = ctk.CTkFrame(section, fg_color="transparent")
         inner.pack(fill="x", padx=PAD_CARD, pady=PAD_CARD)
         return section, inner
+
+    def _make_section_heading(self, parent: tk.Misc, kind: SectionIcon, text: str) -> ctk.CTkFrame:
+        heading = ctk.CTkFrame(parent, fg_color="transparent")
+        ctk.CTkLabel(
+            heading,
+            text="",
+            image=section_icon(kind, self.COLORS['text_dim']),
+        ).pack(side="left", padx=(0, GAP_INLINE))
+        ctk.CTkLabel(
+            heading,
+            text=text,
+            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_HEADING, weight="bold"),
+            text_color=self.COLORS['text'],
+        ).pack(side="left")
+        return heading
 
     def _create_path_row(
         self,
@@ -534,29 +555,24 @@ class SettingsWindow(ctk.CTkToplevel):
             path_row,
             'secondary',
             self.COLORS,
-            text="📂 选择",
+            text="选择",
+            image=menu_icon('folder', self.COLORS['text'], size=14),
+            compound='left',
             font_family=self.UI_FONT,
             font_size=FONT_SMALL,
             height=CONTROL_HEIGHT_MD,
-            width=80,
+            width=88,
             command=command,
         )
         button.pack(side="right")
         return value_label, button
 
     def _build_theme_section(self, parent: tk.Misc) -> None:
-        section = ctk.CTkFrame(parent, fg_color=self.COLORS['card'], corner_radius=RADIUS_CARD_LG)
-        section.pack(fill="x", pady=(0, GAP_SECTION))
+        _section, inner = self._create_section(parent)
+        header = ctk.CTkFrame(inner, fg_color="transparent")
+        header.pack(fill="x", pady=(0, GAP_SECTION_HEADER))
 
-        header = ctk.CTkFrame(section, fg_color="transparent")
-        header.pack(fill="x", padx=PAD_CARD, pady=(PAD_CARD, GAP_SECTION))
-
-        ctk.CTkLabel(
-            header,
-            text="🎨  主题颜色",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_HEADING, weight="bold"),
-            text_color=self.COLORS['text'],
-        ).pack(side="left")
+        self._make_section_heading(header, 'theme', '主题颜色').pack(side="left")
 
         self.blur_switch = None
         if config.blur_available:
@@ -577,8 +593,8 @@ class SettingsWindow(ctk.CTkToplevel):
             blur_label.pack(side="right", padx=(0, GAP_INLINE))
             blur_label.bind('<Button-1>', lambda _event: self.blur_switch.toggle())
 
-        grid = ctk.CTkFrame(section, fg_color="transparent")
-        grid.pack(fill="x", padx=PAD_CARD, pady=(0, PAD_CARD))
+        grid = ctk.CTkFrame(inner, fg_color="transparent")
+        grid.pack(fill="x")
 
         current_theme = config.theme_name
 
@@ -722,7 +738,7 @@ class SettingsWindow(ctk.CTkToplevel):
         _section, inner = self._create_section(parent)
         self.pwa_switch = self._create_switch_row(
             inner,
-            "🌐  沉浸应用模式",
+            "沉浸应用模式",
             self._on_pwa_toggle,
             config.use_pwa_mode,
         )
@@ -742,12 +758,9 @@ class SettingsWindow(ctk.CTkToplevel):
         """构建关闭窗口行为选择区域。"""
         _section, inner = self._create_section(parent)
 
-        ctk.CTkLabel(
-            inner,
-            text="🚪  当关闭日志窗口时",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_HEADING, weight="bold"),
-            text_color=self.COLORS['text'],
-        ).pack(anchor="w", pady=(0, GAP_DESCRIPTION))
+        self._make_section_heading(inner, 'close_behavior', "当关闭日志窗口时").pack(
+            anchor="w", pady=(0, GAP_DESCRIPTION)
+        )
 
         self._close_behavior_var.set(config.close_behavior)
         row = ctk.CTkFrame(inner, fg_color="transparent")
@@ -786,12 +799,9 @@ class SettingsWindow(ctk.CTkToplevel):
     def _build_luker_section(self, parent: tk.Misc) -> None:
         _section, inner = self._create_section(parent)
 
-        ctk.CTkLabel(
-            inner,
-            text="📁  Luker 管理",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_HEADING, weight="bold"),
-            text_color=self.COLORS['text'],
-        ).pack(anchor="w", pady=(0, GAP_DESCRIPTION))
+        self._make_section_heading(inner, 'folder', "Luker 管理").pack(
+            anchor="w", pady=(0, GAP_DESCRIPTION)
+        )
 
         ctk.CTkLabel(
             inner,

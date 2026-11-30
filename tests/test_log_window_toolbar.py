@@ -27,6 +27,9 @@ class AutoScrollTests(unittest.TestCase):
         window._auto_scroll = enabled
         window.scroll_btn = FakeWidget()
         window._clear_btn = FakeWidget()
+        window._count_icon = FakeWidget()
+        window._min_btn = FakeWidget()
+        window._close_btn = FakeWidget()
         return window
 
     def test_enabled_uses_scroll_icon_and_text_color(self):
@@ -34,9 +37,15 @@ class AutoScrollTests(unittest.TestCase):
         expected = auto_scroll_button_colors(window.COLORS, True)
         expected.update(text='自动滚动', image='scroll:#111111:16')
 
-        with patch(
-            'luker_launcher.ui.log_window.toolbar_icon',
-            side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+        with (
+            patch(
+                'luker_launcher.ui.log_window.toolbar_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
+            patch(
+                'luker_launcher.ui.log_window.window_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
         ):
             window._apply_auto_scroll_ui()
 
@@ -47,9 +56,15 @@ class AutoScrollTests(unittest.TestCase):
         expected = auto_scroll_button_colors(window.COLORS, False)
         expected.update(text='已暂停', image='pause:#111111:16')
 
-        with patch(
-            'luker_launcher.ui.log_window.toolbar_icon',
-            side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+        with (
+            patch(
+                'luker_launcher.ui.log_window.toolbar_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
+            patch(
+                'luker_launcher.ui.log_window.window_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
         ):
             window._apply_auto_scroll_ui()
 
@@ -68,9 +83,15 @@ class AutoScrollTests(unittest.TestCase):
     def test_toggle_switches_between_the_two_states(self):
         window = self.make_window(True)
 
-        with patch(
-            'luker_launcher.ui.log_window.toolbar_icon',
-            side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+        with (
+            patch(
+                'luker_launcher.ui.log_window.toolbar_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
+            patch(
+                'luker_launcher.ui.log_window.window_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
         ):
             window._toggle_scroll()
             self.assertEqual(window.scroll_btn.options['text'], '已暂停')
@@ -82,9 +103,15 @@ class AutoScrollTests(unittest.TestCase):
     def test_refresh_rebuilds_remaining_toolbar_icons(self):
         window = self.make_window(True)
 
-        with patch(
-            'luker_launcher.ui.log_window.toolbar_icon',
-            side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+        with (
+            patch(
+                'luker_launcher.ui.log_window.toolbar_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
+            patch(
+                'luker_launcher.ui.log_window.window_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
         ):
             window._refresh_toolbar_icons()
 
@@ -94,9 +121,15 @@ class AutoScrollTests(unittest.TestCase):
     def test_refresh_keeps_paused_warning_state(self):
         window = self.make_window(False)
 
-        with patch(
-            'luker_launcher.ui.log_window.toolbar_icon',
-            side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+        with (
+            patch(
+                'luker_launcher.ui.log_window.toolbar_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
+            patch(
+                'luker_launcher.ui.log_window.window_icon',
+                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
+            ),
         ):
             window._refresh_toolbar_icons()
 

@@ -10,9 +10,11 @@ from PIL import Image, ImageDraw
 from luker_launcher.ui.tokens import ICON_MENU, ICON_RENDER, ICON_THEME, ICON_TOOLBAR
 
 TransportIcon = Literal['play', 'stop']
-MenuIcon = Literal['window', 'play', 'stop', 'refresh', 'globe', 'settings', 'power']
+MenuIcon = Literal['window', 'play', 'stop', 'refresh', 'globe', 'settings', 'power', 'folder']
 ThemeIcon = Literal['sun', 'moon', 'cloud', 'wave']
-ToolbarIcon = Literal['search', 'trash', 'scroll', 'pause']
+ToolbarIcon = Literal['search', 'trash', 'scroll', 'pause', 'log']
+WindowIcon = Literal['minimize', 'close']
+SectionIcon = Literal['settings', 'theme', 'globe', 'close_behavior', 'folder']
 THEME_ICON_KINDS: tuple[ThemeIcon, ...] = ('sun', 'moon', 'cloud', 'wave')
 
 # 图标按 24x24 的 viewBox 设计，绘制时放大后缩放，保证小尺寸下边缘平滑
@@ -83,6 +85,19 @@ def _render_menu_icon_cached(kind: MenuIcon, color: str, size: int) -> Image.Ima
             width=stroke,
         )
         draw.line([*point(3, 9.5), *point(21, 9.5)], fill=color, width=stroke)
+    elif kind == 'folder':
+        draw.line(
+            [point(3, 6), point(9, 6), point(11, 8.5), point(21, 8.5)],
+            fill=color,
+            width=stroke,
+            joint='curve',
+        )
+        draw.rounded_rectangle(
+            [*point(3, 6), *point(21, 20)],
+            radius=2 * scale,
+            outline=color,
+            width=stroke,
+        )
     elif kind == 'refresh':
         draw.arc(
             [*point(4.5, 4.5), *point(19.5, 19.5)],
@@ -229,6 +244,15 @@ def _render_toolbar_icon_cached(kind: str, color: str, size: int) -> Image.Image
         draw.line([point(7, 10.5), point(12, 15.5), point(17, 10.5)], fill=color, width=stroke)
         draw.line([point(6, 19), point(18, 19)], fill=color, width=stroke)
         draw.line([point(8.5, 22), point(15.5, 22)], fill=color, width=stroke)
+    elif kind == 'log':
+        draw.rounded_rectangle(
+            [*point(4, 3), *point(20, 21)],
+            radius=2 * scale,
+            outline=color,
+            width=stroke,
+        )
+        for y in (8, 12, 16):
+            draw.line([point(8, y), point(16, y)], fill=color, width=stroke)
     elif kind == 'pause':
         draw.rounded_rectangle(
             [*point(7, 4), *point(10.5, 20)],
@@ -255,4 +279,69 @@ def render_toolbar_icon(kind: str, color: str, size: int = ICON_RENDER) -> Image
 def toolbar_icon(kind: str, color: str, size: int = ICON_TOOLBAR) -> ctk.CTkImage:
     """返回可直接用于 CTkButton/CTkLabel 的工具栏图标。"""
     image = render_toolbar_icon(kind, color)
+    return ctk.CTkImage(light_image=image, size=(size, size))
+
+
+@lru_cache(maxsize=32)
+def _render_section_icon_cached(kind: SectionIcon, color: str, size: int) -> Image.Image:
+    canvas, draw, point, stroke, scale = _icon_context(size)
+    if kind == 'settings':
+        image = render_menu_icon('settings', color)
+    elif kind == 'globe':
+        image = render_menu_icon('globe', color)
+    elif kind == 'folder':
+        image = render_menu_icon('folder', color)
+    elif kind == 'theme':
+        for y, width in ((6, 10), (12, 16), (18, 10)):
+            draw.line(
+                [point(12 - width / 2, y), point(12 + width / 2, y)],
+                fill=color,
+                width=stroke,
+            )
+        draw.rounded_rectangle(
+            [*point(4, 3), *point(20, 21)], radius=3 * scale, outline=color, width=stroke
+        )
+        return _finish_icon(canvas, size)
+    else:
+        draw.rounded_rectangle(
+            [*point(7, 3), *point(20, 21)], radius=2 * scale, outline=color, width=stroke
+        )
+        draw.line([point(3, 12), point(11, 12)], fill=color, width=stroke)
+        draw.line([point(8, 9), point(11, 12), point(8, 15)], fill=color, width=stroke)
+        return _finish_icon(canvas, size)
+    canvas = Image.new('RGBA', image.size, (0, 0, 0, 0))
+    canvas.alpha_composite(image)
+    return canvas
+
+
+def render_section_icon(kind: SectionIcon, color: str, size: int = ICON_RENDER) -> Image.Image:
+    """绘制设置分区图标，返回透明背景的 RGBA 图像。"""
+    return _render_section_icon_cached(kind, color, size)
+
+
+def section_icon(kind: SectionIcon, color: str, size: int = ICON_THEME) -> ctk.CTkImage:
+    """返回可直接用于 CTkLabel 的设置分区图标。"""
+    image = render_section_icon(kind, color)
+    return ctk.CTkImage(light_image=image, size=(size, size))
+
+
+@lru_cache(maxsize=16)
+def _render_window_icon_cached(kind: WindowIcon, color: str, size: int) -> Image.Image:
+    canvas, draw, point, stroke, _scale = _icon_context(size)
+    if kind == 'minimize':
+        draw.line([point(6, 12), point(18, 12)], fill=color, width=stroke)
+    else:
+        draw.line([point(7, 7), point(17, 17)], fill=color, width=stroke)
+        draw.line([point(17, 7), point(7, 17)], fill=color, width=stroke)
+    return _finish_icon(canvas, size)
+
+
+def render_window_icon(kind: WindowIcon, color: str, size: int = ICON_RENDER) -> Image.Image:
+    """绘制窗口控制图标，返回透明背景的 RGBA 图像。"""
+    return _render_window_icon_cached(kind, color, size)
+
+
+def window_icon(kind: WindowIcon, color: str, size: int = ICON_TOOLBAR) -> ctk.CTkImage:
+    """返回可直接用于 CTkButton 的窗口控制图标。"""
+    image = render_window_icon(kind, color)
     return ctk.CTkImage(light_image=image, size=(size, size))

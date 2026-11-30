@@ -161,4 +161,4 @@ class LogDisplay:
         self.bytes += size
 
     def _update_count_label(self) -> None:
-        self._count_label.configure(text=f"📝 {len(self.entry_lines)} 条日志")
+        self._count_label.configure(text=f"{len(self.entry_lines)} 条日志")

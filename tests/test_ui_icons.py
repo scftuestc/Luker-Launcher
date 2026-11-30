@@ -3,12 +3,16 @@ import unittest
 from luker_launcher.ui.icons import (
     menu_icon,
     render_menu_icon,
+    render_section_icon,
     render_theme_icon,
     render_toolbar_icon,
     render_transport_icon,
+    render_window_icon,
+    section_icon,
     theme_icon,
     toolbar_icon,
     transport_icon,
+    window_icon,
 )
 
 
@@ -55,7 +59,7 @@ class TransportIconTests(unittest.TestCase):
 
 
 class MenuIconTests(unittest.TestCase):
-    KINDS = ('window', 'play', 'stop', 'refresh', 'globe', 'settings', 'power')
+    KINDS = ('window', 'play', 'stop', 'refresh', 'globe', 'settings', 'power', 'folder')
 
     def test_all_icons_are_transparent_rgba(self):
         for kind in self.KINDS:
@@ -123,7 +127,7 @@ class ThemeIconTests(unittest.TestCase):
 
 
 class ToolbarIconTests(unittest.TestCase):
-    KINDS = ('search', 'trash', 'scroll', 'pause')
+    KINDS = ('search', 'trash', 'scroll', 'pause', 'log')
 
     def test_all_toolbar_icons_are_transparent_rgba(self):
         for kind in self.KINDS:
@@ -153,6 +157,35 @@ class ToolbarIconTests(unittest.TestCase):
         icon = toolbar_icon('search', '#ffffff')
 
         self.assertEqual(icon.cget('size'), (16, 16))
+
+
+class SectionIconTests(unittest.TestCase):
+    def test_all_section_icons_are_distinct_transparent_rgba(self):
+        kinds = ('settings', 'theme', 'globe', 'close_behavior', 'folder')
+        images = [render_section_icon(kind, '#ffffff') for kind in kinds]
+        for image in images:
+            self.assertEqual(image.mode, 'RGBA')
+            self.assertEqual(image.getpixel((0, 0))[3], 0)
+            self.assertGreater(image.getchannel('A').getextrema()[1], 0)
+        for first in range(len(images)):
+            for second in range(first + 1, len(images)):
+                self.assertNotEqual(images[first].tobytes(), images[second].tobytes())
+
+    def test_section_icon_uses_logical_size(self):
+        self.assertEqual(section_icon('theme', '#ffffff').cget('size'), (18, 18))
+
+
+class WindowIconTests(unittest.TestCase):
+    def test_window_icons_are_distinct_transparent_rgba(self):
+        images = [render_window_icon(kind, '#ffffff') for kind in ('minimize', 'close')]
+        self.assertNotEqual(images[0].tobytes(), images[1].tobytes())
+        for image in images:
+            self.assertEqual(image.mode, 'RGBA')
+            self.assertEqual(image.getpixel((0, 0))[3], 0)
+            self.assertGreater(image.getchannel('A').getextrema()[1], 0)
+
+    def test_window_icon_uses_logical_size(self):
+        self.assertEqual(window_icon('close', '#ffffff').cget('size'), (16, 16))
 
 
 if __name__ == '__main__':
