@@ -49,7 +49,7 @@
 | 主题卡片交互 | `ui/theme_cards.py` / `bind_click_recursive()`、`bind_hover_recursive()`、`theme_card_hover_colors()`、`_ThemeCardHighlight` | 只改颜色，不改卡片几何/图片 |
 | 日志尺寸 / 文案格式 | `ui/log_view/metrics.py`、`formatting.py` | 纯函数；不依赖窗口状态 |
 | 毛玻璃 / 圆角 / 拖动 | `ui/window_utils.py` | 失败只记日志；所有子控件绑拖动 |
-| 字体 / 按钮 / 图标 | `ui/window_utils.py` / `buttons.py` / `icons.py` | 复用字体回退、按钮角色和运行时绘制 |
+| 字体 / 按钮 / 图标 | `ui/window_utils.py` / `buttons.py` / `icons.py` | 复用字体回退、按钮角色和运行时绘制；`section_icon()` / `window_icon()` 提供分区与窗口控制图标 |
 | 平滑开关 / CTk 私有接口 | `ui/switch.py` / `ctk_adapter.py` | 私有访问集中在适配层 |
 | 立绘 | `ui/character_art.py` / `render_character()` | 不改源图；物理渲染、逻辑显示 |
 | 关闭 / 路径对话框 | `ui/dialogs.py` | 复用记住选择、托盘降级、自动识别 |
