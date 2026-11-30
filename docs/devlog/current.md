@@ -54,4 +54,23 @@
 >
 > **追加点（本行之后）**：
 
+<a id="dev-20261130-03"></a>
+#### DEV-20261130-03 | 完成大 UI 文件首轮小步提取
+
+- 日期 / 提交：2026-11-30 / `fde99a5`、`7c3b34a`、`9e91b58`、`8fc4852`（测试/代码）+ 本条 docs 提交。
+- 类型 / 状态 / 关联：refactor / 已完成 / TODO-09、OPEN-09。
+- 目标：在不改变 UI 行为的前提下，把两个大窗口文件里的低耦合辅助代码迁到独立模块；先补滚动绑定行为测试。
+- 改动：新增 `ui/scrollable_frame.py`（`remove_binding_script()`、`_TrackedScrollableFrame`）与 `tests/test_scrollable_frame.py`。
+- 改动：新增 `ui/theme_cards.py`（递归绑定、悬停配色、`_ThemeCardHighlight`）与 `tests/test_theme_cards.py`；窗口参数改为 `tk.Misc`，避免循环导入。
+- 改动：新增 `ui/log_view/metrics.py`（立绘尺寸/滚动条/缩放）与 `formatting.py`（自动滚动配色、空状态文案、错误截断与横幅配色）；`log_window` 调用点不变。
+- 验证：`check.bat` 通过，**776 tests / 74%**；ruff/mypy、`check_docs.py` 通过；真实 Tk 冒烟（滚动绑定清理、设置页悬停 0→6→0）通过。
+- 效果：`settings_window.py` 1343→1216 行，`log_window.py` 1292→1231 行；未改 UI、窗口尺寸、配置或动画参数。
+- 风险/遗留：两个窗口类本身未拆，OPEN-09 保留为后续按需；本轮提交未推送。
+
+---
+
+> 下一条日志 ID 从 [`STATUS.md`](STATUS.md) 领取；追加后更新交接摘要和 [`INDEX.md`](INDEX.md)。
+>
+> **追加点（本行之后）**：
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
