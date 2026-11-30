@@ -67,7 +67,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 **主题与窗口**
 
-- `PRESET_THEMES` 分离颜色和元数据；日志窗口 128ms 调色板渐变，设置窗口 64ms 淡出/重建/淡入。
+- `PRESET_THEMES` 分离颜色和元数据；`ui/theme_styles.py` 统一注册控件样式和调色板过渡，主窗口、设置页与托盘均原地换色，不销毁控件。
 - 当前 4 套主题：`keji_orange`、`jingfen_purple`、`dagong_white`、`deepseek`；旧 ID 由 `LEGACY_THEME_ALIASES` 迁移。
 - `dagong_white` 关闭毛玻璃；克己橙和无忧蓝有卡片/立绘。卡片 2×2、立绘 200×200；日志图 3:4、圆角与左渐隐。
 - 日志窗口固定 960×640，设置窗口 600×720；跨屏使用 `refit_window_to_monitor()`。
