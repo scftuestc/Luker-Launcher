@@ -2,7 +2,6 @@
 
 import logging
 from collections.abc import Callable
-from tkinter import messagebox
 from typing import Any, Protocol
 
 from luker_launcher.application.lifecycle_state import LifecycleState
@@ -11,10 +10,12 @@ from luker_launcher.application.protocols import LogSink, UiPoster
 from luker_launcher.application.status_coordinator import StatusCoordinator
 from luker_launcher.application.task_runner import TaskRunner
 from luker_launcher.services.readiness import LukerState
-from luker_launcher.ui.dialogs import show_close_choice
-from luker_launcher.ui.dispatch import UiDispatcher
 
 logger = logging.getLogger(__name__)
+
+
+class LifecycleUi(Protocol):
+    def stop(self) -> None: ...
 
 
 class LifecycleWindow(Protocol):
@@ -46,7 +47,7 @@ class LifecycleCoordinator:
         config: LifecycleConfig,
         process: ProcessCoordinator,
         status: StatusCoordinator,
-        ui: UiDispatcher,
+        ui: LifecycleUi,
         task_runner: TaskRunner,
         post_ui: UiPoster,
         log: LogSink,
@@ -58,8 +59,8 @@ class LifecycleCoordinator:
         current_state: Callable[[], LukerState],
         is_updating: Callable[[], bool],
         set_running: Callable[[bool], None],
-        close_dialog: Callable[..., None] = show_close_choice,
-        messagebox_api: Any = messagebox,
+        close_dialog: Callable[..., None],
+        messagebox_api: Any,
     ) -> None:
         self.config = config
         self.process = process

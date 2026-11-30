@@ -19,7 +19,7 @@ from luker_launcher.services.browser import open_in_browser
 from luker_launcher.services.readiness import LukerState
 from luker_launcher.tray.icon import TrayIcon
 from luker_launcher.tray.menu import TrayMenu
-from luker_launcher.ui.dialogs import ensure_luker_path_configured
+from luker_launcher.ui.dialogs import ensure_luker_path_configured, show_close_choice
 from luker_launcher.ui.dispatch import UiDispatcher
 from luker_launcher.ui.log_window import LogWindow
 from luker_launcher.ui.settings_window import SettingsWindow
@@ -101,6 +101,8 @@ class LukerLauncher:
             current_state=self._status.current_state,
             is_updating=lambda: self._update.updating,
             set_running=self._set_running,
+            close_dialog=show_close_choice,
+            messagebox_api=messagebox,
         )
         # 最近一次托盘点击位置，用于把设置窗口放到点击所在显示器
         self._tray_anchor: tuple[int, int] | None = None

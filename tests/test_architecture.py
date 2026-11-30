@@ -104,6 +104,13 @@ class ArchitectureTests(unittest.TestCase):
             with self.subTest(forbidden=forbidden):
                 self.assert_no_dependency("luker_launcher.config", forbidden)
 
+    def test_lifecycle_coordinator_does_not_depend_on_ui_or_tk(self):
+        for forbidden in ('luker_launcher.ui', 'tkinter', 'customtkinter'):
+            with self.subTest(forbidden=forbidden):
+                self.assert_no_dependency(
+                    'luker_launcher.application.lifecycle_coordinator', forbidden
+                )
+
     def test_ui_does_not_depend_on_application(self):
         self.assert_no_dependency("luker_launcher.ui", "luker_launcher.application")
 

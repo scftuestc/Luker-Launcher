@@ -47,6 +47,8 @@ class LauncherCompositionTests(unittest.TestCase):
         self.assertIs(launcher._lifecycle_coordinator.process, launcher._process)
         self.assertIs(launcher._lifecycle_coordinator.status, launcher._status)
         self.assertIs(launcher._lifecycle_coordinator.ui, launcher._ui)
+        self.assertIs(launcher._lifecycle_coordinator.close_dialog, launcher_app.show_close_choice)
+        self.assertIs(launcher._lifecycle_coordinator.messagebox_api, launcher_app.messagebox)
 
     def test_providers_read_current_launcher_windows(self):
         launcher = LukerLauncher()
