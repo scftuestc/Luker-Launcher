@@ -21,7 +21,7 @@ from luker_launcher.ui.dpi import (
     sync_window_scaling,
 )
 from luker_launcher.ui.icons import theme_icon
-from luker_launcher.ui.motion import WindowFade
+from luker_launcher.ui.motion import StepTicker, WindowFade
 from luker_launcher.ui.switch import AnimatedSwitch
 from luker_launcher.ui.theme_assets import theme_card_image
 from luker_launcher.ui.tokens import (
@@ -96,27 +96,48 @@ THEME_HOVER_INTERVAL_MS = MOTION_HOVER_INTERVAL_MS
 BUTTON_FADE_STEPS = MOTION_HOVER_STEPS
 BUTTON_FADE_INTERVAL_MS = MOTION_HOVER_INTERVAL_MS
 
-# CTkScrollableFrame 在 root 上注册的全局事件；CTk 6.0 销毁时不会解绑，
-# 旧控件树会被 root 的绑定脚本一直引用。
-_SCROLL_BINDING_SEQUENCES = (
-    "<MouseWheel>",
-    "<KeyPress-Shift_L>",
-    "<KeyPress-Shift_R>",
-    "<KeyRelease-Shift_L>",
-    "<KeyRelease-Shift_R>",
-)
+
+# CTkScrollableFrame 通过 bind_all 注册全局滚轮/Shift 事件；CTk 6.0 销毁时
+# 不会解绑，旧控件树会被 root 的绑定脚本一直引用。这里只清理本控件注册的
+# 回调，避免影响其他滚动区域。
+def remove_binding_script(script: str, funcid: str) -> str:
+    """从 root 的 "all" 绑定脚本中删除指定回调行。"""
+    if not script or funcid not in script:
+        return script
+    return '\n'.join(line for line in script.splitlines() if funcid not in line)
 
 
-def clear_scroll_bindings(widget: tk.Misc) -> None:
-    """清除 CTkScrollableFrame 留在 root 上的全局绑定。
+class _TrackedScrollableFrame(ctk.CTkScrollableFrame):
+    """记录并清理自身全局滚动绑定的 CTkScrollableFrame。"""
 
-    CTk 通过 bind_all 注册这些序列，绑定挂在 "all" bindtag 上，没有按实例
-    解绑的入口；应用同时只保留一个设置窗口，所以重建前清空序列，再由新的
-    滚动区域重新注册。
-    """
-    for sequence in _SCROLL_BINDING_SEQUENCES:
-        with contextlib.suppress(tk.TclError):
-            widget.tk.call("bind", "all", sequence, "")
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        self._global_bindings: list[tuple[str, str]] = []
+        super().__init__(*args, **kwargs)
+
+    def bind_all(
+        self,
+        sequence: str | None = None,
+        func: Callable[[tk.Event], object] | str | None = None,
+        add: bool | str | None = None,
+    ) -> str | None:
+        funcid = super().bind_all(sequence, func, add)
+        if isinstance(sequence, str) and callable(func) and isinstance(funcid, str):
+            self._global_bindings.append((sequence, funcid))
+        return funcid
+
+    def cleanup_scroll_bindings(self) -> None:
+        """从 root 的 "all" 绑定中移除本控件注册的回调。"""
+        for sequence, funcid in self._global_bindings:
+            with contextlib.suppress(tk.TclError):
+                script = str(self.tk.call('bind', 'all', sequence))
+                updated = remove_binding_script(script, funcid)
+                if updated != script:
+                    self.tk.call('bind', 'all', sequence, updated)
+        self._global_bindings.clear()
+
+    def destroy(self) -> None:
+        self.cleanup_scroll_bindings()
+        super().destroy()
 
 
 def bind_click_recursive(widget: tk.Misc, callback: Callable[[tk.Event], None]) -> None:
@@ -166,7 +187,7 @@ class _ThemeCardHighlight:
         self._selected = selected
         self.progress = 0
         self.target = 0
-        self._job: str | None = None
+        self._ticker: StepTicker | None = None
 
     def enter(self, _event: tk.Event | None = None) -> None:
         self._set_target(THEME_HOVER_STEPS)
@@ -174,35 +195,28 @@ class _ThemeCardHighlight:
     def leave(self, _event: tk.Event | None = None) -> None:
         self._set_target(0)
 
+    def cancel(self) -> None:
+        if self._ticker is not None:
+            self._ticker.cancel()
+            self._ticker = None
+
     def _set_target(self, target: int) -> None:
         self.target = target
-        if self._job is None and self.progress != target:
-            self._schedule_tick()
-
-    def _schedule_tick(self, delay_ms: int = 0) -> None:
-        if self._job is not None:
+        self.cancel()
+        if self.progress == target:
             return
-        try:
-            self._job = self._window.after(delay_ms, self._tick)
-        except tk.TclError:
-            self._job = None
-        else:
-            self._window._theme_hover_jobs.add(self._job)
+        start = self.progress
+        self._ticker = StepTicker(
+            self._window,
+            steps=abs(target - start),
+            interval_ms=THEME_HOVER_INTERVAL_MS,
+            on_step=lambda progress: self._advance(start, target, progress),
+        )
+        self._ticker.start(immediate=False)
 
-    def _tick(self) -> None:
-        job = self._job
-        self._job = None
-        if job is not None:
-            self._window._theme_hover_jobs.discard(job)
-        if self._window._destroyed:
-            return
-        if self.progress < self.target:
-            self.progress += 1
-        elif self.progress > self.target:
-            self.progress -= 1
+    def _advance(self, start: int, target: int, progress: float) -> None:
+        self.progress = round(start + (target - start) * progress)
         self._apply()
-        if self.progress != self.target:
-            self._schedule_tick(THEME_HOVER_INTERVAL_MS)
 
     def _apply(self) -> None:
         fill, border = theme_card_hover_colors(
@@ -248,7 +262,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self._on_luker_path_changed = on_luker_path_changed
         self._blur_job: str | None = None
         self._theme_target_colors: dict[str, str] | None = None
-        self._theme_hover_jobs: set[str] = set()
+        self._theme_highlights: list[_ThemeCardHighlight] = []
         self._theme_card_images: list[ctk.CTkImage] = []
         self._update_button_tone: float | None = None
         self._update_button_target = 0.0
@@ -345,7 +359,7 @@ class SettingsWindow(ctk.CTkToplevel):
     def _on_destroy(self, event: tk.Event) -> None:
         if event.widget == self:
             self._destroyed = True
-            self._cancel_theme_hover_jobs()
+            self._cancel_theme_highlights()
             self._cancel_update_button_fade()
             if self._blur_job is not None:
                 with contextlib.suppress(tk.TclError):
@@ -358,15 +372,13 @@ class SettingsWindow(ctk.CTkToplevel):
             config.remove_blur_change_callback(self._on_blur_change)
             config.remove_close_behavior_change_callback(self._on_close_behavior_config_change)
             discard_window_scaling(self)
-            clear_scroll_bindings(self)
             if self._on_close_callback is not None:
                 self._on_close_callback()
 
-    def _cancel_theme_hover_jobs(self) -> None:
-        for job in self._theme_hover_jobs:
-            with contextlib.suppress(tk.TclError):
-                self.after_cancel(job)
-        self._theme_hover_jobs.clear()
+    def _cancel_theme_highlights(self) -> None:
+        for highlight in self._theme_highlights:
+            highlight.cancel()
+        self._theme_highlights.clear()
 
     def _cancel_update_button_fade(self) -> None:
         if self._update_button_job is not None:
@@ -477,7 +489,7 @@ class SettingsWindow(ctk.CTkToplevel):
         if self._destroyed:
             return
         self._theme_target_colors = new_colors
-        self._cancel_theme_hover_jobs()
+        self._cancel_theme_highlights()
         self._cancel_update_button_fade()
         self._cancel_blur_job()
         fade = self.__dict__.get('_fade')
@@ -523,7 +535,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         self._build_titlebar(main)
 
-        scroll_frame = ctk.CTkScrollableFrame(
+        scroll_frame = _TrackedScrollableFrame(
             main,
             fg_color="transparent",
             scrollbar_button_color=self.COLORS['border'],
@@ -754,6 +766,7 @@ class SettingsWindow(ctk.CTkToplevel):
             self._build_theme_card_art(inner, art)
 
         highlight = _ThemeCardHighlight(self, card, colors, is_selected)
+        self._theme_highlights.append(highlight)
         bind_click_recursive(card, lambda _event: self._select_theme(theme_id))
         bind_hover_recursive(card, highlight.enter, highlight.leave)
         return card
@@ -820,13 +833,12 @@ class SettingsWindow(ctk.CTkToplevel):
         if self._destroyed or not self.winfo_exists():
             return
 
-        self._cancel_theme_hover_jobs()
+        self._cancel_theme_highlights()
         self._cancel_update_button_fade()
         for child in self.winfo_children():
             child.destroy()
 
         self._theme_card_images.clear()
-        clear_scroll_bindings(self)
         # 透明 frame 在创建时继承根窗口背景，必须先更新根背景再重建
         self.configure(fg_color=self.COLORS['bg'])
         self._build_ui()

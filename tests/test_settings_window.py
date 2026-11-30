@@ -1,4 +1,5 @@
 import unittest
+from collections.abc import Callable
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import ClassVar
@@ -20,28 +21,14 @@ from luker_launcher.ui import dpi as dpi_module
 from luker_launcher.ui import settings_window
 from luker_launcher.ui.dpi import MonitorInfo
 from luker_launcher.ui.settings_window import (
-    _SCROLL_BINDING_SEQUENCES,
     SettingsWindow,
     _ThemeCardHighlight,
     bind_click_recursive,
     bind_hover_recursive,
-    clear_scroll_bindings,
+    remove_binding_script,
     theme_card_hover_colors,
     update_button_state_colors,
 )
-
-
-class FakeTkInterpreter:
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, ...]] = []
-
-    def call(self, *args: str) -> None:
-        self.calls.append(args)
-
-
-class FakeWidget:
-    def __init__(self) -> None:
-        self.tk = FakeTkInterpreter()
 
 
 class ClickWidget:
@@ -107,17 +94,20 @@ class FakeLogWindow:
 
 
 class ScrollBindingTests(unittest.TestCase):
-    def test_clears_all_known_global_sequences(self):
-        widget = FakeWidget()
+    def test_removes_only_own_callback_line(self):
+        script = 'if {"[111 %W]" == "break"} break\nif {"[222 %W]" == "break"} break'
 
-        clear_scroll_bindings(widget)
+        updated = remove_binding_script(script, '111')
 
-        self.assertEqual(
-            [call[2] for call in widget.tk.calls],
-            list(_SCROLL_BINDING_SEQUENCES),
-        )
-        self.assertTrue(all(call[:2] == ("bind", "all") for call in widget.tk.calls))
-        self.assertTrue(all(call[3] == "" for call in widget.tk.calls))
+        self.assertEqual(updated, 'if {"[222 %W]" == "break"} break')
+
+    def test_keeps_script_when_callback_is_absent(self):
+        script = 'if {"[222 %W]" == "break"} break'
+
+        self.assertEqual(remove_binding_script(script, '111'), script)
+
+    def test_empty_script_is_unchanged(self):
+        self.assertEqual(remove_binding_script('', '111'), '')
 
 
 class ClickBindingTests(unittest.TestCase):
@@ -238,14 +228,16 @@ class UpdateButtonStateColorTests(unittest.TestCase):
 class ThemeHoverJobTests(unittest.TestCase):
     def test_cancel_all_hover_jobs(self):
         window = object.__new__(SettingsWindow)
-        window._theme_hover_jobs = {'first', 'second'}
-        cancelled: list[str] = []
-        window.after_cancel = cancelled.append
+        cancelled: list[bool] = []
+        window._theme_highlights = [
+            SimpleNamespace(cancel=lambda: cancelled.append(True)),
+            SimpleNamespace(cancel=lambda: cancelled.append(True)),
+        ]
 
-        window._cancel_theme_hover_jobs()
+        window._cancel_theme_highlights()
 
-        self.assertCountEqual(cancelled, ['first', 'second'])
-        self.assertEqual(window._theme_hover_jobs, set())
+        self.assertEqual(cancelled, [True, True])
+        self.assertEqual(window._theme_highlights, [])
 
     def test_cancel_update_button_fade(self):
         window = object.__new__(SettingsWindow)
@@ -785,25 +777,27 @@ class UpdateUiTests(unittest.TestCase):
 class FakeHoverWindow:
     def __init__(self) -> None:
         self._destroyed = False
-        self._theme_hover_jobs: set[str] = set()
-        self.jobs: dict[str, object] = {}
+        self.jobs: dict[str, Callable[[], None]] = {}
         self.delays: dict[str, int] = {}
         self.cancelled: list[str] = []
         self._next_job = 0
 
-    def after(self, delay: int, callback: object) -> str:
+    def after(self, delay: int, callback: Callable[..., None], *args: object) -> str:
         self._next_job += 1
         job = f'job{self._next_job}'
-        self.jobs[job] = callback
+        self.jobs[job] = lambda: callback(*args)
         self.delays[job] = delay
         return job
 
-    def after_idle(self, callback: object) -> str:
-        return self.after(0, callback)
+    def after_idle(self, callback: Callable[..., None], *args: object) -> str:
+        return self.after(0, callback, *args)
 
     def after_cancel(self, job: str) -> None:
         self.cancelled.append(job)
         self.jobs.pop(job, None)
+
+    def winfo_exists(self) -> bool:
+        return True
 
 
 class FakeHighlightCard:
@@ -831,15 +825,21 @@ class ThemeCardHighlightTests(unittest.TestCase):
         card = FakeHighlightCard()
         return _ThemeCardHighlight(window, card, self.colors, False), window, card  # type: ignore[arg-type]
 
+    @staticmethod
+    def drain(window: FakeHoverWindow) -> None:
+        while window.jobs:
+            job = next(iter(window.jobs))
+            callback = window.jobs.pop(job)
+            callback()
+
     def test_enter_animates_colors_without_geometry(self):
         highlight, window, card = self.make_highlight()
 
         highlight.enter()
 
-        job = highlight._job
-        self.assertIsNotNone(job)
+        job = next(iter(window.jobs))
         self.assertEqual(window.delays[job], 0)
-        window.jobs[job]()
+        window.jobs.pop(job)()
         self.assertEqual(highlight.progress, 1)
         self.assertEqual(
             card.options,
@@ -852,16 +852,15 @@ class ThemeCardHighlightTests(unittest.TestCase):
             ),
         )
         self.assertEqual(card.place_calls, 0)
-        self.assertIsNotNone(highlight._job)
-        self.assertEqual(window.delays[highlight._job], 18)
+        next_job = next(iter(window.jobs))
+        self.assertEqual(window.delays[next_job], 18)
 
     def test_leave_returns_to_idle_colors(self):
         highlight, window, card = self.make_highlight()
         highlight.progress = 6
 
         highlight.leave()
-        while highlight._job is not None:
-            window.jobs[highlight._job]()
+        self.drain(window)
 
         self.assertEqual(highlight.progress, 0)
         self.assertEqual(
@@ -869,6 +868,19 @@ class ThemeCardHighlightTests(unittest.TestCase):
             {'fg_color': self.colors['card'], 'border_color': self.colors['border']},
         )
         self.assertEqual(card.place_calls, 0)
+
+    def test_leave_midway_reverses_from_current_progress(self):
+        highlight, window, _card = self.make_highlight()
+        highlight.enter()
+        first = next(iter(window.jobs))
+        window.jobs.pop(first)()
+        self.assertEqual(highlight.progress, 1)
+
+        highlight.leave()
+        self.drain(window)
+
+        self.assertEqual(highlight.progress, 0)
+        self.assertEqual(highlight.target, 0)
 
 
 class SettingsInteractionTests(unittest.TestCase):
@@ -906,7 +918,7 @@ class SettingsInteractionTests(unittest.TestCase):
     def test_theme_change_fades_out_then_rebuilds_latest_theme(self):
         window = object.__new__(SettingsWindow)
         window._destroyed = False
-        window._theme_hover_jobs = set()
+        window._theme_highlights = []
         window._update_button_job = None
         window._blur_job = None
         window._theme_target_colors = None
@@ -963,28 +975,22 @@ class RebuildOrderTests(unittest.TestCase):
         window = object.__new__(SettingsWindow)
         window._destroyed = False
         window.COLORS = {'bg': '#123456'}
-        window._theme_hover_jobs = set()
+        window._theme_highlights = []
         window._update_button_job = None
         window._theme_card_images = []
-        calls = []
+        calls: list[tuple[str, ...]] = []
         window.winfo_exists = lambda: True
         window.winfo_children = lambda: [FakeChild(calls)]
         window.configure = lambda **options: calls.append(('configure', options))
         window._build_ui = lambda: calls.append(('build',))
         window._setup_blur = lambda: calls.append(('blur',))
 
-        with patch.object(
-            settings_window,
-            'clear_scroll_bindings',
-            lambda _widget: calls.append(('clear',)),
-        ):
-            window._rebuild_ui()
+        window._rebuild_ui()
 
         self.assertEqual(
             calls,
             [
                 ('destroy',),
-                ('clear',),
                 ('configure', {'fg_color': '#123456'}),
                 ('build',),
                 ('blur',),
