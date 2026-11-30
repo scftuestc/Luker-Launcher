@@ -110,6 +110,28 @@ class SwitchColorTests(unittest.TestCase):
                 )
 
 
+class SwitchThemeTests(unittest.TestCase):
+    def test_apply_colors_preserves_animation_state_and_redraws_fraction(self):
+        switch = object.__new__(AnimatedSwitch)
+        switch._slider_value = 0.4
+        switch._animation_target = 1.0
+        switch._animation_job = 'job'
+        switch._hovering = True
+        switch._colors = get_theme_colors('deepseek')
+        switch.configure = Mock()
+        switch.cget = Mock(return_value='')
+        switch._apply_track_colors = Mock()
+        colors = get_theme_colors('dagong_white')
+
+        switch.apply_colors(colors)
+
+        self.assertEqual(switch._slider_value, 0.4)
+        self.assertEqual(switch._animation_target, 1.0)
+        self.assertEqual(switch._animation_job, 'job')
+        self.assertIs(switch._colors, colors)
+        switch._apply_track_colors.assert_called_once_with()
+
+
 class SwitchAnimationTests(unittest.TestCase):
     def make_switch(self, value: float, target: float) -> AnimatedSwitch:
         switch = object.__new__(AnimatedSwitch)

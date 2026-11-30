@@ -68,6 +68,11 @@ class _ThemeCardHighlight:
     def leave(self, _event: tk.Event | None = None) -> None:
         self._set_target(0)
 
+    def set_selected(self, selected: bool) -> None:
+        """只更新选中描边，保留悬停进度和进行中的颜色动画。"""
+        self._selected = selected
+        self._apply()
+
     def cancel(self) -> None:
         if self._ticker is not None:
             self._ticker.cancel()

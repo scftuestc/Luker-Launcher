@@ -26,7 +26,7 @@ from luker_launcher.theme import (
     shade_color,
 )
 from luker_launcher.ui import ctk_adapter
-from luker_launcher.ui.buttons import ButtonRole, button_colors, make_button
+from luker_launcher.ui.buttons import ButtonRole, make_button
 from luker_launcher.ui.character_art import render_character
 from luker_launcher.ui.icons import TransportIcon, toolbar_icon, transport_icon, window_icon
 from luker_launcher.ui.log_view.display import LogDisplay, configure_log_tags
@@ -38,9 +38,10 @@ from luker_launcher.ui.log_view.formatting import (
 )
 from luker_launcher.ui.log_view.metrics import fit_character_size, scrollbar_visible, widget_scaling
 from luker_launcher.ui.log_view.search import SearchBar
-from luker_launcher.ui.motion import StepTicker, WindowFade, ease_in_out_cubic, fade_palette
+from luker_launcher.ui.motion import WindowFade
 from luker_launcher.ui.resizing import WindowResizer
 from luker_launcher.ui.theme_assets import theme_log_image
+from luker_launcher.ui.theme_styles import ThemeStyleRegistry, ThemeTransition
 from luker_launcher.ui.tokens import (
     CHARACTER_IMAGE_HEIGHT,
     CHARACTER_IMAGE_WIDTH,
@@ -150,9 +151,10 @@ class LogWindow(ctk.CTk):
         self._play_icon: ctk.CTkImage | None = None
 
         # 控件创建时登记主题选项，主题切换只遍历这一份绑定
-        self._theme_bindings: list[tuple[tk.Misc, dict[str, ThemeColorKey]]] = []
+        self._theme_styles = ThemeStyleRegistry()
+        self._theme_bindings = self._theme_styles.bindings
+        self._styled_buttons = self._theme_styles.buttons
         # 按钮按角色登记，主题切换时统一重算颜色和描边
-        self._styled_buttons: list[tuple[ctk.CTkButton, ButtonRole]] = []
         self._ui_ready = False
 
     def _init_theme(self) -> None:
@@ -198,9 +200,11 @@ class LogWindow(ctk.CTk):
 
         self._fade = WindowFade(self, interval_ms=MOTION_FADE_INTERVAL_MS)
         self._blur_ready = False
-        self._theme_ticker: StepTicker | None = None
-        self._theme_from: dict[str, str] | None = None
-        self._theme_to: dict[str, str] | None = None
+        self._theme_transition = ThemeTransition(
+            self,
+            apply_frame=self._theme_step_colors,
+            finish=self._apply_theme,
+        )
 
         self._replaying = False
         self._overlay_job: str | None = None
@@ -269,36 +273,11 @@ class LogWindow(ctk.CTk):
 
     def _start_theme_fade(self, new_colors: dict[str, str]) -> None:
         """从一个主题平滑过渡到另一个；再次切换时从当前中间色继续。"""
-        if self._theme_ticker is not None:
-            self._theme_ticker.cancel()
-            self._theme_ticker = None
-        self._theme_from = dict(self.COLORS)
-        self._theme_to = dict(new_colors)
-        steps = max(1, round(MOTION_FADE_DURATION_MS / MOTION_FADE_INTERVAL_MS))
-        self._theme_ticker = StepTicker(
-            self,
-            steps=steps,
-            interval_ms=MOTION_FADE_INTERVAL_MS,
-            on_step=self._theme_step,
-            on_done=self._finish_theme_fade,
-        )
-        self._theme_ticker.start()
+        self._theme_transition.start(self.COLORS, new_colors)
 
-    def _theme_step(self, progress: float) -> None:
-        if self._theme_from is None or self._theme_to is None:
-            return
-        palette = fade_palette(self._theme_from, self._theme_to, ease_in_out_cubic(progress))
+    def _theme_step_colors(self, palette: dict[str, str]) -> None:
         self.COLORS = palette
         self._apply_theme_colors(palette)
-
-    def _finish_theme_fade(self) -> None:
-        self._theme_ticker = None
-        if self._theme_to is None:
-            return
-        self.COLORS = self._theme_to
-        self._theme_from = None
-        self._theme_to = None
-        self._apply_theme()
 
     def _bind_theme(self, widget: tk.Misc, **options: ThemeColorKey) -> None:
         """登记控件在主题切换时需要更新的选项，值为 COLORS 的键名。"""
@@ -310,12 +289,13 @@ class LogWindow(ctk.CTk):
         return button
 
     def _apply_theme_bindings(self, palette: dict[str, str]) -> None:
-        for widget, options in self._theme_bindings:
-            with contextlib.suppress(tk.TclError):
-                widget.configure(**{option: palette[key] for option, key in options.items()})
-        for button, role in self._styled_buttons:
-            with contextlib.suppress(tk.TclError):
-                button.configure(**button_colors(role, palette))
+        styles = self.__dict__.get('_theme_styles')
+        if styles is None:
+            styles = ThemeStyleRegistry()
+            self._theme_styles = styles
+            self._theme_bindings = styles.bindings
+            self._styled_buttons = styles.buttons
+        styles.apply(palette)
 
     def _apply_theme_colors(self, palette: dict[str, str]) -> None:
         """渐变期间只改颜色，不触发 DWM、图标重建或状态图标注。"""
@@ -413,10 +393,9 @@ class LogWindow(ctk.CTk):
         if self._pulse_job is not None:
             self._cancel_after_job(self._pulse_job)
             self._pulse_job = None
-        theme_ticker = self.__dict__.get('_theme_ticker')
-        if theme_ticker is not None:
-            theme_ticker.cancel()
-            self._theme_ticker = None
+        transition = self.__dict__.get('_theme_transition')
+        if transition is not None:
+            transition.cancel()
         fade = self.__dict__.get('_fade')
         if fade is not None:
             fade.cancel()

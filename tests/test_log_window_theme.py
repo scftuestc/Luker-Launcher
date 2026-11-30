@@ -6,6 +6,7 @@ from luker_launcher.services.readiness import LukerState
 from luker_launcher.ui import log_window
 from luker_launcher.ui.buttons import button_colors
 from luker_launcher.ui.log_window import LogWindow
+from luker_launcher.ui.theme_styles import ThemeStyleRegistry
 
 COLORS = {
     'bg': '#000001',
@@ -356,8 +357,9 @@ class ThemeBindingTests(unittest.TestCase):
         window._is_running = False
         window._luker_state = LukerState.STOPPED
         window.COLORS = COLORS.copy()
-        window._theme_bindings = []
-        window._styled_buttons = []
+        window._theme_styles = ThemeStyleRegistry()
+        window._theme_bindings = window._theme_styles.bindings
+        window._styled_buttons = window._theme_styles.buttons
         window._ui_ready = True
         return window, root, textbox, search, calls
 
@@ -444,7 +446,7 @@ class ThemeBindingTests(unittest.TestCase):
         window, _, _, _, _ = self.make_window()
         primary = FakeWidget()
         secondary = FakeWidget()
-        window._styled_buttons = [(primary, 'primary'), (secondary, 'secondary')]
+        window._styled_buttons.extend([(primary, 'primary'), (secondary, 'secondary')])
 
         window._apply_theme()
 

@@ -235,9 +235,14 @@ class Config:
         return theme_supports_blur(self.theme_name)
 
     @property
+    def blur_preferred(self) -> bool:
+        """用户保存的毛玻璃偏好；不随当前主题是否支持而改变。"""
+        return bool(self._config.get('blur_enabled', True))
+
+    @property
     def blur_enabled(self) -> bool:
         """是否启用窗口毛玻璃与半透明效果；打工白主题固定关闭。"""
-        return self.blur_available and bool(self._config.get('blur_enabled', True))
+        return self.blur_available and self.blur_preferred
 
     @blur_enabled.setter
     def blur_enabled(self, value: bool) -> None:

@@ -27,6 +27,7 @@ from luker_launcher.ui.dpi import (
 )
 from luker_launcher.ui.icons import MenuIcon, menu_icon
 from luker_launcher.ui.motion import WindowFade
+from luker_launcher.ui.theme_styles import ThemeStyleRegistry, ThemeTransition
 from luker_launcher.ui.tokens import (
     DELAY_BLUR_TRAY_MS,
     DELAY_NOACTIVATE_TRAY_MS,
@@ -99,6 +100,12 @@ class TrayMenu(ctk.CTkToplevel):
         self._window_visible = False
 
         self.COLORS = config.get_theme_colors()
+        self._theme_styles = ThemeStyleRegistry()
+        self._theme_transition = ThemeTransition(
+            self,
+            apply_frame=self._apply_theme_colors,
+            finish=self._finish_theme_change,
+        )
 
         self.UI_FONT = get_ui_font()
 
@@ -136,31 +143,36 @@ class TrayMenu(ctk.CTkToplevel):
         if not self.winfo_exists():
             return
 
-        self.COLORS = new_colors
-        self.configure(fg_color=self.COLORS['card'])
+        self._theme_transition.start(self.COLORS, new_colors)
 
-        was_viewable = self.__dict__.get('_menu_focused', False)
-        selected = self.__dict__.get('_selected_key')
-        self._selected_key = None
-        for child in self.winfo_children():
-            child.destroy()
+    def _apply_theme_colors(self, palette: dict[str, str]) -> None:
+        self.COLORS = palette
+        with contextlib.suppress(tk.TclError):
+            self.configure(fg_color=palette['card'])
+        self._theme_styles.apply(palette)
+        self._apply_luker_toggle()
+        for key, kind in self._menu_icon_kinds.items():
+            item = self.menu_items.get(key)
+            if item is not None:
+                item['btn'].configure(
+                    image=menu_icon(kind, self.COLORS['text'], size=MENU_ICON_SIZE)
+                )
+        self._refresh_selection_colors()
 
-        self._build_menu()
-        self.update_state(
-            self._is_running,
-            self._window_visible,
-            self._luker_state,
-        )
+    def _finish_theme_change(self) -> None:
         self._setup_blur()
 
-        if was_viewable:
-            if selected in self._navigable_keys():
-                self._select_key(selected)
-            else:
-                self._select_first()
-            self.focus_force()
-            self._start_menu_animation()
-            self._start_mouse_poll()
+    def _refresh_selection_colors(self) -> None:
+        key = self._selected_key
+        if key is None:
+            return
+        item = self.menu_items.get(key)
+        if item is not None:
+            with contextlib.suppress(tk.TclError):
+                item['frame'].configure(
+                    fg_color=self.COLORS['card_hover'],
+                    border_color=self.COLORS['accent'],
+                )
 
     def _on_blur_change(self, _enabled: bool) -> None:
         if self.winfo_exists():
@@ -402,6 +414,7 @@ class TrayMenu(ctk.CTkToplevel):
     def _build_menu(self) -> None:
         main = ctk.CTkFrame(self, fg_color=self.COLORS['card'], corner_radius=0)
         main.pack(fill="both", expand=True)
+        self._theme_styles.bind(main, fg_color='card')
 
         self._build_menu_header(main)
 
@@ -431,25 +444,27 @@ class TrayMenu(ctk.CTkToplevel):
             bar.pack(side="left", padx=LOGO_BAR_GAP)
             self._menu_logo_bars.append(bar)
 
-        ctk.CTkLabel(
+        title_label = ctk.CTkLabel(
             header,
             text="Luker",
             font=ctk.CTkFont(family=self.UI_FONT, size=TITLE_FONT_SIZE, weight="bold"),
             text_color=self.COLORS['text'],
-        ).pack(side="left", padx=(GAP_SECTION, 0))
-
-        ctk.CTkFrame(parent, height=SEPARATOR_HEIGHT, fg_color=self.COLORS['border']).pack(
-            fill="x", padx=GAP_SECTION
         )
+        title_label.pack(side="left", padx=(GAP_SECTION, 0))
+        self._theme_styles.bind(title_label, text_color='text')
+
+        separator = ctk.CTkFrame(parent, height=SEPARATOR_HEIGHT, fg_color=self.COLORS['border'])
+        separator.pack(fill="x", padx=GAP_SECTION)
+        self._theme_styles.bind(separator, fg_color='border')
 
     def _build_menu_items(self, parent: tk.Misc) -> None:
         self.menu_items['window'] = self._create_menu_item(
             parent, 'window', "显示日志窗口", self._on_toggle_window
         )
 
-        ctk.CTkFrame(parent, height=SEPARATOR_HEIGHT, fg_color=self.COLORS['border']).pack(
-            fill="x", padx=PAD_MENU, pady=GAP_MENU_SEPARATOR
-        )
+        separator = ctk.CTkFrame(parent, height=SEPARATOR_HEIGHT, fg_color=self.COLORS['border'])
+        separator.pack(fill="x", padx=PAD_MENU, pady=GAP_MENU_SEPARATOR)
+        self._theme_styles.bind(separator, fg_color='border')
 
         # Luker 控制区域：启动/停止合并为一个动态按钮
         self.menu_items['luker_toggle'] = self._create_menu_item(
@@ -467,6 +482,14 @@ class TrayMenu(ctk.CTkToplevel):
             parent, height=SEPARATOR_HEIGHT, fg_color=self.COLORS['border']
         )
         self._bottom_separator.pack(fill="x", padx=PAD_MENU, pady=GAP_MENU_SEPARATOR)
+        self._theme_styles.bind(self._bottom_separator, fg_color='border')
+        self._menu_icon_kinds: dict[str, MenuIcon] = {
+            'window': 'window',
+            'restart': 'refresh',
+            'luker_browser': 'globe',
+            'settings': 'settings',
+            'exit': 'power',
+        }
         self.menu_items['settings'] = self._create_menu_item(
             parent, 'settings', "设置", self._on_settings
         )
@@ -503,6 +526,23 @@ class TrayMenu(ctk.CTkToplevel):
             command=command,
         )
         btn.pack(fill="x", padx=GAP_INLINE_SM)
+        self._theme_styles.bind(btn, text_color='text')
+
+        def refresh_icon(palette: dict[str, str], widget: ctk.CTkButton = btn) -> None:
+            widget.configure(image=menu_icon(icon, palette['text'], size=MENU_ICON_SIZE))
+
+        self._theme_styles.register(refresh_icon)
+        if color is not None:
+            color_keys: dict[str, str] = {
+                '重启 Luker': 'accent',
+                'Luker 页面': 'info',
+                '退出': 'error',
+            }
+
+            def refresh_text(palette: dict[str, str], widget: ctk.CTkButton = btn) -> None:
+                widget.configure(text_color=palette[color_keys.get(text, 'text')])
+
+            self._theme_styles.register(refresh_text)
 
         return {'frame': frame, 'btn': btn}
 
@@ -732,6 +772,7 @@ class TrayMenu(ctk.CTkToplevel):
             logger.debug("恢复前台窗口失败", exc_info=True)
 
     def destroy(self) -> None:
+        self._theme_transition.cancel()
         self._clear_selection()
         fade = self.__dict__.get('_fade')
         if fade is not None:

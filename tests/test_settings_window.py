@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import ClassVar
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from luker_launcher.application import launcher as launcher_app
 from luker_launcher.application.launcher import LukerLauncher
@@ -23,6 +23,7 @@ from luker_launcher.ui.settings_window import (
     SettingsWindow,
     update_button_state_colors,
 )
+from luker_launcher.ui.theme_styles import ThemeStyleRegistry
 
 
 class FakeSettingsWindow:
@@ -684,35 +685,24 @@ class SettingsInteractionTests(unittest.TestCase):
         self.assertEqual(fitted, [True])
         self.assertFalse(window._pending_fit)
 
-    def test_theme_change_fades_out_then_rebuilds_latest_theme(self):
+    def test_theme_change_uses_shared_transition_without_rebuilding(self):
         window = object.__new__(SettingsWindow)
         window._destroyed = False
-        window._theme_highlights = []
-        window._update_button_job = None
-        window._blur_job = None
-        window._theme_target_colors = None
-        window.attributes = lambda _name: 0.92
-        fade = SimpleNamespace(calls=[])
-        fade.start = lambda start, end, *, duration_ms, on_done=None: fade.calls.append(
-            (start, end, duration_ms, on_done)
+        window.COLORS = {'bg': '#000000'}
+        transition = Mock()
+        window._theme_transition = transition
+
+        window._on_theme_change({'bg': '#111111'})
+        window._on_theme_change({'bg': '#222222'})
+
+        self.assertEqual(
+            transition.start.call_args_list,
+            [
+                call({'bg': '#000000'}, {'bg': '#111111'}),
+                call({'bg': '#000000'}, {'bg': '#222222'}),
+            ],
         )
-        window._fade = fade
-        rebuilt: list[bool] = []
-        window._rebuild_ui = lambda: rebuilt.append(True)
-
-        with patch.object(settings_window, 'config', SimpleNamespace(blur_enabled=True)):
-            window._on_theme_change({'bg': '#000000'})
-            window._on_theme_change({'bg': '#111111'})
-
-            self.assertEqual(window._theme_target_colors, {'bg': '#111111'})
-            self.assertEqual(fade.calls[0][:3], (0.92, 0.0, 64))
-            self.assertEqual(fade.calls[1][:3], (0.92, 0.0, 64))
-
-            window._theme_fade_out_done()
-
-        self.assertEqual(window.COLORS, {'bg': '#111111'})
-        self.assertEqual(rebuilt, [True])
-        self.assertEqual(fade.calls[2][:3], (0.0, 0.92, 64))
+        self.assertFalse(hasattr(window, '_rebuild_ui'))
 
     def test_setup_blur_is_skipped_after_destroy(self):
         window = object.__new__(SettingsWindow)
@@ -739,32 +729,27 @@ class FakeChild:
         self.calls.append(('destroy',))
 
 
-class RebuildOrderTests(unittest.TestCase):
-    def test_root_background_updates_before_rebuilding_children(self):
+class ThemePreservationTests(unittest.TestCase):
+    def test_color_frame_preserves_view_state_and_widgets(self):
         window = object.__new__(SettingsWindow)
-        window._destroyed = False
-        window.COLORS = {'bg': '#123456'}
-        window._theme_highlights = []
-        window._update_button_job = None
-        window._theme_card_images = []
-        calls: list[tuple[str, ...]] = []
-        window.winfo_exists = lambda: True
-        window.winfo_children = lambda: [FakeChild(calls)]
-        window.configure = lambda **options: calls.append(('configure', options))
-        window._build_ui = lambda: calls.append(('build',))
-        window._setup_blur = lambda: calls.append(('blur',))
+        window._styles = ThemeStyleRegistry()
+        window.configure = Mock()
+        window._render_luker_state = Mock()
+        window._apply_update_button_tone = Mock()
+        surface = FakeChild([])
+        surface.configure = Mock()
+        window._styles.bind(surface, fg_color='card')
+        colors = {'bg': '#111111', 'card': '#222222'}
 
-        window._rebuild_ui()
+        window._apply_theme_colors(colors)
 
-        self.assertEqual(
-            calls,
-            [
-                ('destroy',),
-                ('configure', {'fg_color': '#123456'}),
-                ('build',),
-                ('blur',),
-            ],
-        )
+        self.assertIs(window.COLORS, colors)
+        surface.configure.assert_called_once_with(fg_color='#222222')
+        window._render_luker_state.assert_called_once_with()
+        window._apply_update_button_tone.assert_called_once_with()
+
+    def test_settings_has_no_rebuild_entrypoint(self):
+        self.assertFalse(hasattr(SettingsWindow, '_rebuild_ui'))
 
 
 class SettingsWindowTests(unittest.TestCase):

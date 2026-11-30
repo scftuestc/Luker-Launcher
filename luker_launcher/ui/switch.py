@@ -174,6 +174,19 @@ class AnimatedSwitch(ctk.CTkSwitch):
             thumb = switch_thumb_hover_color(self._colors, self._slider_value)
         self._adapter.draw_slider(self._slider_value, thumb)
 
+    def apply_colors(self, colors: dict[str, str]) -> None:
+        """仅更新主题配色，保留选中态、动画进度与定时任务。"""
+        self._colors = colors
+        with contextlib.suppress(tk.TclError):
+            self.configure(
+                text_color=colors['text_dim'] if self.cget('text') else colors['text'],
+                fg_color=colors['border'],
+                progress_color=colors['accent'],
+                button_color=colors['text'],
+                button_hover_color=colors['on_accent'],
+            )
+            self._apply_track_colors()
+
     def _apply_track_colors(self) -> None:
         off, on = switch_track_colors(self._colors, self._hovering)
         self._adapter.set_track_colors(off, on)

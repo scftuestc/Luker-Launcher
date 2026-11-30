@@ -204,6 +204,20 @@ class ThemeCardHighlightTests(unittest.TestCase):
         )
         self.assertEqual(card.place_calls, 0)
 
+    def test_selection_changes_without_resetting_hover_animation(self):
+        highlight, _window, card = self.make_highlight()
+        highlight.enter()
+        ticker = highlight._ticker
+        progress = highlight.progress
+
+        highlight.set_selected(True)
+
+        self.assertIs(highlight._ticker, ticker)
+        self.assertEqual(highlight.progress, progress)
+        self.assertEqual(highlight.target, 6)
+        self.assertEqual(card.options['border_color'], self.colors['accent'])
+        self.assertEqual(card.place_calls, 0)
+
     def test_leave_midway_reverses_from_current_progress(self):
         highlight, window, _card = self.make_highlight()
         highlight.enter()

@@ -10,8 +10,8 @@ from PIL import Image
 
 from luker_launcher.config import config
 from luker_launcher.services.version import TargetInfo, UpdateProgress, UpdateTarget, VersionCheck
-from luker_launcher.theme import PRESET_THEMES, mix_color, shade_color
-from luker_launcher.ui.buttons import make_button
+from luker_launcher.theme import PRESET_THEMES, ThemeColorKey, mix_color, shade_color
+from luker_launcher.ui.buttons import ButtonRole, make_button
 from luker_launcher.ui.dialogs import select_luker_path
 from luker_launcher.ui.dpi import (
     discard_window_scaling,
@@ -30,6 +30,7 @@ from luker_launcher.ui.theme_cards import (
     bind_click_recursive,
     bind_hover_recursive,
 )
+from luker_launcher.ui.theme_styles import ThemeStyleRegistry, ThemeTransition
 from luker_launcher.ui.tokens import (
     CHECK_SIZE,
     CONTROL_HEIGHT_MD,
@@ -54,7 +55,6 @@ from luker_launcher.ui.tokens import (
     MOTION_HOVER_INTERVAL_MS,
     MOTION_HOVER_STEPS,
     MOTION_SETTINGS_FADE_MS,
-    MOTION_THEME_FADE_MS,
     MOTION_WINDOW_ALPHA,
     MOTION_WINDOW_FADE_START,
     PAD_CARD,
@@ -134,8 +134,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self._on_apply_luker_update = on_apply_luker_update
         self._on_luker_path_changed = on_luker_path_changed
         self._blur_job: str | None = None
-        self._theme_target_colors: dict[str, str] | None = None
         self._theme_highlights: list[_ThemeCardHighlight] = []
+        self._theme_cards: dict[str, _ThemeCardHighlight] = {}
         self._theme_card_images: list[ctk.CTkImage] = []
         self._update_button_tone: float | None = None
         self._update_button_target = 0.0
@@ -147,6 +147,12 @@ class SettingsWindow(ctk.CTkToplevel):
         self._update_busy = False
 
         self.COLORS = config.get_theme_colors()
+        self._styles = ThemeStyleRegistry()
+        self._theme_transition = ThemeTransition(
+            self,
+            apply_frame=self._apply_theme_colors,
+            finish=self._finish_theme_change,
+        )
         self.UI_FONT = get_ui_font()
         self._close_behavior_var = tk.StringVar(master=self, value=config.close_behavior)
         self._update_channel_var = tk.StringVar(master=self, value="release")
@@ -232,6 +238,7 @@ class SettingsWindow(ctk.CTkToplevel):
     def _on_destroy(self, event: tk.Event) -> None:
         if event.widget == self:
             self._destroyed = True
+            self._theme_transition.cancel()
             self._cancel_theme_highlights()
             self._cancel_update_button_fade()
             if self._blur_job is not None:
@@ -361,46 +368,92 @@ class SettingsWindow(ctk.CTkToplevel):
     def _on_theme_change(self, new_colors: dict[str, str]) -> None:
         if self._destroyed:
             return
-        self._theme_target_colors = new_colors
-        self._cancel_theme_highlights()
-        self._cancel_update_button_fade()
-        self._cancel_blur_job()
-        fade = self.__dict__.get('_fade')
-        if fade is None:
-            self.COLORS = new_colors
-            self._rebuild_ui()
+        self._theme_transition.start(self.COLORS, new_colors)
+
+    def _apply_theme_colors(self, palette: dict[str, str]) -> None:
+        self.COLORS = palette
+        with contextlib.suppress(tk.TclError):
+            self.configure(fg_color=palette['bg'])
+        self._styles.apply(palette)
+        self._render_luker_state()
+        self._apply_update_button_tone()
+
+    def _finish_theme_change(self) -> None:
+        if self._destroyed:
             return
-        try:
-            current_alpha = float(self.attributes('-alpha'))
-        except (tk.TclError, TypeError, ValueError):
-            current_alpha = MOTION_WINDOW_ALPHA if config.blur_enabled else 1.0
-        # 先淡出，再重建，最后淡入；连续切换时 WindowFade 会取消上一段。
-        fade.start(
-            current_alpha,
-            0.0,
-            duration_ms=MOTION_THEME_FADE_MS,
-            on_done=self._theme_fade_out_done,
+        for theme_id, highlight in self._theme_cards.items():
+            highlight.set_selected(theme_id == config.theme_name)
+        self._sync_blur_switch()
+        self._cancel_blur_job()
+        self._setup_blur()
+
+    def _bind_theme(self, widget: tk.Misc, **options: ThemeColorKey) -> None:
+        self._styles.bind(widget, **options)
+
+    def _register_button(self, widget: tk.Misc, role: ButtonRole) -> None:
+        self._styles.register_button(widget, role)
+
+    def _make_label(
+        self,
+        parent: tk.Misc,
+        text: str,
+        *,
+        color: ThemeColorKey,
+        size: int = FONT_BODY,
+        bold: bool = False,
+        **kwargs: object,
+    ) -> ctk.CTkLabel:
+        label = ctk.CTkLabel(
+            parent,
+            text=text,
+            text_color=self.COLORS[color],
+            font=ctk.CTkFont(
+                family=self.UI_FONT,
+                size=size,
+                weight='bold' if bold else 'normal',
+            ),
+            **kwargs,
         )
+        self._bind_theme(label, text_color=color)
+        return label
+
+    def _make_radio(self, parent: tk.Misc, **kwargs: object) -> ctk.CTkRadioButton:
+        radio = ctk.CTkRadioButton(
+            parent,
+            text_color=self.COLORS['text'],
+            fg_color=self.COLORS['accent'],
+            hover_color=shade_color(self.COLORS['accent'], 0.85),
+            border_color=self.COLORS['border'],
+            **kwargs,
+        )
+
+        def apply_radio(palette: dict[str, str], widget: ctk.CTkRadioButton = radio) -> None:
+            widget.configure(
+                text_color=palette['text'],
+                fg_color=palette['accent'],
+                hover_color=shade_color(palette['accent'], 0.85),
+                border_color=palette['border'],
+            )
+
+        self._styles.register(apply_radio)
+        return radio
+
+    def _sync_blur_switch(self) -> None:
+        switch = self.__dict__.get('blur_switch')
+        if switch is None:
+            return
+        available = config.blur_available
+        switch.set_immediate(config.blur_enabled)
+        switch.configure(state='normal' if available else 'disabled')
+        label = self.__dict__.get('_blur_label')
+        if label is not None:
+            label.configure(text_color=self.COLORS['text_dim' if available else 'text_muted'])
 
     def _cancel_blur_job(self) -> None:
         if self._blur_job is not None:
             with contextlib.suppress(tk.TclError):
                 self.after_cancel(self._blur_job)
             self._blur_job = None
-
-    def _theme_fade_out_done(self) -> None:
-        if self._destroyed:
-            return
-        target = self._theme_target_colors
-        if target is None:
-            return
-        self.COLORS = target
-        self._rebuild_ui()
-        fade = self.__dict__.get('_fade')
-        if fade is None:
-            return
-        target_alpha = MOTION_WINDOW_ALPHA if config.blur_enabled else 1.0
-        fade.start(0.0, target_alpha, duration_ms=MOTION_THEME_FADE_MS)
 
     def _build_ui(self) -> None:
         main = ctk.CTkFrame(self, fg_color="transparent")
@@ -415,6 +468,13 @@ class SettingsWindow(ctk.CTkToplevel):
             scrollbar_button_hover_color=self.COLORS['accent'],
         )
         scroll_frame.pack(fill="both", expand=True, pady=(0, GAP_FOOTER))
+        self._scroll_frame = scroll_frame
+        self._styles.register(
+            lambda palette: scroll_frame.configure(
+                scrollbar_button_color=palette['border'],
+                scrollbar_button_hover_color=palette['accent'],
+            )
+        )
 
         self._build_theme_section(scroll_frame)
 
@@ -436,19 +496,21 @@ class SettingsWindow(ctk.CTkToplevel):
         title = ctk.CTkFrame(bar, fg_color="transparent")
         title.pack(side="left", padx=GAP_GRID, pady=GAP_SECTION)
         bind_window_drag(self, title)
-        ctk.CTkLabel(
+        icon_label = ctk.CTkLabel(
             title,
             text="",
             image=section_icon('settings', self.COLORS['text_dim']),
-        ).pack(side="left", padx=(0, GAP_INLINE))
-        ctk.CTkLabel(
-            title,
-            text="设置",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_TITLE, weight="bold"),
-            text_color=self.COLORS['text'],
-        ).pack(side="left")
+        )
+        icon_label.pack(side="left", padx=(0, GAP_INLINE))
+        self._styles.register(
+            lambda palette: icon_label.configure(
+                image=section_icon('settings', palette['text_dim'])
+            )
+        )
+        label = self._make_label(title, "设置", color='text', size=FONT_TITLE, bold=True)
+        label.pack(side="left")
 
-        make_button(
+        close_button = make_button(
             bar,
             'ghost',
             self.COLORS,
@@ -461,7 +523,12 @@ class SettingsWindow(ctk.CTkToplevel):
             font_size=FONT_HEADING,
             font_weight='bold',
             command=self.destroy,
-        ).pack(side="right", padx=PAD_ROW_X)
+        )
+        close_button.pack(side="right", padx=PAD_ROW_X)
+        self._register_button(close_button, 'ghost')
+        self._styles.register(
+            lambda palette: close_button.configure(image=window_icon('close', palette['text_dim']))
+        )
 
     def _make_switch(
         self,
@@ -473,7 +540,7 @@ class SettingsWindow(ctk.CTkToplevel):
         font_size: int = FONT_BODY,
     ) -> AnimatedSwitch:
         """创建统一配色、带平滑切换动画的开关。"""
-        return AnimatedSwitch(
+        switch = AnimatedSwitch(
             parent,
             colors=self.COLORS,
             text=text,
@@ -481,6 +548,8 @@ class SettingsWindow(ctk.CTkToplevel):
             command=command,
             selected=selected,
         )
+        self._styles.register(switch.apply_colors)
+        return switch
 
     def _create_switch_row(
         self,
@@ -508,23 +577,26 @@ class SettingsWindow(ctk.CTkToplevel):
             border_width=1,
         )
         section.pack(fill="x", pady=(0, GAP_SECTION))
+        self._bind_theme(section, fg_color='card', border_color='border')
         inner = ctk.CTkFrame(section, fg_color="transparent")
         inner.pack(fill="x", padx=PAD_CARD, pady=PAD_CARD)
         return section, inner
 
     def _make_section_heading(self, parent: tk.Misc, kind: SectionIcon, text: str) -> ctk.CTkFrame:
         heading = ctk.CTkFrame(parent, fg_color="transparent")
-        ctk.CTkLabel(
+        icon_label = ctk.CTkLabel(
             heading,
             text="",
             image=section_icon(kind, self.COLORS['text_dim']),
-        ).pack(side="left", padx=(0, GAP_INLINE))
-        ctk.CTkLabel(
-            heading,
-            text=text,
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_HEADING, weight="bold"),
-            text_color=self.COLORS['text'],
-        ).pack(side="left")
+        )
+        icon_label.pack(side="left", padx=(0, GAP_INLINE))
+
+        def apply_icon(palette: dict[str, str], widget: ctk.CTkLabel = icon_label) -> None:
+            widget.configure(image=section_icon(kind, palette['text_dim']))
+
+        self._styles.register(apply_icon)
+        label = self._make_label(heading, text, color='text', size=FONT_HEADING, bold=True)
+        label.pack(side="left")
         return heading
 
     def _create_path_row(
@@ -541,12 +613,13 @@ class SettingsWindow(ctk.CTkToplevel):
             path_row, fg_color=self.COLORS['bg'], corner_radius=RADIUS_CONTROL
         )
         path_display.pack(side="left", fill="x", expand=True, padx=(0, GAP_INLINE))
+        self._bind_theme(path_display, fg_color='bg')
 
-        value_label = ctk.CTkLabel(
+        value_label = self._make_label(
             path_display,
-            text=current_value,
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
-            text_color=self.COLORS['text_muted'],
+            current_value,
+            color='text_muted',
+            size=FONT_SMALL,
             anchor="w",
         )
         value_label.pack(fill="x", padx=PAD_ROW_X, pady=PAD_ROW_Y)
@@ -565,6 +638,10 @@ class SettingsWindow(ctk.CTkToplevel):
             command=command,
         )
         button.pack(side="right")
+        self._register_button(button, 'secondary')
+        self._styles.register(
+            lambda palette: button.configure(image=menu_icon('folder', palette['text'], size=14))
+        )
         return value_label, button
 
     def _build_theme_section(self, parent: tk.Misc) -> None:
@@ -574,24 +651,23 @@ class SettingsWindow(ctk.CTkToplevel):
 
         self._make_section_heading(header, 'theme', '主题颜色').pack(side="left")
 
-        self.blur_switch = None
-        if config.blur_available:
-            self.blur_switch = self._make_switch(
-                header,
-                text="",
-                command=self._on_blur_toggle,
-                selected=config.blur_enabled,
-                font_size=FONT_SMALL,
-            )
-            self.blur_switch.pack(side="right")
-            blur_label = ctk.CTkLabel(
-                header,
-                text="毛玻璃",
-                font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
-                text_color=self.COLORS['text_dim'],
-            )
-            blur_label.pack(side="right", padx=(0, GAP_INLINE))
-            blur_label.bind('<Button-1>', lambda _event: self.blur_switch.toggle())
+        self.blur_switch = self._make_switch(
+            header,
+            text="",
+            command=self._on_blur_toggle,
+            selected=config.blur_enabled,
+            font_size=FONT_SMALL,
+        )
+        self.blur_switch.pack(side="right")
+        self._blur_label = self._make_label(
+            header,
+            "毛玻璃",
+            color='text_dim',
+            size=FONT_SMALL,
+        )
+        self._blur_label.pack(side="right", padx=(0, GAP_INLINE))
+        self._blur_label.bind('<Button-1>', self._on_blur_label_click)
+        self._sync_blur_switch()
 
         grid = ctk.CTkFrame(inner, fg_color="transparent")
         grid.pack(fill="x")
@@ -656,6 +732,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         highlight = _ThemeCardHighlight(self, card, colors, is_selected)
         self._theme_highlights.append(highlight)
+        self._theme_cards[theme_id] = highlight
         bind_click_recursive(card, lambda _event: self._select_theme(theme_id))
         bind_hover_recursive(card, highlight.enter, highlight.leave)
         return card
@@ -717,21 +794,9 @@ class SettingsWindow(ctk.CTkToplevel):
         config.blur_enabled = self.blur_switch.get() == 1
         self.update()
 
-    def _rebuild_ui(self) -> None:
-        """按当前主题重建整个设置界面，让卡片、文字和选中状态一起刷新。"""
-        if self._destroyed or not self.winfo_exists():
-            return
-
-        self._cancel_theme_highlights()
-        self._cancel_update_button_fade()
-        for child in self.winfo_children():
-            child.destroy()
-
-        self._theme_card_images.clear()
-        # 透明 frame 在创建时继承根窗口背景，必须先更新根背景再重建
-        self.configure(fg_color=self.COLORS['bg'])
-        self._build_ui()
-        self._setup_blur()
+    def _on_blur_label_click(self, _event: tk.Event | None = None) -> None:
+        if config.blur_available and self.blur_switch is not None:
+            self.blur_switch.toggle()
 
     def _build_pwa_section(self, parent: tk.Misc) -> None:
         """构建沉浸应用模式开关区域。"""
@@ -743,11 +808,11 @@ class SettingsWindow(ctk.CTkToplevel):
             config.use_pwa_mode,
         )
 
-        ctk.CTkLabel(
+        self._make_label(
             inner,
-            text=PWA_DESCRIPTION,
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
-            text_color=self.COLORS['text_muted'],
+            PWA_DESCRIPTION,
+            color='text_muted',
+            size=FONT_SMALL,
             justify="left",
         ).pack(anchor="w")
 
@@ -767,7 +832,7 @@ class SettingsWindow(ctk.CTkToplevel):
         row.pack(fill="x")
 
         for value, label in CLOSE_BEHAVIOR_OPTIONS:
-            ctk.CTkRadioButton(
+            radio = self._make_radio(
                 row,
                 text=label,
                 value=value,
@@ -775,16 +840,13 @@ class SettingsWindow(ctk.CTkToplevel):
                 command=lambda value=value: self._on_close_behavior_change(value),
                 width=128,
                 font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
-                text_color=self.COLORS['text'],
-                fg_color=self.COLORS['accent'],
-                hover_color=shade_color(self.COLORS['accent'], 0.85),
-                border_color=self.COLORS['border'],
                 radiobutton_width=CHECK_SIZE,
                 radiobutton_height=CHECK_SIZE,
                 corner_radius=RADIUS_PILL,
                 border_width_unchecked=2,
                 border_width_checked=6,
-            ).pack(side="left", padx=(0, GAP_RADIO))
+            )
+            radio.pack(side="left", padx=(0, GAP_RADIO))
 
     def _on_close_behavior_change(self, value: str) -> None:
         config.close_behavior = value
@@ -803,11 +865,12 @@ class SettingsWindow(ctk.CTkToplevel):
             anchor="w", pady=(0, GAP_DESCRIPTION)
         )
 
-        ctk.CTkLabel(
+        self._make_label(
             inner,
-            text="启动路径",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_BODY, weight="bold"),
-            text_color=self.COLORS['text_dim'],
+            "启动路径",
+            color='text_dim',
+            size=FONT_BODY,
+            bold=True,
         ).pack(anchor="w", pady=(0, GAP_GRID))
 
         self.path_label, self.path_button = self._create_path_row(
@@ -816,23 +879,23 @@ class SettingsWindow(ctk.CTkToplevel):
             self._select_path,
         )
 
-        ctk.CTkFrame(inner, height=SEPARATOR_HEIGHT, fg_color=self.COLORS['border']).pack(
-            fill="x",
-            pady=GAP_SECTION,
-        )
+        separator = ctk.CTkFrame(inner, height=SEPARATOR_HEIGHT, fg_color=self.COLORS['border'])
+        separator.pack(fill="x", pady=GAP_SECTION)
+        self._bind_theme(separator, fg_color='border')
 
-        ctk.CTkLabel(
+        self._make_label(
             inner,
-            text="版本管理",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_BODY, weight="bold"),
-            text_color=self.COLORS['text_dim'],
+            "版本管理",
+            color='text_dim',
+            size=FONT_BODY,
+            bold=True,
         ).pack(anchor="w", pady=(0, GAP_GRID))
 
-        self._current_label = ctk.CTkLabel(
+        self._current_label = self._make_label(
             inner,
-            text="",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
-            text_color=self.COLORS['text_dim'],
+            "",
+            color='text_dim',
+            size=FONT_SMALL,
             justify="left",
             anchor="w",
             wraplength=WRAP_VERSION_SUMMARY,
@@ -865,6 +928,8 @@ class SettingsWindow(ctk.CTkToplevel):
             command=self._on_check_update,
         )
         self._check_button.pack(side="left")
+        self._register_button(self._check_button, 'secondary')
+        self._register_button(self._check_button, 'secondary')
 
         self._update_button = make_button(
             actions,
@@ -879,6 +944,8 @@ class SettingsWindow(ctk.CTkToplevel):
             state="disabled",
         )
         self._update_button.pack(side="right")
+        self._register_button(self._update_button, 'outline')
+        self._register_button(self._update_button, 'outline')
 
         self._status_font = ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL)
         self._status_font_bold = ctk.CTkFont(
@@ -909,7 +976,7 @@ class SettingsWindow(ctk.CTkToplevel):
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", pady=(0, GAP_INLINE_SM))
 
-        radio = ctk.CTkRadioButton(
+        radio = self._make_radio(
             row,
             text=label,
             value=value,
@@ -917,10 +984,6 @@ class SettingsWindow(ctk.CTkToplevel):
             command=self._on_update_channel_change,
             width=110,
             font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
-            text_color=self.COLORS['text'],
-            fg_color=self.COLORS['accent'],
-            hover_color=shade_color(self.COLORS['accent'], 0.85),
-            border_color=self.COLORS['border'],
             radiobutton_width=CHECK_SIZE,
             radiobutton_height=CHECK_SIZE,
             corner_radius=RADIUS_PILL,
@@ -933,11 +996,11 @@ class SettingsWindow(ctk.CTkToplevel):
         else:
             self._commit_radio = radio
 
-        summary = ctk.CTkLabel(
+        summary = self._make_label(
             row,
-            text="尚未检查",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
-            text_color=self.COLORS['text_muted'],
+            "尚未检查",
+            color='text_muted',
+            size=FONT_SMALL,
             justify="left",
             anchor="w",
             wraplength=400,
@@ -1214,7 +1277,7 @@ class SettingsWindow(ctk.CTkToplevel):
         footer = ctk.CTkFrame(parent, fg_color="transparent")
         footer.pack(fill="x", pady=(GAP_ROW, 0))
 
-        make_button(
+        done_button = make_button(
             footer,
             'primary',
             self.COLORS,
@@ -1223,4 +1286,6 @@ class SettingsWindow(ctk.CTkToplevel):
             height=CONTROL_HEIGHT_XL,
             width=120,
             command=self.destroy,
-        ).pack(side="right")
+        )
+        done_button.pack(side="right")
+        self._register_button(done_button, 'primary')
