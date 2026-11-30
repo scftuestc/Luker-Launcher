@@ -23,7 +23,6 @@ from luker_launcher.theme import (
     PRESET_THEMES,
     ThemeColorKey,
     logo_bar_glow_color,
-    mix_color,
     shade_color,
 )
 from luker_launcher.ui import ctk_adapter
@@ -31,6 +30,13 @@ from luker_launcher.ui.buttons import ButtonRole, button_colors, make_button
 from luker_launcher.ui.character_art import render_character
 from luker_launcher.ui.icons import TransportIcon, toolbar_icon, transport_icon
 from luker_launcher.ui.log_view.display import LogDisplay, configure_log_tags
+from luker_launcher.ui.log_view.formatting import (
+    auto_scroll_button_colors,
+    empty_log_text,
+    error_banner_colors,
+    truncate_log_text,
+)
+from luker_launcher.ui.log_view.metrics import fit_character_size, scrollbar_visible, widget_scaling
 from luker_launcher.ui.log_view.search import SearchBar
 from luker_launcher.ui.motion import StepTicker, WindowFade, ease_in_out_cubic, fade_palette
 from luker_launcher.ui.resizing import WindowResizer
@@ -95,73 +101,6 @@ _STATUS_PRESENTATION: dict[LukerState, tuple[str, str, str, TransportIcon, str, 
     LukerState.STARTING: ('warning', '启动中', 'warning', 'stop', 'error', True),
     LukerState.STOPPED: ('error', '已停止', 'error', 'play', 'success', True),
 }
-
-
-def auto_scroll_button_colors(colors: dict[str, str], enabled: bool) -> dict[str, object]:
-    """返回自动滚动按钮在启用/暂停时的描边、文字和悬停颜色。"""
-    key = 'accent' if enabled else 'warning'
-    options = button_colors('outline', colors)
-    options.update(
-        hover_color=mix_color(colors['card'], colors[key], 0.12),
-        text_color=colors[key],
-        border_color=mix_color(colors['border'], colors[key], 0.55),
-    )
-    return options
-
-
-def empty_log_text(state: LukerState) -> tuple[str, str]:
-    """返回日志区空状态的主标题和说明。"""
-    if state is LukerState.STARTING:
-        return "正在启动 Luker…", "等待服务就绪，日志马上出现。"
-    if state is LukerState.READY:
-        return "暂无日志输出", "Luker 正在运行，新日志会显示在这里。"
-    return "还没有日志", "点击「开始」运行 Luker，日志会显示在这里。"
-
-
-def truncate_log_text(text: str, limit: int = 56) -> str:
-    """把错误行压成单行并截断，避免横幅把窗口撑宽。"""
-    compact = " ".join(text.split())
-    if len(compact) <= limit:
-        return compact
-    return compact[: max(1, limit - 1)].rstrip() + "…"
-
-
-def fit_character_size(
-    native_size: tuple[int, int],
-    panel_width: int,
-    panel_height: int,
-    padding: int,
-) -> tuple[int, int]:
-    """在内边距内等比缩放角色立绘，尽量填满右侧面板。"""
-    native_width, native_height = native_size
-    if native_width <= 0 or native_height <= 0:
-        return (1, 1)
-
-    available_width = max(1, panel_width - padding * 2)
-    available_height = max(1, panel_height - padding * 2)
-    scale = min(available_width / native_width, available_height / native_height)
-    return (
-        max(1, round(native_width * scale)),
-        max(1, round(native_height * scale)),
-    )
-
-
-def scrollbar_visible(first: float, last: float) -> bool:
-    """内容超出可视区域时才显示滚动条。"""
-    return first > 0.0 or last < 1.0
-
-
-def widget_scaling(widget: object) -> float:
-    """返回控件缩放系数；Tk 的 winfo_* 是物理像素，CTkImage 尺寸是逻辑像素。"""
-    return ctk_adapter.get_widget_scaling(widget)
-
-
-def error_banner_colors(colors: dict[str, str]) -> dict[str, str]:
-    """错误横幅的混合底色和描边；文字色由绑定单独处理。"""
-    return {
-        'fg_color': mix_color(colors['card'], colors['error'], 0.10),
-        'border_color': mix_color(colors['border'], colors['error'], 0.45),
-    }
 
 
 class LogWindow(ctk.CTk):
