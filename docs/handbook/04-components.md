@@ -47,7 +47,7 @@
 | 固定窗口定尺 | `ui/resizing.py` / `WindowResizer` | 仅固定尺寸，不恢复拖拽缩放 |
 | 动画 / 调色板渐变 | `ui/motion.py` / `StepTicker`、`WindowFade`、`fade_palette()` | generation 取消；`WindowFade` 只改 alpha；主题换色独立使用 64ms，不改窗口淡入淡出 |
 | 设置页滚动 / 全局绑定清理 | `ui/scrollable_frame.py` / `_TrackedScrollableFrame`、`remove_binding_script()` | 只删除自身 `bind_all` 脚本行，不影响其他滚动区；内部滚动条通过适配层替换 |
-| 日志 / 设置页滑块 | `ui/scrollbar.py` / `BoundedScrollbar` | 直角、透明轨道，滑块最大 96 逻辑像素；真实内容比例与视觉比例分离 |
+| 日志 / 设置页滑块 | `ui/scrollbar.py` / `BoundedScrollbar` | 透明轨道，6px 细条、3px 圆角，滑块最长 64 逻辑像素；真实内容比例与视觉比例分离 |
 | 主题卡片交互 | `ui/theme_cards.py` / `bind_click_recursive()`、`bind_hover_recursive()`、`theme_card_hover_colors()`、`_ThemeCardHighlight` | 只改颜色，不改卡片几何/图片 |
 | 日志尺寸 / 文案格式 | `ui/log_view/metrics.py`、`formatting.py` | 纯函数；不依赖窗口状态 |
 | 毛玻璃 / 圆角 / 拖动 | `ui/window_utils.py` | 失败只记日志；所有子控件绑拖动 |
