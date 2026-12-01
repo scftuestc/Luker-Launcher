@@ -73,5 +73,96 @@ class CtkAdapterTests(unittest.TestCase):
         self.assertNotIn(window, tracker.window_dpi_scaling_dict)
 
 
+class FakeCanvas:
+    def __init__(self) -> None:
+        self.items: list[tuple[str, str, dict[str, str]]] = []
+        self.background: str | None = None
+        self.updated = 0
+
+    def itemconfig(self, tag: str, **options: str) -> None:
+        self.items.append((tag, options['fill'], options['outline']))
+
+    def configure(self, **options: str) -> None:
+        self.background = options.get('bg', self.background)
+
+    def update_idletasks(self) -> None:
+        self.updated += 1
+
+
+class FakeScrollbarWidget:
+    _canvas: FakeCanvas
+    _current_height = 404
+    _current_width = 10
+    _border_spacing = 4
+    _hover = True
+    _hover_state = False
+    _corner_radius = 0
+    _orientation = 'vertical'
+    _fg_color = 'transparent'
+    _bg_color = 'background'
+    _button_color = 'button'
+    _button_hover_color = 'hover'
+    _start_value = 0.2
+    _end_value = 0.7
+    _minimum_pixel_length = 20
+
+    def _apply_widget_scaling(self, value: float) -> float:
+        return value * 1.5
+
+    def _get_widget_scaling(self) -> float:
+        return 1.5
+
+    def _apply_appearance_mode(self, color: str) -> str:
+        return color
+
+
+class ScrollbarAdapterTests(unittest.TestCase):
+    def make_adapter(self):
+        widget = FakeScrollbarWidget()
+        widget._canvas = FakeCanvas()
+        widget._draw_engine = type('DrawEngine', (), {})()
+        widget._draw_engine.draw_rounded_scrollbar = lambda *args: True
+        return ctk_adapter.CtkScrollbarAdapter(widget), widget
+
+    def test_physical_track_and_pointer_share_dpi_units(self):
+        adapter, _widget = self.make_adapter()
+
+        self.assertEqual(adapter.track_length(), 594.0)
+        self.assertEqual(adapter.widget_scaling(), 1.5)
+        self.assertEqual(adapter.pointer_fraction(303.0), 0.5)
+
+    def test_visual_draw_restores_content_range_and_refreshes_transparent_track(self):
+        adapter, widget = self.make_adapter()
+
+        adapter.draw_thumb(0.1, 0.3, maximum_length=96)
+
+        self.assertEqual((widget._start_value, widget._end_value), (0.2, 0.7))
+        self.assertEqual(widget._minimum_pixel_length, 96)
+        self.assertEqual(widget._canvas.background, 'background')
+        self.assertEqual(
+            widget._canvas.items,
+            [('scrollbar_parts', 'button', 'button'), ('border_parts', 'background', 'background')],
+        )
+        self.assertEqual(widget._canvas.updated, 1)
+
+    def test_hover_and_colored_track_use_their_own_colors(self):
+        adapter, widget = self.make_adapter()
+        widget._hover_state = True
+        widget._fg_color = 'track'
+
+        adapter.draw_thumb(0.0, 0.2, maximum_length=96)
+
+        self.assertEqual(widget._canvas.background, 'track')
+        self.assertEqual(widget._canvas.items[0], ('scrollbar_parts', 'hover', 'hover'))
+        self.assertEqual(widget._canvas.items[1], ('border_parts', 'track', 'track'))
+
+    def test_missing_or_nonvertical_adapter_leaves_native_drawing_alone(self):
+        adapter, widget = self.make_adapter()
+        widget._orientation = 'horizontal'
+        adapter.draw_thumb(0.0, 0.2, maximum_length=96)
+        self.assertEqual(widget._minimum_pixel_length, 20)
+        self.assertFalse(ctk_adapter.CtkScrollbarAdapter(object()).supported)
+
+
 if __name__ == "__main__":
     unittest.main()
