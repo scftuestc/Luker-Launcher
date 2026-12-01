@@ -112,6 +112,18 @@ def update_button_state_colors(
     return text, border
 
 
+def apply_scroll_frame_palette(
+    scroll_frame: ctk.CTkScrollableFrame,
+    palette: dict[str, str],
+) -> None:
+    """换色时一并刷新滚动容器内部画布，避免浅/深切换残留旧底色。"""
+    scroll_frame.configure(
+        fg_color="transparent",
+        scrollbar_button_color=palette['border'],
+        scrollbar_button_hover_color=palette['accent'],
+    )
+
+
 class SettingsWindow(ctk.CTkToplevel):
     """设置窗口：主题、沉浸应用模式、关闭行为和 Luker 管理。"""
 
@@ -469,12 +481,7 @@ class SettingsWindow(ctk.CTkToplevel):
         )
         scroll_frame.pack(fill="both", expand=True, pady=(0, GAP_FOOTER))
         self._scroll_frame = scroll_frame
-        self._styles.register(
-            lambda palette: scroll_frame.configure(
-                scrollbar_button_color=palette['border'],
-                scrollbar_button_hover_color=palette['accent'],
-            )
-        )
+        self._styles.register(lambda palette: apply_scroll_frame_palette(scroll_frame, palette))
 
         self._build_theme_section(scroll_frame)
 

@@ -729,6 +729,22 @@ class FakeChild:
         self.calls.append(('destroy',))
 
 
+class ScrollFramePaletteTests(unittest.TestCase):
+    def test_theme_refresh_repaints_internal_background(self):
+        frame = Mock()
+
+        settings_window.apply_scroll_frame_palette(
+            frame,
+            {'border': '#112233', 'accent': '#445566'},
+        )
+
+        frame.configure.assert_called_once_with(
+            fg_color='transparent',
+            scrollbar_button_color='#112233',
+            scrollbar_button_hover_color='#445566',
+        )
+
+
 class ThemePreservationTests(unittest.TestCase):
     def test_color_frame_preserves_view_state_and_widgets(self):
         window = object.__new__(SettingsWindow)
