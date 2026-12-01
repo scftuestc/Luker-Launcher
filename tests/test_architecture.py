@@ -120,6 +120,13 @@ class ArchitectureTests(unittest.TestCase):
             r"\._get_widget_scaling\b",
             r"\._canvas\b",
             r"\._draw_engine\b",
+            r"\._scrollbar\b",
+            r"\._current_height\b",
+            r"\._border_spacing\b",
+            r"\._hover_state\b",
+            r"\._button_color\b",
+            r"\._button_hover_color\b",
+            r"\._minimum_pixel_length\b",
             r"window_dpi_scaling_dict",
             r"ScalingTracker\.get_window_dpi_scaling",
         )

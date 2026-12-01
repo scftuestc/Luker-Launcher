@@ -6,6 +6,53 @@ import customtkinter as ctk
 from luker_launcher.ui.scrollable_frame import _TrackedScrollableFrame, remove_binding_script
 
 
+class ScrollFrameScrollbarTests(unittest.TestCase):
+    def test_replaces_vertical_scrollbar_and_preserves_canvas_command(self):
+        from luker_launcher.ui import ctk_adapter
+
+        frame = object.__new__(_TrackedScrollableFrame)
+        canvas = type('Canvas', (), {})()
+        canvas.configure_calls = []
+        canvas.yview = lambda: None
+        canvas.configure = lambda **kwargs: canvas.configure_calls.append(kwargs)
+        frame._parent_canvas = canvas
+        frame._scrollbar = type('OldScrollbar', (), {})()
+        frame._scrollbar.master = object()
+        frame._scrollbar.grid_info = lambda: {'row': 1, 'column': 1, 'sticky': 'nsew'}
+        frame._scrollbar.cget = lambda key: f'old-{key}'
+        old_scrollbar = frame._scrollbar
+        old_scrollbar.destroyed = False
+        old_scrollbar.destroy = lambda: setattr(old_scrollbar, 'destroyed', True)
+        created = []
+
+        class NewScrollbar:
+            def __init__(self, _parent: object, **kwargs: object) -> None:
+                self.kwargs = kwargs
+                self.grid_options = None
+                created.append(self)
+
+            def grid(self, **kwargs: object) -> None:
+                self.grid_options = kwargs
+
+            def set(self, first: float, last: float) -> None:
+                pass
+
+        replacement = ctk_adapter.replace_vertical_scrollbar(
+            frame,
+            NewScrollbar,
+            corner_radius=0,
+        )
+
+        self.assertIs(frame._scrollbar, replacement)
+        self.assertIs(created[0], replacement)
+        self.assertEqual(canvas.configure_calls, [{'yscrollcommand': replacement.set}])
+        self.assertEqual(replacement.kwargs['orientation'], 'vertical')
+        self.assertEqual(replacement.kwargs['corner_radius'], 0)
+        self.assertEqual(replacement.kwargs['button_color'], 'old-button_color')
+        self.assertEqual(replacement.grid_options['sticky'], 'nsew')
+        self.assertTrue(old_scrollbar.destroyed)
+
+
 class ScrollBindingTests(unittest.TestCase):
     def test_removes_only_own_callback_line(self):
         script = 'if {"[111 %W]" == "break"} break\nif {"[222 %W]" == "break"} break'

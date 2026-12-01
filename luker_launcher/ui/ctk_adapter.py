@@ -61,6 +61,123 @@ def discard_window_scaling_cache(window: Any) -> None:
     ctk.ScalingTracker.window_dpi_scaling_dict.pop(window, None)
 
 
+class CtkScrollbarAdapter:
+    """集中处理 CTk 垂直滚动条的绘制、物理坐标与颜色刷新。"""
+
+    def __init__(self, scrollbar: ctk.CTkScrollbar) -> None:
+        self._scrollbar = scrollbar
+        self._canvas: Any = getattr(scrollbar, '_canvas', None)
+        self._draw_engine: Any = getattr(scrollbar, '_draw_engine', None)
+        self._supported = (
+            self._canvas is not None
+            and self._draw_engine is not None
+            and all(
+                hasattr(scrollbar, name)
+                for name in (
+                    '_current_height',
+                    '_border_spacing',
+                    '_hover',
+                    '_hover_state',
+                    '_corner_radius',
+                    '_orientation',
+                    '_fg_color',
+                    '_bg_color',
+                    '_button_color',
+                    '_button_hover_color',
+                )
+            )
+        )
+
+    @property
+    def supported(self) -> bool:
+        return self._supported
+
+    def track_length(self) -> float:
+        """返回物理像素高度；与鼠标事件坐标使用同一单位。"""
+        scrollbar = self._scrollbar
+        return scrollbar._apply_widget_scaling(
+            scrollbar._current_height - 2 * scrollbar._border_spacing
+        )
+
+    def widget_scaling(self) -> float:
+        return get_widget_scaling(self._scrollbar)
+
+    def pointer_fraction(self, pointer: float) -> float:
+        length = self.track_length()
+        if length <= 0:
+            return 0.0
+        spacing = self._scrollbar._apply_widget_scaling(self._scrollbar._border_spacing)
+        return (pointer - spacing) / length
+
+    def draw_thumb(self, start: float, end: float, *, maximum_length: int) -> None:
+        """按视觉比例绘制，再把真实内容比例写回供滚动事件使用。"""
+        if not self._supported or self._scrollbar._orientation != 'vertical':
+            return
+        scrollbar = self._scrollbar
+        first, last = scrollbar._start_value, scrollbar._end_value
+        scrollbar._start_value, scrollbar._end_value = start, end
+        scrollbar._minimum_pixel_length = maximum_length
+        try:
+            requires_recoloring = self._draw_engine.draw_rounded_scrollbar(
+                scrollbar._apply_widget_scaling(scrollbar._current_width),
+                scrollbar._apply_widget_scaling(scrollbar._current_height),
+                scrollbar._apply_widget_scaling(scrollbar._corner_radius),
+                scrollbar._apply_widget_scaling(scrollbar._border_spacing),
+                start,
+                end,
+                scrollbar._orientation,
+            )
+        finally:
+            scrollbar._start_value, scrollbar._end_value = first, last
+        self._refresh_colors(requires_recoloring)
+
+    def _refresh_colors(self, requires_recoloring: bool) -> None:
+        scrollbar = self._scrollbar
+        color = (
+            scrollbar._button_hover_color
+            if scrollbar._hover_state and scrollbar._hover
+            else scrollbar._button_color
+        )
+        color = scrollbar._apply_appearance_mode(color)
+        self._canvas.itemconfig('scrollbar_parts', fill=color, outline=color)
+        background = scrollbar._apply_appearance_mode(scrollbar._bg_color)
+        if scrollbar._fg_color == 'transparent':
+            self._canvas.configure(bg=background)
+            self._canvas.itemconfig('border_parts', fill=background, outline=background)
+        else:
+            track = scrollbar._apply_appearance_mode(scrollbar._fg_color)
+            self._canvas.configure(bg=track)
+            self._canvas.itemconfig('border_parts', fill=track, outline=track)
+        self._canvas.update_idletasks()
+
+    def configure(self, **options: object) -> None:
+        self._scrollbar.configure(**options)
+
+
+def replace_vertical_scrollbar(
+    frame: ctk.CTkScrollableFrame,
+    scrollbar_type: type[ctk.CTkScrollbar],
+    **options: object,
+) -> ctk.CTkScrollbar:
+    """替换 CTkScrollableFrame 的内部垂直滚动条，保留画布与原布局。"""
+    previous = frame._scrollbar
+    grid_options = previous.grid_info()
+    replacement = scrollbar_type(
+        previous.master,
+        orientation='vertical',
+        command=frame._parent_canvas.yview,
+        fg_color=previous.cget('fg_color'),
+        button_color=previous.cget('button_color'),
+        button_hover_color=previous.cget('button_hover_color'),
+        **options,
+    )
+    frame._parent_canvas.configure(yscrollcommand=replacement.set)
+    previous.destroy()
+    frame._scrollbar = replacement
+    replacement.grid(**grid_options)
+    return replacement
+
+
 class CtkSwitchAdapter:
     """封装 CTkSwitch 私有画布和绘制引擎访问。"""
 
