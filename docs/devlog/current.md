@@ -29,4 +29,16 @@
 - 验证：`python docs/tools/check_docs.py` OK；`check.bat` 通过（809 tests / 74%，无代码改动）。
 - 风险/遗留：归档正文冻结；主题切换残留边框已定位原因，修复待用户确认（TODO-15）。
 
+<a id="dev-20261201-07"></a>
+#### DEV-20261201-07 | 修复主题切换残留底色并关闭素材授权
+
+- 日期 / 提交：2026-12-01 / `6365888`（代码）+ 本条 docs 提交。
+- 类型 / 状态 / 关联：fix / 已完成 / TODO-15、OPEN-13。
+- 目标：浅色↔深色互切后，设置页滚动容器在卡片间隙残留旧主题横条；同时关闭用户已确认的 DeepSeek 素材/名称授权事项。
+- 改动：`ui/settings_window.py` 新增 `apply_scroll_frame_palette()`，换色回调在更新滚动条颜色时一并配置 `fg_color="transparent"`，触发 `CTkScrollableFrame` 刷新内部内容框与画布背景。
+- 改动：`tests/test_settings_window.py` 新增 `ScrollFramePaletteTests`，锁定换色配置必须包含 `fg_color="transparent"`；`STATUS.md` 移除 TODO-15、关闭 OPEN-13。
+- 验证：`check.bat` **810 tests / 74%**，ruff/mypy、`check_docs.py` 通过。
+- 验证：真实 Tk 临时配置在 100%/150% 下深→万象白→深互切，滚动容器画布与内容框背景均等于新主题 `bg`；截图无残留横条，滚动位置可继续移动。
+- 风险/遗留：未构建 exe；修复覆盖设置页（当前唯一 `CTkScrollableFrame` 使用点），日志窗口与主窗口路径未改。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
