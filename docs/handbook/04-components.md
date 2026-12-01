@@ -16,7 +16,7 @@
 | 跨协调器协议 | `application/protocols.py` | 不传整个 Launcher |
 | 配置 / 端口 / 路径校验 | `config.py` / `config`、`get_server_port()`、`is_valid_luker_path()` | 键白名单在 `_normalize`；端口只匹配顶层 `port:` |
 | 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()` | 渐变只用颜色副本，不自行解析 hex |
-| 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`LEGACY_THEME_ALIASES` | 打工白固定关闭毛玻璃 |
+| 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃 |
 | 主题样式注册 / 换色过渡 | `ui/theme_styles.py` / `ThemeStyleRegistry`、`ThemeTransition` | 按视图持有；配置只广播颜色，不导入 UI；控件原地更新 |
 | 主题图片 | `ui/theme_assets.py` / `theme_card_image()`、`theme_log_image()` | 缺失回退 `None` |
 | 程序 / 资源路径 | `paths.py` / `get_app_dir()`、`resource_path()` | 打包资源在 `_MEIPASS` |

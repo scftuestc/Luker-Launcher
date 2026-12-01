@@ -77,8 +77,8 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'info': '#a78bfa',
     },
     'dagong_white': {
-        'name': '打工白',
-        'short_name': '打工白',
+        'name': '万象白',
+        'short_name': '万象白',
         'icon': 'cloud',
         'bg': '#aeb3b9',
         'card': '#c9ced3',
@@ -118,7 +118,7 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
 
 DEFAULT_THEME = 'keji_orange'
 
-# 打工白是唯一的浅色主题，毛玻璃会让文字发灰，不提供该效果
+# 万象白是唯一的浅色主题，毛玻璃会让文字发灰，不提供该效果
 BLUR_DISABLED_THEMES = frozenset({'dagong_white'})
 
 

@@ -51,7 +51,7 @@ class ThemeTests(unittest.TestCase):
             {
                 'keji_orange': ('克己橙', '克己橙'),
                 'jingfen_purple': ('精分紫', '精分紫'),
-                'dagong_white': ('打工白', '打工白'),
+                'dagong_white': ('万象白', '万象白'),
                 'deepseek': ('DeepSeek 无忧蓝', '无忧蓝'),
             },
         )

@@ -241,7 +241,7 @@ class Config:
 
     @property
     def blur_enabled(self) -> bool:
-        """是否启用窗口毛玻璃与半透明效果；打工白主题固定关闭。"""
+        """是否启用窗口毛玻璃与半透明效果；万象白主题固定关闭。"""
         return self.blur_available and self.blur_preferred
 
     @blur_enabled.setter
