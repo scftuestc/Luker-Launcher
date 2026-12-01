@@ -10,7 +10,7 @@ from typing import Any, Protocol, runtime_checkable
 from luker_launcher.theme import ThemeColorKey
 from luker_launcher.ui.buttons import ButtonRole, button_colors
 from luker_launcher.ui.motion import StepTicker, ease_in_out_cubic, fade_palette
-from luker_launcher.ui.tokens import MOTION_FADE_DURATION_MS, MOTION_FADE_INTERVAL_MS
+from luker_launcher.ui.tokens import MOTION_FADE_INTERVAL_MS, MOTION_THEME_FADE_MS
 
 Palette = dict[str, str]
 
@@ -102,7 +102,7 @@ class ThemeTransition:
         self.cancel()
         self._start = dict(current)
         self._target = dict(target)
-        steps = max(1, round(MOTION_FADE_DURATION_MS / MOTION_FADE_INTERVAL_MS))
+        steps = max(1, round(MOTION_THEME_FADE_MS / MOTION_FADE_INTERVAL_MS))
         self._ticker = StepTicker(
             self._widget,
             steps=steps,

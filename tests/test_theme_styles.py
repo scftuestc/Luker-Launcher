@@ -5,6 +5,7 @@ from unittest.mock import patch
 from luker_launcher.theme import get_theme_colors
 from luker_launcher.ui.buttons import button_colors
 from luker_launcher.ui.theme_styles import ThemeStyleRegistry, ThemeTransition
+from luker_launcher.ui.tokens import MOTION_FADE_INTERVAL_MS, MOTION_THEME_FADE_MS
 
 
 class FakeWidget:
@@ -21,6 +22,8 @@ class FakeTicker:
     def __init__(self, _widget: object, **kwargs: object) -> None:
         self.on_step = kwargs['on_step']
         self.on_done = kwargs['on_done']
+        self.steps = kwargs['steps']
+        self.interval_ms = kwargs['interval_ms']
         self.running = False
         self.cancel_calls = 0
         type(self).instances.append(self)
@@ -53,6 +56,17 @@ class ThemeStyleRegistryTests(unittest.TestCase):
 class ThemeTransitionTests(unittest.TestCase):
     def setUp(self) -> None:
         FakeTicker.instances.clear()
+
+    def test_palette_uses_fast_theme_duration_not_window_fade(self):
+        transition = ThemeTransition(object(), apply_frame=lambda _: None, finish=lambda: None)
+
+        with patch('luker_launcher.ui.theme_styles.StepTicker', FakeTicker):
+            transition.start(get_theme_colors('deepseek'), get_theme_colors('dagong_white'))
+
+        ticker = FakeTicker.instances[-1]
+        self.assertEqual(ticker.steps, MOTION_THEME_FADE_MS // MOTION_FADE_INTERVAL_MS)
+        self.assertEqual(ticker.steps, 4)
+        self.assertEqual(ticker.interval_ms, MOTION_FADE_INTERVAL_MS)
 
     def test_latest_target_wins_and_exact_endpoint_finishes_once(self):
         frames: list[dict[str, str]] = []
