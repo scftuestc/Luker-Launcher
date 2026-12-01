@@ -8,6 +8,11 @@ from luker_launcher.ui.scrollbar import (
     bounded_thumb_geometry,
     thumb_center_to_fraction,
 )
+from luker_launcher.ui.tokens import (
+    SCROLLBAR_CORNER_RADIUS,
+    SCROLLBAR_THUMB_MAX_LENGTH,
+    SCROLLBAR_WIDTH,
+)
 
 
 class ThumbGeometryTests(unittest.TestCase):
@@ -16,15 +21,15 @@ class ThumbGeometryTests(unittest.TestCase):
 
     def test_long_content_caps_thumb_and_keeps_track_position(self):
         start, end = bounded_thumb_geometry(0.25, 0.95, 400, 1.0)
-        self.assertAlmostEqual(start, 253.3333333333333)
-        self.assertAlmostEqual(end, 349.3333333333333)
+        self.assertAlmostEqual(start, 280.0)
+        self.assertAlmostEqual(end, 344.0)
 
     def test_thumb_reaches_exact_track_bottom(self):
-        self.assertEqual(bounded_thumb_geometry(0.6, 1.0, 400, 1.0), (304.0, 400.0))
+        self.assertEqual(bounded_thumb_geometry(0.6, 1.0, 400, 1.0), (336.0, 400.0))
 
     def test_length_is_scaled_and_minimum_is_preserved(self):
         self.assertEqual(bounded_thumb_geometry(0.0, 0.1, 600, 1.5), (0.0, 60.0))
-        self.assertEqual(bounded_thumb_geometry(0.0, 0.3, 600, 1.5), (0.0, 144.0))
+        self.assertEqual(bounded_thumb_geometry(0.0, 0.3, 600, 1.5), (0.0, 96.0))
         self.assertEqual(bounded_thumb_geometry(0.0, 0.001, 100, 1.5), (0.0, 30.0))
 
     def test_invalid_or_complete_ranges_are_clamped(self):
@@ -145,6 +150,28 @@ class BoundedScrollbarTests(unittest.TestCase):
             scrollbar = BoundedScrollbar(object())
 
         self.assertEqual(scrollbar._motion_center_offset, 0.0)
+
+    def test_default_style_is_thin_rounded_and_capped(self):
+        captured: dict[str, object] = {}
+
+        def record_init(_self: object, *_args: object, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+        with (
+            patch.object(ctk.CTkScrollbar, '__init__', record_init),
+            patch.object(BoundedScrollbar, 'cget', return_value=20),
+            patch.object(BoundedScrollbar, '_draw'),
+            patch('luker_launcher.ui.scrollbar.CtkScrollbarAdapter', lambda _self: None),
+        ):
+            scrollbar = BoundedScrollbar(object())
+
+        self.assertEqual(SCROLLBAR_WIDTH, 6)
+        self.assertEqual(SCROLLBAR_CORNER_RADIUS, 3)
+        self.assertEqual(SCROLLBAR_THUMB_MAX_LENGTH, 64)
+        self.assertEqual(captured['width'], SCROLLBAR_WIDTH)
+        self.assertEqual(captured['corner_radius'], SCROLLBAR_CORNER_RADIUS)
+        self.assertEqual(captured['border_spacing'], 0)
+        self.assertEqual(scrollbar._maximum_thumb_length, SCROLLBAR_THUMB_MAX_LENGTH)
 
     def test_style_updates_are_forwarded_without_changing_position(self):
         scrollbar = self.make_scrollbar()

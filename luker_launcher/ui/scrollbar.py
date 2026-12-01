@@ -7,7 +7,11 @@ from typing import Any
 import customtkinter as ctk
 
 from luker_launcher.ui.ctk_adapter import CtkScrollbarAdapter
-from luker_launcher.ui.tokens import SCROLLBAR_THUMB_MAX_LENGTH
+from luker_launcher.ui.tokens import (
+    SCROLLBAR_CORNER_RADIUS,
+    SCROLLBAR_THUMB_MAX_LENGTH,
+    SCROLLBAR_WIDTH,
+)
 
 
 def bounded_thumb_geometry(
@@ -61,7 +65,9 @@ class BoundedScrollbar(ctk.CTkScrollbar):
         maximum_thumb_length: int = SCROLLBAR_THUMB_MAX_LENGTH,
         **kwargs: object,
     ) -> None:
-        kwargs.setdefault('corner_radius', 0)
+        kwargs.setdefault('width', SCROLLBAR_WIDTH)
+        kwargs.setdefault('corner_radius', SCROLLBAR_CORNER_RADIUS)
+        kwargs.setdefault('border_spacing', 0)
         super().__init__(master, *args, **kwargs)
         self._adapter = CtkScrollbarAdapter(self)
         self._maximum_thumb_length = max(1, maximum_thumb_length)

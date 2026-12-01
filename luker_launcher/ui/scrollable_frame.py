@@ -10,7 +10,6 @@ import customtkinter as ctk
 
 from luker_launcher.ui.ctk_adapter import replace_vertical_scrollbar
 from luker_launcher.ui.scrollbar import BoundedScrollbar
-from luker_launcher.ui.tokens import RADIUS_0
 
 
 # CTkScrollableFrame 通过 bind_all 注册全局滚轮/Shift 事件；CTk 6.0 销毁时
@@ -29,7 +28,7 @@ class _TrackedScrollableFrame(ctk.CTkScrollableFrame):
     def __init__(self, *args: object, **kwargs: object) -> None:
         self._global_bindings: list[tuple[str, str]] = []
         super().__init__(*args, **kwargs)
-        replace_vertical_scrollbar(self, BoundedScrollbar, corner_radius=RADIUS_0)
+        replace_vertical_scrollbar(self, BoundedScrollbar)
 
     def bind_all(
         self,

@@ -821,8 +821,6 @@ class LogWindow(ctk.CTk):
         # 滚动条独立放在窗口最右侧，不跟随文本区移动
         self._log_scrollbar = BoundedScrollbar(
             body,
-            width=10,
-            corner_radius=RADIUS_0,
             fg_color="transparent",
             button_color=self.COLORS['border'],
             button_hover_color=self.COLORS['accent'],
