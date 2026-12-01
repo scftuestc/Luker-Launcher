@@ -40,6 +40,7 @@ from luker_launcher.ui.log_view.metrics import fit_character_size, scrollbar_vis
 from luker_launcher.ui.log_view.search import SearchBar
 from luker_launcher.ui.motion import WindowFade
 from luker_launcher.ui.resizing import WindowResizer
+from luker_launcher.ui.scrollbar import BoundedScrollbar
 from luker_launcher.ui.theme_assets import theme_log_image
 from luker_launcher.ui.theme_styles import ThemeStyleRegistry, ThemeTransition
 from luker_launcher.ui.tokens import (
@@ -78,8 +79,8 @@ from luker_launcher.ui.tokens import (
     PAD_ROW_X,
     PAD_ROW_Y,
     PAD_WINDOW,
+    RADIUS_0,
     RADIUS_CARD,
-    RADIUS_CARD_LG,
     RADIUS_CIRCLE,
     RADIUS_CONTROL,
     RADIUS_LOGO,
@@ -446,12 +447,12 @@ class LogWindow(ctk.CTk):
 
     def _make_card(self, parent: tk.Misc, **kwargs: object) -> ctk.CTkFrame:
         """创建带细边界的主题表面，并随主题同步底色和描边。"""
+        options = {'border_width': 1, **kwargs}
         card = ctk.CTkFrame(
             parent,
             fg_color=self.COLORS['bg'],
             border_color=self.COLORS['border'],
-            border_width=1,
-            **kwargs,
+            **options,
         )
         self._bind_theme(card, fg_color='bg', border_color='border')
         return card
@@ -713,7 +714,11 @@ class LogWindow(ctk.CTk):
         self.status_text.pack(side="left")
 
     def _build_log_area(self, parent: tk.Misc) -> None:
-        self._log_card = self._make_card(parent, corner_radius=RADIUS_CARD_LG)
+        self._log_card = self._make_card(
+            parent,
+            corner_radius=RADIUS_0,
+            border_width=0,
+        )
         self._log_card.pack(fill="both", expand=True, pady=(0, GAP_WINDOW))
 
         body = ctk.CTkFrame(self._log_card, fg_color="transparent")
@@ -724,7 +729,7 @@ class LogWindow(ctk.CTk):
         self._text_panel = ctk.CTkFrame(
             body,
             fg_color=self.COLORS['card'],
-            corner_radius=RADIUS_CARD,
+            corner_radius=RADIUS_0,
         )
         self._text_panel.grid(row=0, column=0, sticky="nsew")
         self._bind_theme(self._text_panel, fg_color='card')
@@ -733,7 +738,7 @@ class LogWindow(ctk.CTk):
             body,
             fg_color=self.COLORS['card'],
             width=CHARACTER_PANEL_WIDTH,
-            corner_radius=RADIUS_CARD,
+            corner_radius=RADIUS_0,
         )
         self._character_panel.grid(row=0, column=1, sticky="ns", padx=(GAP_GRID, 0))
         self._character_panel.grid_propagate(False)
@@ -806,7 +811,7 @@ class LogWindow(ctk.CTk):
             fg_color="transparent",
             text_color=self.COLORS['text'],
             font=ctk.CTkFont(family=self.UI_FONT, size=FONT_BODY),
-            corner_radius=RADIUS_CARD,
+            corner_radius=RADIUS_0,
             activate_scrollbars=False,
         )
         self.log_text.pack(fill="both", expand=True, padx=PAD_CARD_COMPACT, pady=PAD_CARD_COMPACT)
@@ -814,10 +819,11 @@ class LogWindow(ctk.CTk):
         self._get_textbox().configure(state="disabled")
 
         # 滚动条独立放在窗口最右侧，不跟随文本区移动
-        self._log_scrollbar = ctk.CTkScrollbar(
+        self._log_scrollbar = BoundedScrollbar(
             body,
             width=10,
-            fg_color=self.COLORS['card'],
+            corner_radius=RADIUS_0,
+            fg_color="transparent",
             button_color=self.COLORS['border'],
             button_hover_color=self.COLORS['accent'],
             command=self._get_textbox().yview,
@@ -827,7 +833,6 @@ class LogWindow(ctk.CTk):
         self._log_scrollbar_shown = False
         self._bind_theme(
             self._log_scrollbar,
-            fg_color='card',
             button_color='border',
             button_hover_color='accent',
         )
