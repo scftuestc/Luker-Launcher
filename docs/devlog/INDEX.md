@@ -4,7 +4,7 @@
 
 ## 1. DEV 条目索引
 
-### 已归档条目（40 条）
+### 已归档条目（48 条）
 
 | DEV | 日期 | 原分册 | 提交/范围 | 状态 | 摘要 | 详情（新卷） |
 |---|---|---|---|---|---|---|
@@ -51,19 +51,20 @@
 | DEV-20261129-02 | 2026-11-29 | 04 | `3d51bc5` | 已完成 | DeepSeek/Claude 新立绘；克己橙橙红配色；exe 重建 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-02) |
 | DEV-20261129-03 | 2026-11-29 | 04 | `edcc72d` | 已完成 | 默认按需阅读；STATUS/手册/索引去重；12 条旧日志轮转 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-03) |
 | DEV-20261129-04 | 2026-11-29 | 04 | `3a43472` | 已完成 | 同步 7 个提交到 origin/ai-gijika，远程与本地一致 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-04) |
+| DEV-20261130-01 | 2026-11-30 | 05 | 见 Git | 已完成 | 5 条已完成 DEV 迁入 archive/04；当前窗口只留本条 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-01) |
+| DEV-20261130-02 | 2026-11-30 | 05 | `8627207` | 已完成 | 滚动绑定实例级清理；悬停复用 StepTicker；关闭 OPEN-07/08/12 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-02) |
+| DEV-20261130-03 | 2026-11-30 | 05 | `fde99a5..8fc4852` | 已完成 | 首轮小步提取：scrollable_frame、theme_cards、log_view 辅助函数 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-03) |
+| DEV-20261201-01 | 2026-12-01 | 05 | 见 Git | 已完成 | TODO-10/11：深浅色样稿、轻量视觉层级、统一圆角与线性图标 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-01) |
+| DEV-20261201-02 | 2026-12-01 | 05 | `2284a58` | 已完成 | TODO-12：共享主题样式注册；设置页/托盘原地换色并保留状态 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-02) |
+| DEV-20261201-03 | 2026-12-01 | 05 | `8e66e54` | 已完成 | TODO-13：Lifecycle 对话框由组合根注入；补架构约束 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-03) |
+| DEV-20261201-04 | 2026-12-01 | 05 | `2533430..ccd8eae` | 已完成 | 日志/立绘去多余边界；滑块限长与拖动适配；主题换色 64ms；更名万象白 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-04) |
+| DEV-20261201-05 | 2026-12-01 | 05 | `6b6c0d7` | 已完成 | 滚动条改为 6px 细条、3px 圆角，滑块上限缩短至 64px | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-05) |
 
-### 当前条目（未归档，8 条）
+### 当前条目（未归档，1 条）
 
 | DEV | 日期 | 类型 | 状态 | 证据 | 摘要 | 详情 |
 |---|---|---|---|---|---|---|
-| DEV-20261130-01 | 2026-11-30 | docs | 已完成 | [已验证] | 5 条已完成 DEV 迁入 archive/04；当前窗口只留本条 | [current.md](current.md#dev-20261130-01) |
-| DEV-20261130-02 | 2026-11-30 | refactor | 已完成 | [已验证] | 滚动绑定实例级清理；悬停复用 StepTicker；关闭 OPEN-07/08/12 | [current.md](current.md#dev-20261130-02) |
-| DEV-20261130-03 | 2026-11-30 | refactor | 已完成 | [已验证] | 首轮小步提取：scrollable_frame、theme_cards、log_view 辅助函数 | [current.md](current.md#dev-20261130-03) |
-| DEV-20261201-01 | 2026-12-01 | feat | 已完成 | [已验证] | TODO-10/11：深浅色样稿、轻量视觉层级、统一圆角与线性图标 | [current.md](current.md#dev-20261201-01) |
-| DEV-20261201-02 | 2026-12-01 | refactor | 已完成 | [已验证] | TODO-12：共享主题样式注册；设置页/托盘原地换色并保留状态 | [current.md](current.md#dev-20261201-02) |
-| DEV-20261201-03 | 2026-12-01 | refactor | 已完成 | [已验证] | TODO-13：Lifecycle 对话框由组合根注入；补架构约束 | [current.md](current.md#dev-20261201-03) |
-| DEV-20261201-04 | 2026-12-01 | feat | 已完成 | [已验证] | 日志/立绘去多余边界；滑块限长与拖动适配；主题换色 64ms；更名万象白 | [current.md](current.md#dev-20261201-04) |
-| DEV-20261201-05 | 2026-12-01 | style | 已完成 | [已验证] | 滚动条改为 6px 细条、3px 圆角，滑块上限缩短至 64px | [current.md](current.md#dev-20261201-05) |
+| DEV-20261201-06 | 2026-12-01 | docs | 已完成 | [已验证] | 8 条已完成 DEV 迁入 archive/05；定位主题切换残留边框原因 | [current.md](current.md#dev-20261201-06) |
 
 ## 2. 版本坐标
 
