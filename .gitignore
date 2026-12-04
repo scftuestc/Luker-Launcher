@@ -31,5 +31,8 @@ launcher_config.json
 launcher.log
 launcher.log.*
 
+# 本地 UI 设计稿，不进入版本库
+UI Design/
+
 # 原始二创素材，不进入版本库
 AI-gijika/
