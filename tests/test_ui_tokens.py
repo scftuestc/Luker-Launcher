@@ -27,6 +27,7 @@ class TokenValueTests(unittest.TestCase):
         self.assertEqual(tokens.FONT_BODY, 13)
         self.assertEqual(tokens.FONT_TITLE, 16)
         self.assertEqual(tokens.FONT_MENU_TITLE, 18)
+        self.assertEqual(tokens.FONT_MATERIAL_TITLE, 20)
 
     def test_material_motion_and_elevation_tokens(self):
         self.assertEqual(tokens.MOTION_MATERIAL_MS, 250)
@@ -44,14 +45,14 @@ class TokenValueTests(unittest.TestCase):
 
     def test_theme_cards_use_two_columns_and_large_art(self):
         self.assertEqual(tokens.THEME_CARD_COLUMNS, 2)
-        self.assertEqual(tokens.THEME_CARD_HEIGHT, 248)
+        self.assertEqual(tokens.THEME_CARD_HEIGHT, 280)
         self.assertEqual(tokens.THEME_CARD_PREVIEW_HEIGHT, 200)
         self.assertEqual(tokens.THEME_CARD_ART_SIZE, 200)
 
 
 class LegacyConstantTests(unittest.TestCase):
     def test_legacy_constants_still_importable(self):
-        self.assertEqual(buttons.BUTTON_RADIUS['primary'], 10)
+        self.assertEqual(buttons.BUTTON_RADIUS['primary'], 4)
         self.assertEqual(buttons.BUTTON_HEIGHT['primary'], 40)
         self.assertEqual(switch.SWITCH_WIDTH, 44)
         self.assertEqual(switch.SWITCH_ANIMATION_STEPS, 6)

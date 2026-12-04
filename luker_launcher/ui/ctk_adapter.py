@@ -46,6 +46,12 @@ def get_window_dpi_scaling(window: Any) -> float:
     return ctk.ScalingTracker.get_window_dpi_scaling(window)
 
 
+def clear_geometry_manager_call(widget: Any) -> None:
+    """清除 CTk 记录的 grid 参数，避免缩放变化时把隐藏控件重新 grid。"""
+    if hasattr(widget, '_last_geometry_manager_call'):
+        widget._last_geometry_manager_call = None
+
+
 def set_window_scaling_cache(window: Any, scale: float) -> bool:
     """更新 CTk 的窗口缩放缓存；返回是否发生变化。"""
     tracker = ctk.ScalingTracker
@@ -59,6 +65,52 @@ def set_window_scaling_cache(window: Any, scale: float) -> bool:
 def discard_window_scaling_cache(window: Any) -> None:
     """移除已销毁窗口的缩放缓存。"""
     ctk.ScalingTracker.window_dpi_scaling_dict.pop(window, None)
+
+
+class CtkButtonPressAdapter:
+    """集中处理 CTkButton 按压高光的画布与文字标签。"""
+
+    def __init__(self, button: ctk.CTkButton) -> None:
+        self._button = button
+        self._canvas: Any = getattr(button, '_canvas', None)
+        self._labels = [
+            label
+            for label in (
+                getattr(button, '_text_label', None),
+                getattr(button, '_image_label', None),
+            )
+            if label is not None
+        ]
+        self._supported = self._canvas is not None and callable(
+            getattr(button, '_apply_appearance_mode', None)
+        )
+
+    @property
+    def supported(self) -> bool:
+        return self._supported
+
+    def apply(self, color: str) -> None:
+        """把内部按钮面换成按压高光色；描边和文字保持不变。"""
+        if not self._supported:
+            return
+        try:
+            resolved = self._button._apply_appearance_mode(color)
+            self._canvas.itemconfig('inner_parts', fill=resolved, outline=resolved)
+            for label in self._labels:
+                label.configure(bg=resolved)
+        except (AttributeError, tk.TclError):
+            return
+
+    def restore(self, inside: bool) -> None:
+        """让 CTk 自己恢复底色；指针仍在按钮内时回到 hover 状态。"""
+        if not self._supported:
+            return
+        try:
+            self._button._on_leave()
+            if inside:
+                self._button._on_enter()
+        except (AttributeError, tk.TclError):
+            return
 
 
 class CtkScrollbarAdapter:

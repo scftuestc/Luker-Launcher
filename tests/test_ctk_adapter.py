@@ -72,6 +72,16 @@ class CtkAdapterTests(unittest.TestCase):
 
         self.assertNotIn(window, tracker.window_dpi_scaling_dict)
 
+    def test_clear_geometry_manager_call_for_hidden_widget(self):
+        class Widget:
+            def __init__(self) -> None:
+                self._last_geometry_manager_call = {'function': object(), 'kwargs': {}}
+
+        widget = Widget()
+        ctk_adapter.clear_geometry_manager_call(widget)
+        self.assertIsNone(widget._last_geometry_manager_call)
+        ctk_adapter.clear_geometry_manager_call(object())
+
 
 class FakeCanvas:
     def __init__(self) -> None:
@@ -162,6 +172,67 @@ class ScrollbarAdapterTests(unittest.TestCase):
         adapter.draw_thumb(0.0, 0.2, maximum_length=96)
         self.assertEqual(widget._minimum_pixel_length, 20)
         self.assertFalse(ctk_adapter.CtkScrollbarAdapter(object()).supported)
+
+
+class FakeButtonLabel:
+    def __init__(self) -> None:
+        self.background: str | None = None
+
+    def configure(self, **options: str) -> None:
+        self.background = options.get('bg', self.background)
+
+
+class FakeButtonWidget:
+    def __init__(self) -> None:
+        self._canvas = FakeCanvas()
+        self._text_label = FakeButtonLabel()
+        self._image_label = FakeButtonLabel()
+        self.leave_calls = 0
+        self.enter_calls = 0
+
+    def _apply_appearance_mode(self, color: str) -> str:
+        return color
+
+    def _on_leave(self) -> None:
+        self.leave_calls += 1
+
+    def _on_enter(self) -> None:
+        self.enter_calls += 1
+
+
+class ButtonPressAdapterTests(unittest.TestCase):
+    def test_applies_highlight_to_canvas_and_labels(self):
+        widget = FakeButtonWidget()
+        adapter = ctk_adapter.CtkButtonPressAdapter(widget)  # type: ignore[arg-type]
+
+        adapter.apply('#abcdef')
+
+        self.assertEqual(widget._canvas.items, [('inner_parts', '#abcdef', '#abcdef')])
+        self.assertEqual(widget._text_label.background, '#abcdef')
+        self.assertEqual(widget._image_label.background, '#abcdef')
+
+    def test_restore_uses_ctk_hover_state_when_pointer_inside(self):
+        widget = FakeButtonWidget()
+        adapter = ctk_adapter.CtkButtonPressAdapter(widget)  # type: ignore[arg-type]
+
+        adapter.restore(True)
+
+        self.assertEqual((widget.leave_calls, widget.enter_calls), (1, 1))
+
+    def test_restore_outside_leaves_button_at_base_color(self):
+        widget = FakeButtonWidget()
+        adapter = ctk_adapter.CtkButtonPressAdapter(widget)  # type: ignore[arg-type]
+
+        adapter.restore(False)
+
+        self.assertEqual((widget.leave_calls, widget.enter_calls), (1, 0))
+
+    def test_unsupported_widget_is_ignored(self):
+        adapter = ctk_adapter.CtkButtonPressAdapter(object())  # type: ignore[arg-type]
+
+        self.assertFalse(adapter.supported)
+        adapter.apply('#ffffff')
+        adapter.restore(True)
 
 
 if __name__ == "__main__":
