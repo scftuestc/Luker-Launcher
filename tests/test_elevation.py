@@ -9,7 +9,9 @@ from luker_launcher.ui.elevation import (
     normalize_elevation,
     shadow_image,
     shadow_margin,
+    shadow_passes,
     should_render_shadow,
+    tonal_surface_color,
 )
 
 
@@ -40,6 +42,15 @@ class ElevationSpecTests(unittest.TestCase):
             shadow_margin(ELEVATION_4, 1.0),
         )
 
+    def test_compact_e4_keeps_theme_card_margin(self):
+        self.assertEqual(shadow_margin(ELEVATION_4, 1.0, compact=True), 16)
+        self.assertEqual(shadow_margin(ELEVATION_4, 1.5, compact=True), 23)
+        self.assertEqual(len(shadow_passes(ELEVATION_4, compact=True)), 2)
+
+    def test_compact_only_changes_e4(self):
+        self.assertEqual(shadow_passes(ELEVATION_1, True), SHADOW_PASSES[ELEVATION_1])
+        self.assertNotEqual(shadow_passes(ELEVATION_4, True), SHADOW_PASSES[ELEVATION_4])
+
 
 class ShadowImageTests(unittest.TestCase):
     def setUp(self):
@@ -55,6 +66,10 @@ class ShadowImageTests(unittest.TestCase):
 
     def test_compact_shadow_uses_smaller_image(self):
         image = shadow_image((100, 50), 4, ELEVATION_4, 1.0, 0.45)
+        self.assertEqual(image.size, (132, 82))
+
+    def test_compact_e4_image_uses_compact_margin(self):
+        image = shadow_image((100, 50), 4, ELEVATION_4, 1.0, compact=True)
         self.assertEqual(image.size, (132, 82))
 
     def test_corners_are_transparent_and_bottom_has_shadow(self):
@@ -77,6 +92,32 @@ class ShadowImageTests(unittest.TestCase):
         self.assertIsNot(first, second)
         self.assertIsNot(first, third)
         self.assertEqual(shadow_image.cache_info().misses, 3)
+
+    def test_cache_key_includes_compact(self):
+        regular = shadow_image((100, 50), 4, ELEVATION_4, 1.0)
+        compact = shadow_image((100, 50), 4, ELEVATION_4, 1.0, compact=True)
+        self.assertIsNot(regular, compact)
+        self.assertEqual(shadow_image.cache_info().misses, 2)
+
+
+class TonalElevationTests(unittest.TestCase):
+    def test_e1_is_the_base_surface(self):
+        self.assertEqual(tonal_surface_color('#101c30', ELEVATION_1), '#101c30')
+        self.assertEqual(tonal_surface_color('#101c30', 0), '#101c30')
+
+    def test_dark_surface_lightens_with_elevation(self):
+        base = '#101c30'
+        e2 = tonal_surface_color(base, ELEVATION_2)
+        e4 = tonal_surface_color(base, ELEVATION_4)
+        e8 = tonal_surface_color(base, ELEVATION_8)
+        self.assertNotEqual(e4, base)
+        self.assertLess(int(e2[1:3], 16), int(e4[1:3], 16))
+        self.assertLess(int(e4[1:3], 16), int(e8[1:3], 16))
+
+    def test_light_surface_darkens_with_elevation(self):
+        base = '#c9ced3'
+        e4 = tonal_surface_color(base, ELEVATION_4)
+        self.assertLess(int(e4[1:3], 16), int(base[1:3], 16))
 
 
 class ShadowModeTests(unittest.TestCase):

@@ -111,5 +111,10 @@ class _ThemeCardHighlight:
             self._selected,
             self.progress / MOTION_MATERIAL_STEPS,
         )
+        if self._surface is not None:
+            self._surface.set_fill_color(fill)
+        else:
+            with contextlib.suppress(tk.TclError):
+                self._card.configure(fg_color=fill)
         with contextlib.suppress(tk.TclError):
-            self._card.configure(fg_color=fill, border_color=border)
+            self._card.configure(border_color=border)

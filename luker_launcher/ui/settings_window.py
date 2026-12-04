@@ -748,7 +748,7 @@ class SettingsWindow(ctk.CTkToplevel):
             background_color=self.COLORS['card'],
             elevation=ELEVATION_1,
             reserve_elevation=ELEVATION_4,
-            shadow_scale=0.45,
+            compact_shadow=True,
             corner_radius=RADIUS_MATERIAL,
             mode=theme_elevation_mode(config.theme_name),
         )

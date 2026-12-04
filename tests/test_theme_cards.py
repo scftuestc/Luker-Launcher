@@ -152,9 +152,13 @@ class FakeHighlightCard:
 class FakeSurface:
     def __init__(self) -> None:
         self.levels: list[int] = []
+        self.fills: list[str] = []
 
     def set_elevation(self, level: int) -> None:
         self.levels.append(level)
+
+    def set_fill_color(self, color: str) -> None:
+        self.fills.append(color)
 
 
 class ThemeCardHighlightTests(unittest.TestCase):
@@ -205,8 +209,8 @@ class ThemeCardHighlightTests(unittest.TestCase):
         card = FakeHighlightCard()
         surface = FakeSurface()
         highlight = _ThemeCardHighlight(
-            window,
-            card,  # type: ignore[arg-type]
+            window,  # type: ignore[arg-type]
+            card,
             self.colors,
             False,
             surface=surface,  # type: ignore[arg-type]
@@ -217,6 +221,25 @@ class ThemeCardHighlightTests(unittest.TestCase):
 
         self.assertEqual(surface.levels, [ELEVATION_4, ELEVATION_1])
         self.drain(window)
+
+    def test_surface_owns_the_animated_fill(self):
+        window = FakeHoverWindow()
+        card = FakeHighlightCard()
+        surface = FakeSurface()
+        highlight = _ThemeCardHighlight(
+            window,  # type: ignore[arg-type]
+            card,
+            self.colors,
+            False,
+            surface=surface,  # type: ignore[arg-type]
+        )
+
+        highlight.enter()
+        self.drain(window)
+
+        expected_fill, expected_border = theme_card_hover_colors(self.colors, False, 1)
+        self.assertEqual(surface.fills[-1], expected_fill)
+        self.assertEqual(card.options, {'border_color': expected_border})
 
     def test_leave_returns_to_idle_colors(self):
         highlight, window, card = self.make_highlight()

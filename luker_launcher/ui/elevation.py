@@ -15,7 +15,7 @@ from functools import lru_cache
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
-from luker_launcher.theme import ElevationMode
+from luker_launcher.theme import ElevationMode, is_light_color, mix_color
 from luker_launcher.ui import ctk_adapter
 from luker_launcher.ui.tokens import (
     ELEVATION_1,
@@ -55,6 +55,24 @@ SHADOW_PASSES: dict[int, tuple[ShadowPass, ...]] = {
     ),
 }
 
+# 主题卡受 600px 设置页宽度限制，E4 原始阴影单边需要 32px；
+# 这里保留原透明度和向下偏移，只压缩模糊半径，使单边 margin 仍为 16px。
+COMPACT_SHADOW_PASSES: dict[int, tuple[ShadowPass, ...]] = {
+    ELEVATION_4: (
+        ShadowPass(offset_y=4, blur=10, alpha=0.19),
+        ShadowPass(offset_y=3, blur=6, alpha=0.23),
+    ),
+}
+
+# 深色/毛玻璃主题不做黑色阴影叠加，用 Material 表面色阶表达海拔。
+# 比例参考深色主题的 surface tint：E1 为基准，E4 悬停明显但不过曝。
+TONAL_ELEVATION_RATIO: dict[int, float] = {
+    ELEVATION_1: 0.0,
+    ELEVATION_2: 0.03,
+    ELEVATION_4: 0.05,
+    ELEVATION_8: 0.09,
+}
+
 
 def normalize_elevation(level: int) -> int:
     """把任意海拔值夹到 1/2/4/8 四档。"""
@@ -67,44 +85,67 @@ def normalize_elevation(level: int) -> int:
     return ELEVATION_1
 
 
-def shadow_margin(level: int, scale: float = 1.0, shadow_scale: float = 1.0) -> int:
+def shadow_passes(level: int, compact: bool = False) -> tuple[ShadowPass, ...]:
+    """返回指定海拔的阴影层；compact 只压缩模糊，不削弱透明度。"""
+    normalized = normalize_elevation(level)
+    if compact and normalized in COMPACT_SHADOW_PASSES:
+        return COMPACT_SHADOW_PASSES[normalized]
+    return SHADOW_PASSES[normalized]
+
+
+def tonal_surface_color(base_color: str, level: int) -> str:
+    """按海拔把表面色向白/黑混合，供深色和毛玻璃主题使用。"""
+    ratio = TONAL_ELEVATION_RATIO[normalize_elevation(level)]
+    if ratio <= 0:
+        return base_color
+    target = '#000000' if is_light_color(base_color) else '#ffffff'
+    return mix_color(base_color, target, ratio)
+
+
+def shadow_margin(
+    level: int,
+    scale: float = 1.0,
+    shadow_scale: float = 1.0,
+    compact: bool = False,
+) -> int:
     """返回阴影图相对卡片的单边物理像素留白。"""
-    passes = SHADOW_PASSES[normalize_elevation(level)]
+    passes = shadow_passes(level, compact)
     extent = max(item.blur + abs(item.offset_y) for item in passes)
     dpi_scale = max(0.5, min(4.0, scale))
-    compact = max(0.1, min(1.0, shadow_scale))
-    return max(1, math.ceil(extent * dpi_scale * compact) + 2)
+    density = max(0.1, min(1.0, shadow_scale))
+    return max(1, math.ceil(extent * dpi_scale * density) + 2)
 
 
-@lru_cache(maxsize=24)
+@lru_cache(maxsize=32)
 def shadow_image(
     logical_size: tuple[int, int],
     corner_radius: int,
     level: int,
     scale: float = 1.0,
     shadow_scale: float = 1.0,
+    compact: bool = False,
 ) -> Image.Image:
     """按逻辑尺寸和 DPI 生成 RGBA 阴影图；缓存键包含全部参数。"""
     scale = max(0.5, min(4.0, scale))
-    compact = max(0.1, min(1.0, shadow_scale))
+    density = max(0.1, min(1.0, shadow_scale))
     width = max(1, round(logical_size[0] * scale))
     height = max(1, round(logical_size[1] * scale))
-    margin = shadow_margin(level, scale, compact)
+    margin = shadow_margin(level, scale, density, compact)
     canvas = Image.new('RGBA', (width + margin * 2, height + margin * 2), (0, 0, 0, 0))
     radius = max(0, min(round(corner_radius * scale), width // 2, height // 2))
 
-    for item in SHADOW_PASSES[normalize_elevation(level)]:
+    for item in shadow_passes(level, compact):
         layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(layer)
         left = margin
-        top = margin + round(item.offset_y * scale * compact)
+        top = margin + round(item.offset_y * scale * density)
         draw.rounded_rectangle(
             (left, top, left + width, top + height),
             radius=radius,
             fill=(0, 0, 0, round(item.alpha * 255)),
         )
         blurred = layer.filter(
-            ImageFilter.GaussianBlur(max(0.5, item.blur * scale * compact * 0.5))
+            ImageFilter.GaussianBlur(max(0.5, item.blur * scale * density * 0.5))
         )
         canvas = Image.alpha_composite(canvas, blurred)
 
@@ -128,6 +169,7 @@ class ShadowLayer:
         mode: ElevationMode = 'shadow',
         corner_radius: int = RADIUS_MATERIAL,
         shadow_scale: float = 1.0,
+        compact: bool = False,
     ) -> None:
         parent = card.master
         if parent is None:
@@ -139,6 +181,7 @@ class ShadowLayer:
         self._mode = mode
         self._corner_radius = corner_radius
         self._shadow_scale = max(0.1, min(1.0, shadow_scale))
+        self._compact = compact
         self._label = tk.Label(
             parent,
             bd=0,
@@ -180,6 +223,7 @@ class ShadowLayer:
             self._level,
             scale,
             self._shadow_scale,
+            self._compact,
         )
         photo = ImageTk.PhotoImage(image, master=self._label)
         self._photo = photo
@@ -283,9 +327,15 @@ class ElevatedSurface(ctk.CTkFrame):
         mode: ElevationMode = 'shadow',
         corner_radius: int = RADIUS_MATERIAL,
         shadow_scale: float = 1.0,
+        compact_shadow: bool = False,
         **kwargs: object,
     ) -> None:
-        margin = shadow_margin(reserve_elevation or elevation, 1.0, shadow_scale)
+        margin = shadow_margin(
+            reserve_elevation or elevation,
+            1.0,
+            shadow_scale,
+            compact_shadow,
+        )
         super().__init__(
             master,
             fg_color=background_color,
@@ -293,9 +343,12 @@ class ElevatedSurface(ctk.CTkFrame):
             border_width=0,
             **kwargs,
         )
+        self._base_fill_color = fill_color
+        self._elevation = normalize_elevation(elevation)
+        self._mode = mode
         self.content = ctk.CTkFrame(
             self,
-            fg_color=fill_color,
+            fg_color=self._surface_fill(),
             corner_radius=corner_radius,
             border_width=0,
         )
@@ -307,11 +360,19 @@ class ElevatedSurface(ctk.CTkFrame):
             mode=mode,
             corner_radius=corner_radius,
             shadow_scale=shadow_scale,
+            compact=compact_shadow,
         )
 
+    def _surface_fill(self) -> str:
+        """返回当前模式下应显示的表面色；tonal 模式叠加海拔色阶。"""
+        if self._mode == 'tonal':
+            return tonal_surface_color(self._base_fill_color, self._elevation)
+        return self._base_fill_color
+
     def set_fill_color(self, color: str) -> None:
+        self._base_fill_color = color
         with contextlib.suppress(tk.TclError):
-            self.content.configure(fg_color=color)
+            self.content.configure(fg_color=self._surface_fill())
 
     def set_background_color(self, color: str) -> None:
         with contextlib.suppress(tk.TclError):
@@ -319,10 +380,16 @@ class ElevatedSurface(ctk.CTkFrame):
         self._shadow.set_background_color(color)
 
     def set_elevation(self, level: int) -> None:
+        self._elevation = normalize_elevation(level)
         self._shadow.set_level(level)
+        with contextlib.suppress(tk.TclError):
+            self.content.configure(fg_color=self._surface_fill())
 
     def set_mode(self, mode: ElevationMode) -> None:
+        self._mode = mode
         self._shadow.set_mode(mode)
+        with contextlib.suppress(tk.TclError):
+            self.content.configure(fg_color=self._surface_fill())
 
     def destroy(self) -> None:
         self._shadow.destroy()
