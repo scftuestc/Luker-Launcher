@@ -10,12 +10,16 @@ from luker_launcher.theme import (
     PRESET_THEMES,
     THEME_COLOR_KEYS,
     _parse_hex_color,
+    contrast_ratio,
     get_theme_colors,
     is_light_color,
     logo_bar_brightness,
     logo_bar_glow_color,
     mix_color,
+    readable_text_color,
+    relative_luminance,
     shade_color,
+    theme_elevation_mode,
     theme_supports_blur,
 )
 from luker_launcher.ui.icons import THEME_ICON_KINDS
@@ -245,6 +249,55 @@ class LightColorTests(unittest.TestCase):
     def test_invalid_color_is_not_light(self):
         self.assertFalse(is_light_color("not-a-color"))
         self.assertFalse(is_light_color("#12345"))
+
+
+class ElevationModeTests(unittest.TestCase):
+    def test_light_opaque_theme_uses_shadow(self):
+        self.assertEqual(theme_elevation_mode('dagong_white'), 'shadow')
+
+    def test_dark_themes_use_tonal_surfaces(self):
+        for name in ('keji_orange', 'jingfen_purple', 'deepseek'):
+            with self.subTest(theme=name):
+                self.assertEqual(theme_elevation_mode(name), 'tonal')
+
+    def test_unknown_theme_falls_back_to_default_mode(self):
+        self.assertEqual(
+            theme_elevation_mode('not-a-theme'),
+            theme_elevation_mode(DEFAULT_THEME),
+        )
+
+
+class ContrastTests(unittest.TestCase):
+    def test_black_and_white_contrast(self):
+        self.assertAlmostEqual(contrast_ratio('#000000', '#ffffff'), 21.0, places=1)
+        self.assertEqual(contrast_ratio('#808080', '#808080'), 1.0)
+        self.assertEqual(contrast_ratio('not-a-color', '#ffffff'), 0.0)
+
+    def test_relative_luminance_rejects_invalid(self):
+        self.assertIsNone(relative_luminance('not-a-color'))
+        self.assertGreater(relative_luminance('#ffffff') or 0.0, 0.99)
+
+    def test_semantic_colors_reach_readable_contrast_on_surfaces(self):
+        for name, theme in PRESET_THEMES.items():
+            for background_key in ('bg', 'card'):
+                for semantic_key in ('success', 'error', 'warning'):
+                    with self.subTest(
+                        theme=name,
+                        background=background_key,
+                        semantic=semantic_key,
+                    ):
+                        adjusted = readable_text_color(
+                            theme[semantic_key],
+                            theme[background_key],
+                        )
+                        self.assertGreaterEqual(
+                            contrast_ratio(adjusted, theme[background_key]),
+                            4.5,
+                        )
+
+    def test_readable_text_color_keeps_already_readable_color(self):
+        self.assertEqual(readable_text_color('#000000', '#ffffff'), '#000000')
+        self.assertNotEqual(readable_text_color('#ff0266', '#ffffff'), '#ff0266')
 
 
 class DagongWhiteTests(unittest.TestCase):

@@ -18,6 +18,7 @@ ThemeColorKey = Literal[
     'warning',
     'info',
 ]
+ElevationMode = Literal['shadow', 'tonal']
 
 # COLORS 只承载颜色；name/short_name/icon 属于主题元数据，继续从 PRESET_THEMES 读取
 THEME_COLOR_KEYS: tuple[ThemeColorKey, ...] = (
@@ -195,22 +196,51 @@ def _parse_hex_color(color: str) -> tuple[int, int, int] | None:
     return red, green, blue
 
 
+def relative_luminance(color: str) -> float | None:
+    """返回 #RRGGBB 的相对亮度；非法颜色返回 None。"""
+    rgb = _parse_hex_color(color)
+    if rgb is None:
+        return None
+    channels = (channel / 255 for channel in rgb)
+    linear = [
+        channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+        for channel in channels
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
 def is_light_color(color: str) -> bool:
     """判断 #RRGGBB 是否应按浅色窗口处理；用于选择模糊方式。
 
     阈值取 0.4 而不是 0.5：中灰背景配深色文字仍属于浅色界面，使用
     blur-behind 可避免 acrylic 的亮色 tint 把文字和卡片整体冲淡。
     """
-    rgb = _parse_hex_color(color)
-    if rgb is None:
-        return False
-    channels = (channel / 255 for channel in rgb)
-    linear = [
-        channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
-        for channel in channels
-    ]
-    luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
-    return luminance > 0.4
+    luminance = relative_luminance(color)
+    return luminance is not None and luminance > 0.4
+
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    """按 WCAG 2.x 计算对比度；非法颜色返回 0。"""
+    foreground_luminance = relative_luminance(foreground)
+    background_luminance = relative_luminance(background)
+    if foreground_luminance is None or background_luminance is None:
+        return 0.0
+    lighter = max(foreground_luminance, background_luminance)
+    darker = min(foreground_luminance, background_luminance)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def theme_elevation_mode(name: str) -> ElevationMode:
+    """返回主题的海拔表达方式。
+
+    浅色且关闭毛玻璃的主题用 Pillow 阴影；其余主题用表面色阶，
+    避免阴影层与半透明窗口背景互相污染。
+    """
+    effective = name if name in PRESET_THEMES else DEFAULT_THEME
+    theme = PRESET_THEMES[effective]
+    if is_light_color(theme['bg']) and not theme_supports_blur(effective):
+        return 'shadow'
+    return 'tonal'
 
 
 def get_theme_colors(name: str) -> dict[str, str]:
@@ -244,3 +274,18 @@ def mix_color(base: str, overlay: str, ratio: float) -> str:
         for start, end in zip(base_rgb, overlay_rgb, strict=True)
     )
     return '#{:02x}{:02x}{:02x}'.format(*channels)
+
+
+def readable_text_color(color: str, background: str, minimum: float = 4.5) -> str:
+    """把语义色调整到可读对比度；已达标时原样返回。
+
+    浅色背景向黑色压暗，深色背景向白色提亮；最多混合 20 档。
+    """
+    if contrast_ratio(color, background) >= minimum:
+        return color
+    target = '#000000' if is_light_color(background) else '#ffffff'
+    for step in range(1, 21):
+        candidate = mix_color(color, target, step / 20)
+        if contrast_ratio(candidate, background) >= minimum:
+            return candidate
+    return target
