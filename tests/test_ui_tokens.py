@@ -8,6 +8,11 @@ from luker_launcher.ui.log_view import search
 class TokenValueTests(unittest.TestCase):
     def test_spacing_scale_and_semantic_aliases(self):
         self.assertEqual(tokens.SPACE_12, 12)
+        self.assertEqual(tokens.SPACE_32, 32)
+        self.assertEqual(tokens.SPACE_40, 40)
+        self.assertEqual(tokens.SPACE_48, 48)
+        self.assertEqual(tokens.SPACE_64, 64)
+        self.assertEqual(tokens.SPACE_80, 80)
         self.assertEqual(tokens.PAD_WINDOW, 12)
         self.assertEqual(tokens.PAD_CARD, 16)
         self.assertEqual(tokens.GAP_SECTION, 12)
@@ -15,12 +20,19 @@ class TokenValueTests(unittest.TestCase):
         self.assertEqual(tokens.GAP_WINDOW, 10)
 
     def test_radii_and_typography(self):
+        self.assertEqual(tokens.RADIUS_MATERIAL, 4)
         self.assertEqual(tokens.RADIUS_CARD, 10)
         self.assertEqual(tokens.RADIUS_CARD_LG, 12)
         self.assertEqual(tokens.RADIUS_BUTTON, 10)
         self.assertEqual(tokens.FONT_BODY, 13)
         self.assertEqual(tokens.FONT_TITLE, 16)
         self.assertEqual(tokens.FONT_MENU_TITLE, 18)
+
+    def test_material_motion_and_elevation_tokens(self):
+        self.assertEqual(tokens.MOTION_MATERIAL_MS, 250)
+        self.assertEqual(tokens.MOTION_MATERIAL_INTERVAL_MS, 16)
+        self.assertEqual(tokens.MOTION_MATERIAL_STEPS, 16)
+        self.assertEqual(tokens.ELEVATION_LEVELS, (1, 2, 4, 8))
 
     def test_window_and_control_sizes(self):
         self.assertEqual(tokens.WINDOW_MAIN_WIDTH, 960)

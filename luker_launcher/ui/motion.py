@@ -37,6 +37,39 @@ def ease_in_out_cubic(t: float) -> float:
     return 1.0 - (-2.0 * t + 2.0) ** 3 / 2.0
 
 
+def _bezier_value(control_a: float, control_b: float, t: float) -> float:
+    """三次贝塞尔在参数 t 处的一维取值；端点固定为 0 和 1。"""
+    inverse = 1.0 - t
+    return 3.0 * inverse * inverse * t * control_a + 3.0 * inverse * t * t * control_b + t**3
+
+
+def cubic_bezier(
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    progress: float,
+) -> float:
+    """按 CSS cubic-bezier 语义求值；用二分法从 x 反解参数。"""
+    t = clamp01(progress)
+    if t == 0.0 or t == 1.0:
+        return t
+
+    low, high = 0.0, 1.0
+    for _ in range(24):
+        middle = (low + high) / 2.0
+        if _bezier_value(x1, x2, middle) < t:
+            low = middle
+        else:
+            high = middle
+    return _bezier_value(y1, y2, (low + high) / 2.0)
+
+
+def standard_decelerate(progress: float) -> float:
+    """Material 标准减速曲线 cubic-bezier(0.4, 0, 0.2, 1)。"""
+    return cubic_bezier(0.4, 0.0, 0.2, 1.0, progress)
+
+
 def fade_palette(start: ColorMap, end: ColorMap, t: float) -> dict[str, str]:
     """按进度混合两套主题色；键集合以目标主题为准。"""
     progress = clamp01(t)

@@ -1,7 +1,14 @@
 import tkinter as tk
 import unittest
 
-from luker_launcher.ui.motion import WindowFade, ease_in_out_cubic, ease_out_cubic, fade_palette
+from luker_launcher.ui.motion import (
+    WindowFade,
+    cubic_bezier,
+    ease_in_out_cubic,
+    ease_out_cubic,
+    fade_palette,
+    standard_decelerate,
+)
 
 
 class FakeWindow:
@@ -44,6 +51,21 @@ class EasingTests(unittest.TestCase):
     def test_out_of_range_is_clamped(self):
         self.assertEqual(ease_out_cubic(-1.0), 0.0)
         self.assertEqual(ease_out_cubic(2.0), 1.0)
+
+    def test_standard_decelerate_matches_material_curve(self):
+        self.assertEqual(standard_decelerate(0.0), 0.0)
+        self.assertEqual(standard_decelerate(1.0), 1.0)
+        self.assertEqual(standard_decelerate(-1.0), 0.0)
+        self.assertEqual(standard_decelerate(2.0), 1.0)
+        values = [standard_decelerate(i / 20) for i in range(21)]
+        self.assertEqual(values, sorted(values))
+        # 减速曲线在前半段应明显领先线性进度
+        self.assertGreater(standard_decelerate(0.5), 0.5)
+        self.assertLess(standard_decelerate(0.5), 0.9)
+
+    def test_cubic_bezier_identity_and_linear(self):
+        self.assertAlmostEqual(cubic_bezier(0.0, 0.0, 1.0, 1.0, 0.25), 0.25, places=3)
+        self.assertAlmostEqual(cubic_bezier(0.5, 0.5, 0.5, 0.5, 0.75), 0.75, places=3)
 
 
 class PaletteFadeTests(unittest.TestCase):
