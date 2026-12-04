@@ -60,7 +60,7 @@
 | DEV-20261201-04 | 2026-12-01 | 05 | `2533430..ccd8eae` | 已完成 | 日志/立绘去多余边界；滑块限长与拖动适配；主题换色 64ms；更名万象白 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-04) |
 | DEV-20261201-05 | 2026-12-01 | 05 | `6b6c0d7` | 已完成 | 滚动条改为 6px 细条、3px 圆角，滑块上限缩短至 64px | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-05) |
 
-### 当前条目（未归档，6 条）
+### 当前条目（未归档，7 条）
 
 | DEV | 日期 | 类型 | 状态 | 证据 | 摘要 | 详情 |
 |---|---|---|---|---|---|---|
@@ -70,6 +70,7 @@
 | DEV-20261204-01 | 2026-12-04 | docs | 已完成 | [已验证] | 新建 new-ui 分支；登记 Material 方案 B 的 TODO-16…28 与取舍 | [current.md](current.md#dev-20261204-01) |
 | DEV-20261204-02 | 2026-12-04 | feat | 已完成 | [已验证] | TODO-16…20：Material 令牌、主题海拔、Pillow 阴影层与 ADR-16 | [current.md](current.md#dev-20261204-02) |
 | DEV-20261204-03 | 2026-12-04 | feat | 已完成 | [已验证] | TODO-21…26：主窗口/设置页/按钮/对话框/托盘接入 Material | [current.md](current.md#dev-20261204-03) |
+| DEV-20261204-04 | 2026-12-04 | fix | 已完成 | [已验证] | TODO-27：compact E4/tonal 海拔、24 场景截图矩阵、交互冒烟与验收 exe | [current.md](current.md#dev-20261204-04) |
 
 ## 2. 版本坐标
 

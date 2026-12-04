@@ -92,4 +92,19 @@
 - 验证：主窗口/设置页在 100/125/150%、万象白/克己橙、深浅互切截图无残影；主题卡 hover、搜索聚焦、托盘键盘选择、关闭对话框冒烟通过。截图在 `.zcode/smoke/new_ui_actual/`（未跟踪）。
 - 风险/遗留：主题卡受 600px 设置页宽度限制，E4 阴影用 `shadow_scale=0.45` 紧凑渲染；深色/毛玻璃主题仍只走表面色阶；焦点环在聚焦期间换主题会回落到角色描边；未构建 exe。
 
+<a id="dev-20261204-04"></a>
+#### DEV-20261204-04 | 完成 Material 验证矩阵与验收 exe
+
+- 日期 / 提交：2026-12-04 / `5497a2e` + 本条 docs 提交。
+- 类型 / 状态 / 关联：fix / 已完成 / TODO-27、TODO-14、ADR-16。
+- 目标：修复主题卡紧凑 E4 与深色/毛玻璃主题没有海拔反馈两项遗留，再完成 4 主题 × 毛玻璃 × 三档 DPI 的验证矩阵，并产出可手工验收的 `new-ui` exe。
+- 改动：`ui/elevation.py` 新增 `COMPACT_SHADOW_PASSES`：E4 保留原 alpha，只把偏移/模糊压到 4/10 与 3/6，单边 margin 仍为 16px（150% 为 23px）；不再用 `shadow_scale=0.45` 把整层阴影等比变淡。
+- 改动：新增 `TONAL_ELEVATION_RATIO` 与 `tonal_surface_color()`（E1 0%、E2 3%、E4 5%、E8 9%，深色向白、浅色向黑混合）；`ElevatedSurface.set_elevation()` 在 tonal 模式重算表面色；主题卡动画改走 `set_fill_color()`，深色/毛玻璃 hover 现在同时有色阶和 E4 海拔。
+- 改动：`ui/settings_window.py` 主题卡改用 `compact_shadow=True`，几何不变；`tests/test_elevation.py`、`tests/test_theme_cards.py` 增加 compact/tonal 与 surface 填色断言。
+- 验证：`ruff format --check`、`ruff check`、`mypy` 通过；`coverage run -m unittest discover -s tests -q` **845 tests / 73%**，高于 65% 门禁。
+- 验证：TODO-27 矩阵 24 个场景（4 主题 × 毛玻璃开/关 × 100/125/150%）全部产出，共 96 张截图，无失败；`dagong_white` 毛玻璃开关按能力回落为关闭。截图在 `.zcode/smoke/todo27/`（未跟踪），总览为 `contact_sheet.png`。
+- 验证：交互冒烟通过——万象白→克己橙换色后两窗口 `bg` 均为 `#12100e`；搜索 `needle` 得到 `1/1` 且导航可见；日志滚动到底 `yview=[0.846, 1.0]`；托盘菜单 6 项、键盘选中 `window`；关闭对话框可显示并由取消回调关闭。
+- 验证：构建 `Luker-Launcher-new-ui.exe`（24,825,220 bytes，SHA256 `CAB40CE0…986019`，文件版本 4.0.0.0）；隔离临时目录启动 6 秒保持运行，`launcher.log` 记录 v4.0 与 Per-Monitor DPI，终止后无残留进程。
+- 风险/遗留：exe 仍按 `APP_VERSION=4.0` 构建，未 bump、未签名、未发布；`Luker-Launcher-new-ui.exe` 被 `.gitignore` 的 `*.exe` 忽略，只作本地验收。TODO-28 的最终文档/交付与是否入库 `UI Design/` 仍待用户确认。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
