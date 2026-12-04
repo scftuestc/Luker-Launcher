@@ -52,4 +52,15 @@
 - 验证：推送后 `origin/ai-gijika` 与本地 HEAD 一致；本条 docs 提交随后推送，最终远程与本地一致、工作区 clean。
 - 风险/遗留：未打标签、未发布、未 bump，`APP_VERSION` 仍 4.0；TODO-01 发布 4.1 待用户确认。
 
+<a id="dev-20261204-01"></a>
+#### DEV-20261204-01 | 建立 new-ui 分支并登记 Material 改造 TODO
+
+- 日期 / 提交：2026-12-04 / 未提交（待用户审阅）。
+- 类型 / 状态 / 关联：docs / 已完成 / TODO-16…28、TODO-14、ADR-16（待新增）。
+- 目标：按方案 B 建立 `new-ui` 分支，固化 Pillow 真阴影、按压高光、无 FAB、系统字体四项取舍，把 Material 改造拆成可执行 TODO，暂不写实现代码。
+- 改动：自 `ai-gijika` `9015bf8` 新建 `new-ui`；`STATUS.md` 增加 TODO-16…28 与 §3.1 基线，更新交接摘要、TODO-14、下一条 DEV。
+- 改动：`current.md` 追加本条；`INDEX.md` 当前条目增加导航行（3→4 条）。
+- 验证：`check.bat` 通过（810 tests / 74%，ruff/mypy 无问题）；`python docs/tools/check_docs.py` 输出 `docs structure: OK`。
+- 风险/遗留：TODO-16 阴影验证是 Gate，失败需降级表面色阶；`new-ui` 未推送；`UI Design/` 仍未跟踪。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->

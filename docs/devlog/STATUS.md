@@ -1,20 +1,20 @@
 # 当前状态与行动队列
 
-> 事实截止：2026-12-01。本文件是当前事实、OPEN、TODO 的唯一来源；稳定知识查 [`../handbook/`](../handbook/README.md)，历史查 [`INDEX.md`](INDEX.md)。
+> 事实截止：2026-12-04。本文件是当前事实、OPEN、TODO 的唯一来源；稳定知识查 [`../handbook/`](../handbook/README.md)，历史查 [`INDEX.md`](INDEX.md)。
 
 ## 1. 交接摘要
 
-- **分支**：`ai-gijika`；最后代码提交 `6365888`。`origin/ai-gijika` 已与本地一致，工作区 clean。
+- **分支**：`new-ui`（自 `ai-gijika` `9015bf8` 新建），用于 Material 全局结构改造；`ai-gijika` 与 `origin/ai-gijika` 一致，`new-ui` 未推送。工作区有本次 docs 改动和未跟踪的 `UI Design/`。
 - **质量**：810 tests / 74% / `check.bat` pass；`APP_VERSION = 4.0`。
-- **最近完成**：UI 现代化与视觉精简系列已归档至 `archive/05`（8 条 DEV）；设置页浅/深主题切换残留底色已修复（TODO-15）；用户确认 DeepSeek 素材/名称授权，OPEN-13 关闭；24 个本地提交已推送至 `origin/ai-gijika`。
-- **当前阻塞**：TODO-01 发布 4.1 需用户确认。真实高 DPI、完整构建、npm/SQLite 更新已于 2026-11-15 验收，不要重复执行。
-- **视觉现代化**：TODO-10/11 已完成。四张深浅色静态样稿与最终实现均已验证；标题/状态栏轻量化、单层细边界表面、统一圆角与线性图标。业务、窗口尺寸、主题集合与立绘不变。
+- **最近完成**：建立 `new-ui` 分支并登记 Material 改造 TODO-16…28；方案 B 的四项取舍已固化（Pillow 真阴影、按压高光、无 FAB、系统字体）；本轮不写实现代码。
+- **当前阻塞**：TODO-01 发布 4.1 仍需用户确认，和 `new-ui` 改造分开处理；TODO-16 阴影技术验证是改造入口，尚未开始。
+- **视觉现代化**：TODO-10/11 已完成。四张深浅色静态样稿与最终实现均已验证；标题/状态栏轻量化、单层细边界表面、统一圆角与线性图标。`new-ui` 将在此基础上改为 Material 海拔语言，窗口尺寸、4 套主题 ID/颜色与立绘不变。
 - **主题与解耦**：TODO-12/13 已完成。主窗口、设置页和托盘共享样式注册并原地换色；Lifecycle 对话框由组合根注入，架构测试禁止 UI/Tk 反向依赖。
 - **视觉精简**：日志/立绘容器移除多余圆角与日志外层描边；日志和设置页滑块为 6px 宽、3px 圆角的细条，最长 64 逻辑像素并保持真实拖动范围；主题换色 64ms，窗口淡入淡出不变；浅色主题显示名改为“万象白”，ID 与配置不变。
-- **下一步**：用户验收主题切换和关闭行为；TODO-14 仍需产品确认，发布相关动作先问用户。
-- **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。
+- **下一步**：用户审阅 TODO-16…28 后，从 TODO-16 的阴影验证和静态样稿开始；发布相关动作仍先问用户。
+- **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09；`new-ui` 不新增第 5 套主题、不新增 FAB。
 - **文档优化**：默认阅读改为按需加载；2026-11-15–29 的 5 条日志已迁入 `archive/04`，2026-11-30–12-01 的 8 条已迁入 `archive/05`，详见 `DEV-20261129-03`、`DEV-20261201-06`。
-- **下一条日志**：`DEV-20261201-09`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261204-02`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 
@@ -30,9 +30,32 @@
 | ID | 关联 | 优先级 | 任务与验收 | 依赖 | 状态 |
 |---|---|---|---|---|---|
 | TODO-01 | OPEN-01 | P1 | 发布 4.1：bump + 构建 + 100/125/150% 主题/立绘/日志/设置正常 | 用户确认 | 待确认 |
-| TODO-14 | — | P3 | 系统明暗/阴影按需评估：用户先确认配置和视觉目标；不引入伪阴影 | 产品确认 | 待确认 |
+| TODO-14 | — | P3 | 系统明暗跟随按需评估；阴影目标已由 `new-ui` 的 Pillow 真阴影承接，不再限制为“伪阴影” | 产品确认 | 部分承接 |
+| TODO-16 | new-ui / Phase 0 | P0 | 阴影可行性验证：临时 Tk 窗口渲染 E1/E2/E4 双层阴影，覆盖 100/125/150% 与 `dagong_white` 背景；确认无裁切、残影、主题切换残留；产出主窗口/设置页静态样稿和 go/no-go。失败则降级表面色阶并回写 STATUS | 无 | 待开始 |
+| TODO-17 | ADR-16 / HB-02 / HB-04 | P0 | 固化设计决策：新增 ADR-16（全局 Material 海拔；Pillow 真阴影仅浅色不透明主题；深色主题表面色阶；4 套主题不变；无 FAB；Snackbar 仅真实反馈；系统字体）；更新 HB-02 旧“无阴影”约束并标注取代；`check_docs.py` 通过 | TODO-16 | 待开始 |
+| TODO-18 | tokens / motion | P0 | 基础令牌：新增 8/16/24/32 间距、4px 圆角、250ms 标准减速曲线、E1/E2/E4/E8 常量；保留旧 token 兼容；更新 `test_ui_tokens.py`、`test_ui_motion.py` | TODO-16 | 待开始 |
+| TODO-19 | theme metadata | P0 | 主题海拔与语义色：新增 `theme_elevation_mode()`（浅色不透明=shadow，深色=tonal）；校准 4 套主题 success/warning/error 文字对比度；不新增主题 ID/配置键；更新 `test_theme.py` | TODO-18 | 待开始 |
+| TODO-20 | `ui/elevation.py` | P0 | 实现 Pillow 双层阴影、按逻辑尺寸×DPI 缓存、`ShadowLayer`/`ElevatedSurface` 跟随 `<Configure>`、换主题更新底色、shadow/tonal 显隐；新增 `test_elevation.py` 覆盖缓存键、尺寸、模式切换 | TODO-18、TODO-19 | 待开始 |
+| TODO-21 | buttons / press | P0 | 按压高光近似：按下混白 10–20%、松开还原；按 Material 重配 8 个按钮角色（4px、contained/outlined/text 语义），保留 `make_button`/`button_colors` API；新增/更新测试 | TODO-18 | 待开始 |
+| TODO-22 | log_window | P1 | 主窗口外壳：56px app bar、56px 工具栏、状态卡、日志卡、状态栏；搜索框聚焦 2px 主色边+浅色外环；主操作留在状态卡，不新增 FAB；窗口尺寸、三态、日志行为不变 | TODO-20、TODO-21 | 待开始 |
+| TODO-23 | settings_window | P1 | 设置页：section 改海拔 1 卡片（4px、16px 内边距、24px 间距）；主题卡 4px、hover 只换阴影不改几何；路径行改 outlined field；开关/单选/更新区/footer 统一角色；主题切换/毛玻璃开关无残影 | TODO-20、TODO-21 | 待开始 |
+| TODO-24 | dialogs / tray | P2 | 对话框与托盘：关闭确认框 24px 内边距、4px 圆角、text/contained 按钮；托盘菜单圆角/分隔/选中态对齐；键盘焦点、Esc、方向键行为不变 | TODO-23 | 待开始 |
+| TODO-25 | snackbar | P2 | Snackbar 评估：逐项确认更新结果、路径保存、主题切换等反馈点；仅在存在真实可撤销或需即时确认的动作时接入，否则不新增组件并在 STATUS 记录结论 | TODO-22 | 待开始 |
+| TODO-26 | interaction polish | P1 | 交互收口：可点击卡片 hover 阴影 1→4、按钮 hover/press 高光、焦点环可见；250ms 标准曲线只用于海拔/按压，保留主题换色 64ms、窗口淡入 128ms；无残影、无布局位移 | TODO-22、TODO-23 | 待开始 |
+| TODO-27 | test matrix | P1 | 验证矩阵：新增/更新单测；4 主题 × 毛玻璃开/关 × 100/125/150% 截图；主题切换、搜索、日志滚动、托盘、关闭对话框冒烟；`check.bat` 通过，覆盖率不低于 65% | TODO-22…26 | 待开始 |
+| TODO-28 | docs / release | P1 | 文档与交付：追加 DEV、更新 STATUS/INDEX、必要时更新 HB；`check_docs.py`；未确认不 bump/build/tag；`UI Design/` 是否入库单独确认 | TODO-27 | 待开始 |
 
 已完成 TODO-02～06 的证据在 [`DEV-20261115-01`](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261115-01)，TODO-07/08 在 [`DEV-20261130-02`](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-02)，TODO-09 在 [`DEV-20261130-03`](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-03)，不在此重复排队。
+
+### 3.1 new-ui 改造基线（方案 B）
+
+- 分支 `new-ui`，自 `ai-gijika` `9015bf8`；只改全局结构，不加第 5 套主题。
+- 阴影：Pillow 双层真阴影，仅浅色不透明主题（`dagong_white`）；深色主题用表面色阶。
+- 按钮：按压高光近似，不做真涟漪、不做 0.98 缩放。
+- FAB/Snackbar：不新增 FAB；Snackbar 仅在存在真实反馈点时接入。
+- 字体：微软雅黑 UI/Segoe UI，不打包 Roboto。
+- 不变：窗口尺寸、UI 行为、配置格式、npm 参数、4 套主题 ID/颜色、立绘。
+- 验收门：TODO-16 阴影验证通过后才进入 TODO-20；失败则降级为表面色阶并回写 STATUS。
 
 ## 4. 发布检查
 
@@ -44,6 +67,8 @@
 ## 5. 历史入口与勘误
 
 - 已关闭事项、提交和版本历史从 [`INDEX.md`](INDEX.md) 定位，不在当前状态复制。
+- 2026-12-04 / new-ui / 自 `ai-gijika` `9015bf8` 新建分支，登记 TODO-16…28；方案 B 基线见 §3.1，未提交实现代码。
+- 2026-12-04 / TODO-14 / 部分承接：阴影目标改为 `new-ui` 的 Pillow 真阴影；系统明暗跟随仍待产品确认。
 - 文档结构 6.0：默认按需阅读；2026-11-14 的 12 条旧日志已迁入 `archive/03`，正文与锚点保留。
 - 2026-11-30 / 文档轮转 / `DEV-20261115-01…DEV-20261129-04` 已迁入 `archive/04`，正文冻结；只按迁移后目录调整相对链接。
 - 2026-12-01 / 文档轮转 / `DEV-20261130-01…DEV-20261201-05` 已迁入 `archive/05`，正文冻结；当前窗口只留 `DEV-20261201-06`。
