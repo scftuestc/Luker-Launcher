@@ -19,7 +19,7 @@
 | 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`theme_elevation_mode()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃；浅色不透明=shadow，其余=tonal |
 | 主题样式注册 / 换色过渡 | `ui/theme_styles.py` / `ThemeStyleRegistry`、`ThemeTransition` | 按视图持有；配置只广播颜色，不导入 UI；控件原地更新 |
 | 主题图片 | `ui/theme_assets.py` / `theme_card_image()`、`theme_log_image()` | 缺失回退 `None` |
-| 海拔阴影 | `ui/elevation.py` / `ShadowLayer`、`ElevatedSurface` | 外层预留阴影边距，子控件放进 `content`；只用于不透明浅色主题 |
+| 海拔阴影 | `ui/elevation.py` / `ShadowLayer`、`ElevatedSurface` | 外层预留阴影边距，子控件放进 `content`；`shadow_scale` 可压缩 E4 供主题卡；只用于不透明浅色主题 |
 | 程序 / 资源路径 | `paths.py` / `get_app_dir()`、`resource_path()` | 打包资源在 `_MEIPASS` |
 | 视觉令牌 | `ui/tokens.py` | 尺寸、字号、圆角、动效优先复用；Material 8dp/4px/250ms/E1-E8 已登记 |
 
@@ -49,11 +49,11 @@
 | 动画 / 调色板渐变 | `ui/motion.py` / `StepTicker`、`WindowFade`、`fade_palette()`、`standard_decelerate()` | generation 取消；`WindowFade` 只改 alpha；主题换色独立使用 64ms，不改窗口淡入淡出；Material 标准曲线 250ms |
 | 设置页滚动 / 全局绑定清理 | `ui/scrollable_frame.py` / `_TrackedScrollableFrame`、`remove_binding_script()` | 只删除自身 `bind_all` 脚本行，不影响其他滚动区；内部滚动条通过适配层替换；换色时需重配 `fg_color` 才会刷新内部画布背景 |
 | 日志 / 设置页滑块 | `ui/scrollbar.py` / `BoundedScrollbar` | 透明轨道，6px 细条、3px 圆角，滑块最长 64 逻辑像素；真实内容比例与视觉比例分离 |
-| 主题卡片交互 | `ui/theme_cards.py` / `bind_click_recursive()`、`bind_hover_recursive()`、`theme_card_hover_colors()`、`_ThemeCardHighlight` | 只改颜色，不改卡片几何/图片 |
+| 主题卡片交互 | `ui/theme_cards.py` / `bind_click_recursive()`、`bind_hover_recursive()`、`theme_card_hover_colors()`、`_ThemeCardHighlight` | 只改颜色和阴影，不改卡片几何/图片；hover 用 E4 紧凑阴影，动画 250ms 标准曲线 |
 | 日志尺寸 / 文案格式 | `ui/log_view/metrics.py`、`formatting.py` | 纯函数；不依赖窗口状态 |
 | 毛玻璃 / 圆角 / 拖动 | `ui/window_utils.py` | 失败只记日志；所有子控件绑拖动 |
-| 字体 / 按钮 / 图标 | `ui/window_utils.py` / `buttons.py` / `icons.py` | 复用字体回退、按钮角色和运行时绘制；`section_icon()` / `window_icon()` 提供分区与窗口控制图标 |
-| 平滑开关 / CTk 私有接口 | `ui/switch.py` / `ctk_adapter.py` | 私有访问集中在适配层 |
+| 字体 / 按钮 / 图标 | `ui/window_utils.py` / `buttons.py` / `icons.py` | 复用字体回退、按钮角色和运行时绘制；`make_button()` 附带按压高光与焦点环 |
+| 平滑开关 / CTk 私有接口 | `ui/switch.py` / `ctk_adapter.py` | 私有访问集中在适配层；`CtkButtonPressAdapter` 处理按压高光，`clear_geometry_manager_call()` 防止缩放后隐藏控件复现 |
 | 立绘 | `ui/character_art.py` / `render_character()` | 不改源图；物理渲染、逻辑显示 |
 | 关闭 / 路径对话框 | `ui/dialogs.py` | 复用记住选择、托盘降级、自动识别 |
 | 托盘图标 / 菜单 | `tray/icon.py` / `tray/menu.py` | 消息循环在托盘线程；菜单复用键盘/焦点处理 |

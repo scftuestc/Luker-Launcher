@@ -77,4 +77,19 @@
 - 验证：TODO-16 在 100/125/150% 下渲染 E1/E2/E4/E8 与主窗口/设置页样稿，阴影对齐、无裁切；万象白深浅切换后阴影周围无残留。截图在 `.zcode/smoke/new_ui_material/`（未跟踪）。
 - 风险/遗留：尚未接入现有窗口（TODO-22/23）；深色/毛玻璃主题只走表面色阶；E4 悬停需要预留更大边距，接入主题卡时需统一 reserve；未构建 exe。
 
+<a id="dev-20261204-03"></a>
+#### DEV-20261204-03 | 接入 Material 主窗口、设置页与按钮交互
+
+- 日期 / 提交：2026-12-04 / `28464a6`、`dc10b9a`、`a1375bd`、`1b212aa` + 本条 docs 提交。
+- 类型 / 状态 / 关联：feat / 已完成 / TODO-21…26。
+- 目标：在不新增主题、不改变窗口尺寸与业务行为的前提下，把 Material 海拔、4px 圆角、按钮按压高光/焦点环和 250ms 标准曲线接入现有主窗口、设置页、对话框与托盘。
+- 改动：`ui/buttons.py` 统一 8 个按钮角色为 4px、contained/outlined/text 语义；新增按压混白 14% 和 2px 焦点环；`ctk_adapter.py` 新增 `CtkButtonPressAdapter` 与 `clear_geometry_manager_call()`。
+- 改动：主窗口标题栏/工具栏 56px，状态卡和日志卡改用 `ElevatedSurface`；搜索框 2px 描边 + 浅色外环；设置页 section 海拔 1、主题卡 4px 且 hover E4 紧凑阴影、路径行 outlined、footer/按钮统一角色。
+- 改动：关闭对话框改 24px 内边距、20px 标题、40px 按钮；托盘菜单圆角 4px。设置窗口补 `_present()`，避免 150% 下 CTkToplevel 停留在 withdrawn。
+- 改动：修复隐藏控件在 DPI 缩放后重新 grid 的问题（角色立绘面板、日志滚动条），清理 CTk 记录的 grid 参数。
+- 改动：Snackbar 评估结论为不新增——更新结果由内联状态标签承载，路径保存和主题切换已有即时视觉反馈，没有可撤销动作。
+- 验证：`check.bat` 通过，**837 tests / 73%**；`python docs/tools/check_docs.py` 输出 `docs structure: OK`。
+- 验证：主窗口/设置页在 100/125/150%、万象白/克己橙、深浅互切截图无残影；主题卡 hover、搜索聚焦、托盘键盘选择、关闭对话框冒烟通过。截图在 `.zcode/smoke/new_ui_actual/`（未跟踪）。
+- 风险/遗留：主题卡受 600px 设置页宽度限制，E4 阴影用 `shadow_scale=0.45` 紧凑渲染；深色/毛玻璃主题仍只走表面色阶；焦点环在聚焦期间换主题会回落到角色描边；未构建 exe。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
