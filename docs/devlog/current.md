@@ -63,4 +63,18 @@
 - 验证：`check.bat` 通过（810 tests / 74%，ruff/mypy 无问题）；`python docs/tools/check_docs.py` 输出 `docs structure: OK`。
 - 风险/遗留：TODO-16 阴影验证是 Gate，失败需降级表面色阶；`new-ui` 未推送；`UI Design/` 仍未跟踪。
 
+<a id="dev-20261204-02"></a>
+#### DEV-20261204-02 | 完成 Material 基础：令牌、海拔与阴影层
+
+- 日期 / 提交：2026-12-04 / `4ab6806`、`0475378`、`6b528ab` + 本条 docs 提交。
+- 类型 / 状态 / 关联：feat / 已完成 / TODO-16…20、ADR-16。
+- 目标：在不新增主题、不改变窗口尺寸的前提下，落地 Material 方案 B 的基础层，为 TODO-21 之后的按钮、主窗口和设置页改造提供可复用组件。
+- 改动：`ui/tokens.py` 新增 8/16/24/32 间距、4px 圆角、250ms 标准曲线和 E1/E2/E4/E8；`ui/motion.py` 新增 `cubic_bezier()`/`standard_decelerate()`。
+- 改动：`theme.py` 新增 `theme_elevation_mode()`（万象白=shadow，其余=tonal）、`contrast_ratio()`、`readable_text_color()`；4 套主题色值不变。
+- 改动：新增 `ui/elevation.py`：Pillow 双层阴影、DPI 缓存、`ShadowLayer` 和 `ElevatedSurface`；外层预留阴影边距，子控件放 `content`，避免父容器裁剪。新增 `tests/test_elevation.py`。
+- 改动：新增 ADR-16，更新 `HB-02` 主题/窗口约束与 `HB-04` 组件目录；`STATUS.md` 关闭 TODO-16…20。
+- 验证：`check.bat` 通过，**829 tests / 74%**；`python docs/tools/check_docs.py` 输出 `docs structure: OK`。
+- 验证：TODO-16 在 100/125/150% 下渲染 E1/E2/E4/E8 与主窗口/设置页样稿，阴影对齐、无裁切；万象白深浅切换后阴影周围无残留。截图在 `.zcode/smoke/new_ui_material/`（未跟踪）。
+- 风险/遗留：尚未接入现有窗口（TODO-22/23）；深色/毛玻璃主题只走表面色阶；E4 悬停需要预留更大边距，接入主题卡时需统一 reserve；未构建 exe。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->

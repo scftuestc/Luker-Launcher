@@ -15,12 +15,13 @@
 | 更新 / 生命周期 | `application/update_coordinator.py` / `lifecycle_coordinator.py` | 已处理缓存、回滚、关闭和幂等清理 |
 | 跨协调器协议 | `application/protocols.py` | 不传整个 Launcher |
 | 配置 / 端口 / 路径校验 | `config.py` / `config`、`get_server_port()`、`is_valid_luker_path()` | 键白名单在 `_normalize`；端口只匹配顶层 `port:` |
-| 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()` | 渐变只用颜色副本，不自行解析 hex |
-| 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃 |
+| 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()`、`contrast_ratio()`、`readable_text_color()` | 渐变只用颜色副本，不自行解析 hex；语义色文字用可读变体 |
+| 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`theme_elevation_mode()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃；浅色不透明=shadow，其余=tonal |
 | 主题样式注册 / 换色过渡 | `ui/theme_styles.py` / `ThemeStyleRegistry`、`ThemeTransition` | 按视图持有；配置只广播颜色，不导入 UI；控件原地更新 |
 | 主题图片 | `ui/theme_assets.py` / `theme_card_image()`、`theme_log_image()` | 缺失回退 `None` |
+| 海拔阴影 | `ui/elevation.py` / `ShadowLayer`、`ElevatedSurface` | 外层预留阴影边距，子控件放进 `content`；只用于不透明浅色主题 |
 | 程序 / 资源路径 | `paths.py` / `get_app_dir()`、`resource_path()` | 打包资源在 `_MEIPASS` |
-| 视觉令牌 | `ui/tokens.py` | 尺寸、字号、圆角、动效优先复用 |
+| 视觉令牌 | `ui/tokens.py` | 尺寸、字号、圆角、动效优先复用；Material 8dp/4px/250ms/E1-E8 已登记 |
 
 新增主题：颜色/元数据 → 旧 ID/毛玻璃/图片元数据 → 图片资源 → `launcher.spec` datas → 打包测试 → 设置页/日志窗口视觉验证。发布时 `config.APP_VERSION` 与 `version_info.txt` 同步，检查见 `STATUS.md`。
 
@@ -45,7 +46,7 @@
 | 显示器 / 缩放 / 放置 | `ui/dpi.py` | 不自行调用 DPI Win32 API |
 | 几何 / 跨屏重排 | `ui/dpi.py` / `format_geometry()`、`refit_window_to_monitor()` | 负坐标 `+-100`；两窗口共用重排 |
 | 固定窗口定尺 | `ui/resizing.py` / `WindowResizer` | 仅固定尺寸，不恢复拖拽缩放 |
-| 动画 / 调色板渐变 | `ui/motion.py` / `StepTicker`、`WindowFade`、`fade_palette()` | generation 取消；`WindowFade` 只改 alpha；主题换色独立使用 64ms，不改窗口淡入淡出 |
+| 动画 / 调色板渐变 | `ui/motion.py` / `StepTicker`、`WindowFade`、`fade_palette()`、`standard_decelerate()` | generation 取消；`WindowFade` 只改 alpha；主题换色独立使用 64ms，不改窗口淡入淡出；Material 标准曲线 250ms |
 | 设置页滚动 / 全局绑定清理 | `ui/scrollable_frame.py` / `_TrackedScrollableFrame`、`remove_binding_script()` | 只删除自身 `bind_all` 脚本行，不影响其他滚动区；内部滚动条通过适配层替换；换色时需重配 `fg_color` 才会刷新内部画布背景 |
 | 日志 / 设置页滑块 | `ui/scrollbar.py` / `BoundedScrollbar` | 透明轨道，6px 细条、3px 圆角，滑块最长 64 逻辑像素；真实内容比例与视觉比例分离 |
 | 主题卡片交互 | `ui/theme_cards.py` / `bind_click_recursive()`、`bind_hover_recursive()`、`theme_card_hover_colors()`、`_ThemeCardHighlight` | 只改颜色，不改卡片几何/图片 |

@@ -4,17 +4,18 @@
 
 ## 1. 交接摘要
 
-- **分支**：`new-ui`（自 `ai-gijika` `9015bf8` 新建），用于 Material 全局结构改造；`ai-gijika` 与 `origin/ai-gijika` 一致，`new-ui` 未推送。工作区有本次 docs 改动和未跟踪的 `UI Design/`。
-- **质量**：810 tests / 74% / `check.bat` pass；`APP_VERSION = 4.0`。
-- **最近完成**：建立 `new-ui` 分支并登记 Material 改造 TODO-16…28；方案 B 的四项取舍已固化（Pillow 真阴影、按压高光、无 FAB、系统字体）；本轮不写实现代码。
-- **当前阻塞**：TODO-01 发布 4.1 仍需用户确认，和 `new-ui` 改造分开处理；TODO-16 阴影技术验证是改造入口，尚未开始。
-- **视觉现代化**：TODO-10/11 已完成。四张深浅色静态样稿与最终实现均已验证；标题/状态栏轻量化、单层细边界表面、统一圆角与线性图标。`new-ui` 将在此基础上改为 Material 海拔语言，窗口尺寸、4 套主题 ID/颜色与立绘不变。
+- **分支**：`new-ui`（自 `ai-gijika` `9015bf8` 新建）；本地提交 `e497ec3`、`4ab6806`、`0475378`、`6b528ab` 和本条 docs 提交，未推送。`UI Design/` 保持未跟踪。
+- **质量**：829 tests / 74% / `check.bat` pass；`APP_VERSION = 4.0`。
+- **最近完成**：TODO-16…20 完成。阴影验证在 100/125/150% 通过；新增 Material 令牌与标准缓动、主题海拔模式与可读语义色、`ui/elevation.py` Pillow 双层阴影；ADR-16 与 HB-02/04 已更新。证据见 `DEV-20261204-02`。
+- **当前阻塞**：TODO-01 发布 4.1 仍需用户确认，和 `new-ui` 改造分开处理；下一步 TODO-21（按压高光与按钮角色），尚未开始。
+- **Material 基础**：8/16/24/32 间距、4px 圆角、250ms 标准曲线、E1/E2/E4/E8 已登记；浅色不透明主题用 Pillow 阴影，深色/毛玻璃主题用表面色阶；`ElevatedSurface` 外层预留阴影边距，子控件放 `content`。
+- **视觉现代化**：TODO-10/11 已完成。四张深浅色静态样稿与最终实现均已验证；标题/状态栏轻量化、单层细边界表面、统一圆角与线性图标。`new-ui` 在此基础上改为 Material 海拔语言，窗口尺寸、4 套主题 ID/颜色与立绘不变。
 - **主题与解耦**：TODO-12/13 已完成。主窗口、设置页和托盘共享样式注册并原地换色；Lifecycle 对话框由组合根注入，架构测试禁止 UI/Tk 反向依赖。
 - **视觉精简**：日志/立绘容器移除多余圆角与日志外层描边；日志和设置页滑块为 6px 宽、3px 圆角的细条，最长 64 逻辑像素并保持真实拖动范围；主题换色 64ms，窗口淡入淡出不变；浅色主题显示名改为“万象白”，ID 与配置不变。
-- **下一步**：用户审阅 TODO-16…28 后，从 TODO-16 的阴影验证和静态样稿开始；发布相关动作仍先问用户。
+- **下一步**：TODO-21 实现按压高光并重配按钮角色；随后 TODO-22/23 接入主窗口与设置页；发布相关动作仍先问用户。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09；`new-ui` 不新增第 5 套主题、不新增 FAB。
 - **文档优化**：默认阅读改为按需加载；2026-11-15–29 的 5 条日志已迁入 `archive/04`，2026-11-30–12-01 的 8 条已迁入 `archive/05`，详见 `DEV-20261129-03`、`DEV-20261201-06`。
-- **下一条日志**：`DEV-20261204-02`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261204-03`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 
@@ -31,11 +32,11 @@
 |---|---|---|---|---|---|
 | TODO-01 | OPEN-01 | P1 | 发布 4.1：bump + 构建 + 100/125/150% 主题/立绘/日志/设置正常 | 用户确认 | 待确认 |
 | TODO-14 | — | P3 | 系统明暗跟随按需评估；阴影目标已由 `new-ui` 的 Pillow 真阴影承接，不再限制为“伪阴影” | 产品确认 | 部分承接 |
-| TODO-16 | new-ui / Phase 0 | P0 | 阴影可行性验证：临时 Tk 窗口渲染 E1/E2/E4 双层阴影，覆盖 100/125/150% 与 `dagong_white` 背景；确认无裁切、残影、主题切换残留；产出主窗口/设置页静态样稿和 go/no-go。失败则降级表面色阶并回写 STATUS | 无 | 待开始 |
-| TODO-17 | ADR-16 / HB-02 / HB-04 | P0 | 固化设计决策：新增 ADR-16（全局 Material 海拔；Pillow 真阴影仅浅色不透明主题；深色主题表面色阶；4 套主题不变；无 FAB；Snackbar 仅真实反馈；系统字体）；更新 HB-02 旧“无阴影”约束并标注取代；`check_docs.py` 通过 | TODO-16 | 待开始 |
-| TODO-18 | tokens / motion | P0 | 基础令牌：新增 8/16/24/32 间距、4px 圆角、250ms 标准减速曲线、E1/E2/E4/E8 常量；保留旧 token 兼容；更新 `test_ui_tokens.py`、`test_ui_motion.py` | TODO-16 | 待开始 |
-| TODO-19 | theme metadata | P0 | 主题海拔与语义色：新增 `theme_elevation_mode()`（浅色不透明=shadow，深色=tonal）；校准 4 套主题 success/warning/error 文字对比度；不新增主题 ID/配置键；更新 `test_theme.py` | TODO-18 | 待开始 |
-| TODO-20 | `ui/elevation.py` | P0 | 实现 Pillow 双层阴影、按逻辑尺寸×DPI 缓存、`ShadowLayer`/`ElevatedSurface` 跟随 `<Configure>`、换主题更新底色、shadow/tonal 显隐；新增 `test_elevation.py` 覆盖缓存键、尺寸、模式切换 | TODO-18、TODO-19 | 待开始 |
+| TODO-16 | new-ui / Phase 0 | P0 | 阴影可行性验证：临时 Tk 窗口渲染 E1/E2/E4/E8 双层阴影，覆盖 100/125/150% 与 `dagong_white` 背景；确认无裁切、残影、主题切换残留；产出主窗口/设置页静态样稿和 go/no-go。失败则降级表面色阶并回写 STATUS | 无 | 已完成 |
+| TODO-17 | ADR-16 / HB-02 / HB-04 | P0 | 固化设计决策：新增 ADR-16（全局 Material 海拔；Pillow 真阴影仅浅色不透明主题；深色主题表面色阶；4 套主题不变；无 FAB；Snackbar 仅真实反馈；系统字体）；更新 HB-02 旧“无阴影”约束并标注取代；`check_docs.py` 通过 | TODO-16 | 已完成 |
+| TODO-18 | tokens / motion | P0 | 基础令牌：新增 8/16/24/32 间距、4px 圆角、250ms 标准减速曲线、E1/E2/E4/E8 常量；保留旧 token 兼容；更新 `test_ui_tokens.py`、`test_ui_motion.py` | TODO-16 | 已完成 |
+| TODO-19 | theme metadata | P0 | 主题海拔与语义色：新增 `theme_elevation_mode()`（浅色不透明=shadow，深色=tonal）；新增 `contrast_ratio()`/`readable_text_color()` 可读变体；4 套主题颜色不变；更新 `test_theme.py` | TODO-18 | 已完成 |
+| TODO-20 | `ui/elevation.py` | P0 | 实现 Pillow 双层阴影、按逻辑尺寸×DPI 缓存、`ShadowLayer`/`ElevatedSurface` 跟随 `<Configure>`、换主题更新底色、shadow/tonal 显隐；新增 `test_elevation.py` 覆盖缓存键、尺寸、模式切换 | TODO-18、TODO-19 | 已完成 |
 | TODO-21 | buttons / press | P0 | 按压高光近似：按下混白 10–20%、松开还原；按 Material 重配 8 个按钮角色（4px、contained/outlined/text 语义），保留 `make_button`/`button_colors` API；新增/更新测试 | TODO-18 | 待开始 |
 | TODO-22 | log_window | P1 | 主窗口外壳：56px app bar、56px 工具栏、状态卡、日志卡、状态栏；搜索框聚焦 2px 主色边+浅色外环；主操作留在状态卡，不新增 FAB；窗口尺寸、三态、日志行为不变 | TODO-20、TODO-21 | 待开始 |
 | TODO-23 | settings_window | P1 | 设置页：section 改海拔 1 卡片（4px、16px 内边距、24px 间距）；主题卡 4px、hover 只换阴影不改几何；路径行改 outlined field；开关/单选/更新区/footer 统一角色；主题切换/毛玻璃开关无残影 | TODO-20、TODO-21 | 待开始 |
@@ -45,7 +46,7 @@
 | TODO-27 | test matrix | P1 | 验证矩阵：新增/更新单测；4 主题 × 毛玻璃开/关 × 100/125/150% 截图；主题切换、搜索、日志滚动、托盘、关闭对话框冒烟；`check.bat` 通过，覆盖率不低于 65% | TODO-22…26 | 待开始 |
 | TODO-28 | docs / release | P1 | 文档与交付：追加 DEV、更新 STATUS/INDEX、必要时更新 HB；`check_docs.py`；未确认不 bump/build/tag；`UI Design/` 是否入库单独确认 | TODO-27 | 待开始 |
 
-已完成 TODO-02～06 的证据在 [`DEV-20261115-01`](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261115-01)，TODO-07/08 在 [`DEV-20261130-02`](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-02)，TODO-09 在 [`DEV-20261130-03`](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-03)，不在此重复排队。
+已完成 TODO-02～06 的证据在 [`DEV-20261115-01`](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261115-01)，TODO-07/08 在 [`DEV-20261130-02`](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-02)，TODO-09 在 [`DEV-20261130-03`](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-03)，TODO-16…20 在 [`DEV-20261204-02`](current.md#dev-20261204-02)，不在此重复排队。
 
 ### 3.1 new-ui 改造基线（方案 B）
 
@@ -67,7 +68,8 @@
 ## 5. 历史入口与勘误
 
 - 已关闭事项、提交和版本历史从 [`INDEX.md`](INDEX.md) 定位，不在当前状态复制。
-- 2026-12-04 / new-ui / 自 `ai-gijika` `9015bf8` 新建分支，登记 TODO-16…28；方案 B 基线见 §3.1，未提交实现代码。
+- 2026-12-04 / new-ui / 自 `ai-gijika` `9015bf8` 新建分支，登记 TODO-16…28；方案 B 基线见 §3.1。
+- 2026-12-04 / TODO-16…20 / 已完成：阴影验证、Material 令牌、主题海拔/可读色、Pillow 阴影层与 ADR-16/HB 更新；证据见 `DEV-20261204-02`。
 - 2026-12-04 / TODO-14 / 部分承接：阴影目标改为 `new-ui` 的 Pillow 真阴影；系统明暗跟随仍待产品确认。
 - 文档结构 6.0：默认按需阅读；2026-11-14 的 12 条旧日志已迁入 `archive/03`，正文与锚点保留。
 - 2026-11-30 / 文档轮转 / `DEV-20261115-01…DEV-20261129-04` 已迁入 `archive/04`，正文冻结；只按迁移后目录调整相对链接。

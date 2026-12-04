@@ -26,13 +26,15 @@
 | <a id="adr-13"></a>ADR-13 | CTk 私有接口隔离 + 版本锁 | 6.0 已实测；6.1 Text 接口可能变；已接受 `_canvas`/`_draw_engine`、`_get_textbox`、`_get_widget_scaling`、`ScalingTracker.get_window_dpi_scaling`/`window_dpi_scaling_dict`，全部集中在 `ui/ctk_adapter.py` | 不要新增分散的私有访问；集中到适配层 | `ui/ctk_adapter.py` |
 | <a id="adr-14"></a>ADR-14 | 主题颜色与元数据分离 | 渐变只处理颜色，避免把 name/icon 当颜色 | 不要整个 `PRESET_THEMES` 传给渐变 | `theme.py:256-262` |
 | <a id="adr-15"></a>ADR-15 | 版本/打包一起验证，发布需确认 | v4.0 后 20 个产品提交（含 README-only `fc06d38`）未 bump；直接发布会版本重复 | 不要未经确认 bump/构建/打标签 | `config.py:25` |
+| <a id="adr-16"></a>ADR-16 | `new-ui` 采用 Material 海拔设计语言：浅色不透明主题用 Pillow 双层阴影，深色/毛玻璃主题用表面色阶；4 套主题、窗口尺寸与原地换色不变 | CTk 无 `box-shadow`；Pillow 已在依赖内；阴影层不能与整窗透明/毛玻璃混用；主题切换只换颜色，不能换几何 | 不要给深色/毛玻璃主题叠加黑色阴影；不要把 Material 做成第 5 套独立组件语言；不要新增 FAB 或打包 Roboto | `ui/elevation.py`、`ui/tokens.py`、`theme.theme_elevation_mode()` |
 
 **补充说明**：
 
 - ADR-12 的“Windows 环境原因”是 `[推断]`；提交 `43476f0` 只写“门禁改为只在本地执行”。
 - ADR-10 的“修复成本高”是根据回滚结果 `[推断]`；事实是悬停放大已回滚。
+- ADR-16 部分取代 `02-architecture.md` 中“不为阴影引入整窗透明或图片重绘”的旧约束：允许在不透明浅色主题上绘制卡片阴影图，仍禁止整窗透明。
 
-> 新 ADR 追加到表末；下一条 `ADR-16`。模板：`| ADR-16 | 决策 | 原因/后果 | 不要做 | 证据 |`；被取代时新增 ADR 并写“取代 ADR-xx”。
+> 新 ADR 追加到表末；下一条 `ADR-17`。模板：`| ADR-17 | 决策 | 原因/后果 | 不要做 | 证据 |`；被取代时新增 ADR 并写“取代 ADR-xx”。
 
 ---
 

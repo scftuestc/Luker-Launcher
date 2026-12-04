@@ -72,7 +72,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 - `dagong_white` 关闭毛玻璃；克己橙和无忧蓝有卡片/立绘。卡片 2×2、立绘 200×200；日志图 3:4、圆角与左渐隐。
 - 日志窗口固定 960×640，设置窗口 600×720；跨屏使用 `refit_window_to_monitor()`。
 - Tk `winfo_*`/Win32 坐标是物理像素；CTk 几何和 `CTkImage(size)` 是逻辑像素。立绘缓存包含 scale；负坐标用 `+-100` 绝对格式。
-- CustomTkinter 负责控件圆角、语义色板和控件样式；顶层窗口圆角/毛玻璃继续由 `ui/window_utils.py` 的 Win32 适配负责。现代简洁风格优先使用留白、细边框和表面色差，不为阴影引入整窗透明或图片重绘。
+- CustomTkinter 负责控件圆角、语义色板和控件样式；顶层窗口圆角/毛玻璃继续由 `ui/window_utils.py` 的 Win32 适配负责。`new-ui` 按 ADR-16 采用 Material 海拔语言：浅色不透明主题用 `ui/elevation.py` 的 Pillow 双层卡片阴影，深色/毛玻璃主题用表面色阶；不引入整窗透明，4 套主题、窗口尺寸与原地换色不变。
 - 当前四套应用配色不等于系统 Light/Dark/System 模式；增加跟随系统外观属于独立配置与主题设计任务。
 
 ## 2.4 线程与状态
