@@ -2,12 +2,14 @@ import unittest
 from collections.abc import Callable
 from typing import ClassVar
 
+from luker_launcher.ui.elevation import ELEVATION_1, ELEVATION_4
 from luker_launcher.ui.theme_cards import (
     _ThemeCardHighlight,
     bind_click_recursive,
     bind_hover_recursive,
     theme_card_hover_colors,
 )
+from luker_launcher.ui.tokens import MOTION_MATERIAL_STEPS
 
 
 class ClickWidget:
@@ -147,6 +149,14 @@ class FakeHighlightCard:
         self.place_calls += 1
 
 
+class FakeSurface:
+    def __init__(self) -> None:
+        self.levels: list[int] = []
+
+    def set_elevation(self, level: int) -> None:
+        self.levels.append(level)
+
+
 class ThemeCardHighlightTests(unittest.TestCase):
     colors: ClassVar[dict[str, str]] = {
         'card': '#101010',
@@ -172,27 +182,45 @@ class ThemeCardHighlightTests(unittest.TestCase):
 
         highlight.enter()
 
-        job = next(iter(window.jobs))
-        self.assertEqual(window.delays[job], 0)
-        window.jobs.pop(job)()
-        self.assertEqual(highlight.progress, 1)
+        first_job = next(iter(window.jobs))
+        self.assertEqual(window.delays[first_job], 0)
+        self.drain(window)
+        self.assertEqual(highlight.progress, MOTION_MATERIAL_STEPS)
         self.assertEqual(
             card.options,
             dict(
                 zip(
                     ('fg_color', 'border_color'),
-                    theme_card_hover_colors(self.colors, False, 1 / 6),
+                    theme_card_hover_colors(self.colors, False, 1),
                     strict=True,
                 )
             ),
         )
         self.assertEqual(card.place_calls, 0)
-        next_job = next(iter(window.jobs))
-        self.assertEqual(window.delays[next_job], 18)
+        last_delay = max(window.delays.values(), default=0)
+        self.assertEqual(last_delay, 16)
+
+    def test_hover_raises_and_lowers_surface_elevation(self):
+        window = FakeHoverWindow()
+        card = FakeHighlightCard()
+        surface = FakeSurface()
+        highlight = _ThemeCardHighlight(
+            window,
+            card,  # type: ignore[arg-type]
+            self.colors,
+            False,
+            surface=surface,  # type: ignore[arg-type]
+        )
+
+        highlight.enter()
+        highlight.leave()
+
+        self.assertEqual(surface.levels, [ELEVATION_4, ELEVATION_1])
+        self.drain(window)
 
     def test_leave_returns_to_idle_colors(self):
         highlight, window, card = self.make_highlight()
-        highlight.progress = 6
+        highlight.progress = MOTION_MATERIAL_STEPS
 
         highlight.leave()
         self.drain(window)
@@ -214,16 +242,17 @@ class ThemeCardHighlightTests(unittest.TestCase):
 
         self.assertIs(highlight._ticker, ticker)
         self.assertEqual(highlight.progress, progress)
-        self.assertEqual(highlight.target, 6)
+        self.assertEqual(highlight.target, MOTION_MATERIAL_STEPS)
         self.assertEqual(card.options['border_color'], self.colors['accent'])
         self.assertEqual(card.place_calls, 0)
 
     def test_leave_midway_reverses_from_current_progress(self):
         highlight, window, _card = self.make_highlight()
         highlight.enter()
-        first = next(iter(window.jobs))
-        window.jobs.pop(first)()
-        self.assertEqual(highlight.progress, 1)
+        for _ in range(3):
+            job = next(iter(window.jobs))
+            window.jobs.pop(job)()
+        self.assertGreater(highlight.progress, 0)
 
         highlight.leave()
         self.drain(window)

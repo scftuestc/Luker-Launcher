@@ -9,8 +9,9 @@ from collections.abc import Callable
 import customtkinter as ctk
 
 from luker_launcher.theme import mix_color
-from luker_launcher.ui.motion import StepTicker
-from luker_launcher.ui.tokens import MOTION_HOVER_INTERVAL_MS, MOTION_HOVER_STEPS
+from luker_launcher.ui.elevation import ELEVATION_1, ELEVATION_4, ElevatedSurface
+from luker_launcher.ui.motion import StepTicker, standard_decelerate
+from luker_launcher.ui.tokens import MOTION_MATERIAL_INTERVAL_MS, MOTION_MATERIAL_STEPS
 
 
 def bind_click_recursive(widget: tk.Misc, callback: Callable[[tk.Event], None]) -> None:
@@ -53,19 +54,26 @@ class _ThemeCardHighlight:
         card: ctk.CTkFrame,
         colors: dict[str, str],
         selected: bool,
+        *,
+        surface: ElevatedSurface | None = None,
     ) -> None:
         self._window = window
         self._card = card
         self._colors = colors
         self._selected = selected
+        self._surface = surface
         self.progress = 0
         self.target = 0
         self._ticker: StepTicker | None = None
 
     def enter(self, _event: tk.Event | None = None) -> None:
-        self._set_target(MOTION_HOVER_STEPS)
+        if self._surface is not None:
+            self._surface.set_elevation(ELEVATION_4)
+        self._set_target(MOTION_MATERIAL_STEPS)
 
     def leave(self, _event: tk.Event | None = None) -> None:
+        if self._surface is not None:
+            self._surface.set_elevation(ELEVATION_1)
         self._set_target(0)
 
     def set_selected(self, selected: bool) -> None:
@@ -87,20 +95,21 @@ class _ThemeCardHighlight:
         self._ticker = StepTicker(
             self._window,
             steps=abs(target - start),
-            interval_ms=MOTION_HOVER_INTERVAL_MS,
+            interval_ms=MOTION_MATERIAL_INTERVAL_MS,
             on_step=lambda progress: self._advance(start, target, progress),
         )
         self._ticker.start(immediate=False)
 
     def _advance(self, start: int, target: int, progress: float) -> None:
-        self.progress = round(start + (target - start) * progress)
+        eased = standard_decelerate(progress)
+        self.progress = round(start + (target - start) * eased)
         self._apply()
 
     def _apply(self) -> None:
         fill, border = theme_card_hover_colors(
             self._colors,
             self._selected,
-            self.progress / MOTION_HOVER_STEPS,
+            self.progress / MOTION_MATERIAL_STEPS,
         )
         with contextlib.suppress(tk.TclError):
             self._card.configure(fg_color=fill, border_color=border)

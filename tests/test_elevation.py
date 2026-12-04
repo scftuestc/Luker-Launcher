@@ -32,6 +32,14 @@ class ElevationSpecTests(unittest.TestCase):
         self.assertEqual(shadow_margin(ELEVATION_4, 1.0), 32)
         self.assertEqual(shadow_margin(ELEVATION_8, 1.0), 44)
 
+    def test_compact_shadow_scale_reduces_margin(self):
+        self.assertEqual(shadow_margin(ELEVATION_4, 1.0, 0.45), 16)
+        self.assertEqual(shadow_margin(ELEVATION_4, 1.5, 0.45), 23)
+        self.assertLess(
+            shadow_margin(ELEVATION_4, 1.0, 0.45),
+            shadow_margin(ELEVATION_4, 1.0),
+        )
+
 
 class ShadowImageTests(unittest.TestCase):
     def setUp(self):
@@ -44,6 +52,10 @@ class ShadowImageTests(unittest.TestCase):
     def test_image_size_and_margin_follow_scale(self):
         image = shadow_image((100, 50), 4, ELEVATION_1, 1.5)
         self.assertEqual(image.size, (166, 91))
+
+    def test_compact_shadow_uses_smaller_image(self):
+        image = shadow_image((100, 50), 4, ELEVATION_4, 1.0, 0.45)
+        self.assertEqual(image.size, (132, 82))
 
     def test_corners_are_transparent_and_bottom_has_shadow(self):
         image = shadow_image((100, 50), 4, ELEVATION_1, 1.0)

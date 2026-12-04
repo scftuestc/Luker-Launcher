@@ -10,7 +10,13 @@ from PIL import Image
 
 from luker_launcher.config import config
 from luker_launcher.services.version import TargetInfo, UpdateProgress, UpdateTarget, VersionCheck
-from luker_launcher.theme import PRESET_THEMES, ThemeColorKey, mix_color, shade_color
+from luker_launcher.theme import (
+    PRESET_THEMES,
+    ThemeColorKey,
+    mix_color,
+    shade_color,
+    theme_elevation_mode,
+)
 from luker_launcher.ui.buttons import ButtonRole, make_button
 from luker_launcher.ui.dialogs import select_luker_path
 from luker_launcher.ui.dpi import (
@@ -20,6 +26,7 @@ from luker_launcher.ui.dpi import (
     refit_window_to_monitor,
     sync_window_scaling,
 )
+from luker_launcher.ui.elevation import ELEVATION_1, ELEVATION_4, ElevatedSurface
 from luker_launcher.ui.icons import SectionIcon, menu_icon, section_icon, theme_icon, window_icon
 from luker_launcher.ui.motion import WindowFade
 from luker_launcher.ui.scrollable_frame import _TrackedScrollableFrame
@@ -34,11 +41,11 @@ from luker_launcher.ui.theme_styles import ThemeStyleRegistry, ThemeTransition
 from luker_launcher.ui.tokens import (
     CHECK_SIZE,
     CONTROL_HEIGHT_MD,
-    CONTROL_HEIGHT_SM,
     CONTROL_HEIGHT_XL,
     DELAY_BLUR_SETTINGS_MS,
     FONT_BODY,
     FONT_HEADING,
+    FONT_MATERIAL_TITLE,
     FONT_SMALL,
     FONT_TITLE,
     GAP_DESCRIPTION,
@@ -57,15 +64,12 @@ from luker_launcher.ui.tokens import (
     MOTION_SETTINGS_FADE_MS,
     MOTION_WINDOW_ALPHA,
     MOTION_WINDOW_FADE_START,
-    PAD_CARD,
     PAD_ROW_X,
-    PAD_ROW_Y,
-    PAD_WINDOW,
-    RADIUS_CARD,
-    RADIUS_CARD_LG,
-    RADIUS_CONTROL,
+    RADIUS_MATERIAL,
     RADIUS_PILL,
     SEPARATOR_HEIGHT,
+    SPACE_16,
+    SPACE_24,
     THEME_CARD_ART_SIZE,
     THEME_CARD_COLUMNS,
     THEME_CARD_HEIGHT,
@@ -215,6 +219,15 @@ class SettingsWindow(ctk.CTkToplevel):
         self.bind('<Map>', self._on_map, add='+')
         self.bind('<Configure>', self._on_configure, add='+')
         self.bind('<Destroy>', self._on_destroy)
+        # CTkToplevel 的标题栏换色会先 withdraw 再恢复；150% 下可能停留在
+        # withdrawn，这里显式恢复一次，避免设置窗口创建后不可见。
+        self.after(0, self._present)
+
+    def _present(self) -> None:
+        if self._destroyed or not self.winfo_exists():
+            return
+        self.deiconify()
+        self.lift()
 
     def _on_map(self, event: tk.Event) -> None:
         # 窗口已显示时 DWM 不一定会重新取整，Map 后再补一次
@@ -469,7 +482,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
     def _build_ui(self) -> None:
         main = ctk.CTkFrame(self, fg_color="transparent")
-        main.pack(fill="both", expand=True, padx=PAD_WINDOW, pady=PAD_WINDOW)
+        main.pack(fill="both", expand=True, padx=SPACE_16, pady=SPACE_16)
 
         self._build_titlebar(main)
 
@@ -514,7 +527,7 @@ class SettingsWindow(ctk.CTkToplevel):
                 image=section_icon('settings', palette['text_dim'])
             )
         )
-        label = self._make_label(title, "设置", color='text', size=FONT_TITLE, bold=True)
+        label = self._make_label(title, "设置", color='text', size=FONT_MATERIAL_TITLE)
         label.pack(side="left")
 
         close_button = make_button(
@@ -523,9 +536,9 @@ class SettingsWindow(ctk.CTkToplevel):
             self.COLORS,
             text="",
             image=window_icon('close', self.COLORS['text_dim']),
-            width=36,
-            height=CONTROL_HEIGHT_SM,
-            corner_radius=RADIUS_CONTROL,
+            width=40,
+            height=40,
+            corner_radius=RADIUS_MATERIAL,
             font_family=self.UI_FONT,
             font_size=FONT_HEADING,
             font_weight='bold',
@@ -574,19 +587,26 @@ class SettingsWindow(ctk.CTkToplevel):
         switch.pack(side="right")
         return switch
 
-    def _create_section(self, parent: tk.Misc) -> tuple[ctk.CTkFrame, ctk.CTkFrame]:
-        """创建单层分区表面和内容区，统一边距与细边界。"""
-        section = ctk.CTkFrame(
+    def _create_section(self, parent: tk.Misc) -> tuple[ElevatedSurface, ctk.CTkFrame]:
+        """创建 Material 海拔分区表面和内容区。"""
+        section = ElevatedSurface(
             parent,
-            fg_color=self.COLORS['card'],
-            corner_radius=RADIUS_CARD_LG,
-            border_color=self.COLORS['border'],
-            border_width=1,
+            fill_color=self.COLORS['card'],
+            background_color=self.COLORS['bg'],
+            elevation=ELEVATION_1,
+            corner_radius=RADIUS_MATERIAL,
+            mode=theme_elevation_mode(config.theme_name),
         )
-        section.pack(fill="x", pady=(0, GAP_SECTION))
-        self._bind_theme(section, fg_color='card', border_color='border')
-        inner = ctk.CTkFrame(section, fg_color="transparent")
-        inner.pack(fill="x", padx=PAD_CARD, pady=PAD_CARD)
+        section.pack(fill="x", pady=(0, SPACE_24))
+
+        def apply_section(palette: dict[str, str], surface: ElevatedSurface = section) -> None:
+            surface.set_fill_color(palette['card'])
+            surface.set_background_color(palette['bg'])
+            surface.set_mode(theme_elevation_mode(config.theme_name))
+
+        self._styles.register(apply_section)
+        inner = ctk.CTkFrame(section.content, fg_color="transparent")
+        inner.pack(fill="x", padx=SPACE_16, pady=SPACE_16)
         return section, inner
 
     def _make_section_heading(self, parent: tk.Misc, kind: SectionIcon, text: str) -> ctk.CTkFrame:
@@ -602,7 +622,7 @@ class SettingsWindow(ctk.CTkToplevel):
             widget.configure(image=section_icon(kind, palette['text_dim']))
 
         self._styles.register(apply_icon)
-        label = self._make_label(heading, text, color='text', size=FONT_HEADING, bold=True)
+        label = self._make_label(heading, text, color='text', size=FONT_TITLE, bold=True)
         label.pack(side="left")
         return heading
 
@@ -617,19 +637,25 @@ class SettingsWindow(ctk.CTkToplevel):
         path_row.pack(fill="x")
 
         path_display = ctk.CTkFrame(
-            path_row, fg_color=self.COLORS['bg'], corner_radius=RADIUS_CONTROL
+            path_row,
+            fg_color="transparent",
+            corner_radius=RADIUS_MATERIAL,
+            border_width=1,
+            border_color=self.COLORS['border'],
+            height=40,
         )
         path_display.pack(side="left", fill="x", expand=True, padx=(0, GAP_INLINE))
-        self._bind_theme(path_display, fg_color='bg')
+        path_display.pack_propagate(False)
+        self._bind_theme(path_display, border_color='border')
 
         value_label = self._make_label(
             path_display,
             current_value,
             color='text_muted',
-            size=FONT_SMALL,
+            size=FONT_BODY,
             anchor="w",
         )
-        value_label.pack(fill="x", padx=PAD_ROW_X, pady=PAD_ROW_Y)
+        value_label.pack(fill="x", padx=PAD_ROW_X, pady=10)
 
         button = make_button(
             path_row,
@@ -639,8 +665,8 @@ class SettingsWindow(ctk.CTkToplevel):
             image=menu_icon('folder', self.COLORS['text'], size=14),
             compound='left',
             font_family=self.UI_FONT,
-            font_size=FONT_SMALL,
-            height=CONTROL_HEIGHT_MD,
+            font_size=FONT_BODY,
+            height=40,
             width=88,
             command=command,
         )
@@ -715,11 +741,19 @@ class SettingsWindow(ctk.CTkToplevel):
         theme_id: str,
         colors: dict[str, str],
         is_selected: bool,
-    ) -> ctk.CTkFrame:
-        card = ctk.CTkFrame(
+    ) -> ElevatedSurface:
+        surface = ElevatedSurface(
             parent,
-            fg_color=colors['card'],
-            corner_radius=RADIUS_CARD,
+            fill_color=colors['card'],
+            background_color=self.COLORS['card'],
+            elevation=ELEVATION_1,
+            reserve_elevation=ELEVATION_4,
+            shadow_scale=0.45,
+            corner_radius=RADIUS_MATERIAL,
+            mode=theme_elevation_mode(config.theme_name),
+        )
+        card = surface.content
+        card.configure(
             border_width=2,
             border_color=colors['accent'] if is_selected else colors['border'],
         )
@@ -737,12 +771,24 @@ class SettingsWindow(ctk.CTkToplevel):
         if art is not None:
             self._build_theme_card_art(inner, art)
 
-        highlight = _ThemeCardHighlight(self, card, colors, is_selected)
+        highlight = _ThemeCardHighlight(
+            self,
+            card,
+            colors,
+            is_selected,
+            surface=surface,
+        )
         self._theme_highlights.append(highlight)
         self._theme_cards[theme_id] = highlight
         bind_click_recursive(card, lambda _event: self._select_theme(theme_id))
         bind_hover_recursive(card, highlight.enter, highlight.leave)
-        return card
+
+        def apply_theme_card(palette: dict[str, str], surface: ElevatedSurface = surface) -> None:
+            surface.set_background_color(palette['card'])
+            surface.set_mode(theme_elevation_mode(config.theme_name))
+
+        self._styles.register(apply_theme_card)
+        return surface
 
     def _build_theme_card_header(self, parent: tk.Misc, colors: dict[str, str]) -> None:
         header = ctk.CTkFrame(parent, fg_color="transparent")

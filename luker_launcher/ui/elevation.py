@@ -67,11 +67,13 @@ def normalize_elevation(level: int) -> int:
     return ELEVATION_1
 
 
-def shadow_margin(level: int, scale: float = 1.0) -> int:
+def shadow_margin(level: int, scale: float = 1.0, shadow_scale: float = 1.0) -> int:
     """返回阴影图相对卡片的单边物理像素留白。"""
     passes = SHADOW_PASSES[normalize_elevation(level)]
     extent = max(item.blur + abs(item.offset_y) for item in passes)
-    return max(1, math.ceil(extent * max(0.5, min(4.0, scale))) + 2)
+    dpi_scale = max(0.5, min(4.0, scale))
+    compact = max(0.1, min(1.0, shadow_scale))
+    return max(1, math.ceil(extent * dpi_scale * compact) + 2)
 
 
 @lru_cache(maxsize=24)
@@ -80,12 +82,14 @@ def shadow_image(
     corner_radius: int,
     level: int,
     scale: float = 1.0,
+    shadow_scale: float = 1.0,
 ) -> Image.Image:
     """按逻辑尺寸和 DPI 生成 RGBA 阴影图；缓存键包含全部参数。"""
     scale = max(0.5, min(4.0, scale))
+    compact = max(0.1, min(1.0, shadow_scale))
     width = max(1, round(logical_size[0] * scale))
     height = max(1, round(logical_size[1] * scale))
-    margin = shadow_margin(level, scale)
+    margin = shadow_margin(level, scale, compact)
     canvas = Image.new('RGBA', (width + margin * 2, height + margin * 2), (0, 0, 0, 0))
     radius = max(0, min(round(corner_radius * scale), width // 2, height // 2))
 
@@ -93,13 +97,15 @@ def shadow_image(
         layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(layer)
         left = margin
-        top = margin + round(item.offset_y * scale)
+        top = margin + round(item.offset_y * scale * compact)
         draw.rounded_rectangle(
             (left, top, left + width, top + height),
             radius=radius,
             fill=(0, 0, 0, round(item.alpha * 255)),
         )
-        blurred = layer.filter(ImageFilter.GaussianBlur(max(0.5, item.blur * scale * 0.5)))
+        blurred = layer.filter(
+            ImageFilter.GaussianBlur(max(0.5, item.blur * scale * compact * 0.5))
+        )
         canvas = Image.alpha_composite(canvas, blurred)
 
     return canvas
@@ -121,6 +127,7 @@ class ShadowLayer:
         level: int = ELEVATION_1,
         mode: ElevationMode = 'shadow',
         corner_radius: int = RADIUS_MATERIAL,
+        shadow_scale: float = 1.0,
     ) -> None:
         parent = card.master
         if parent is None:
@@ -131,6 +138,7 @@ class ShadowLayer:
         self._level = normalize_elevation(level)
         self._mode = mode
         self._corner_radius = corner_radius
+        self._shadow_scale = max(0.1, min(1.0, shadow_scale))
         self._label = tk.Label(
             parent,
             bd=0,
@@ -166,7 +174,13 @@ class ShadowLayer:
             max(1, round(width / scale)),
             max(1, round(height / scale)),
         )
-        image = shadow_image(logical_size, self._corner_radius, self._level, scale)
+        image = shadow_image(
+            logical_size,
+            self._corner_radius,
+            self._level,
+            scale,
+            self._shadow_scale,
+        )
         photo = ImageTk.PhotoImage(image, master=self._label)
         self._photo = photo
 
@@ -268,9 +282,10 @@ class ElevatedSurface(ctk.CTkFrame):
         reserve_elevation: int | None = None,
         mode: ElevationMode = 'shadow',
         corner_radius: int = RADIUS_MATERIAL,
+        shadow_scale: float = 1.0,
         **kwargs: object,
     ) -> None:
-        margin = shadow_margin(reserve_elevation or elevation, 1.0)
+        margin = shadow_margin(reserve_elevation or elevation, 1.0, shadow_scale)
         super().__init__(
             master,
             fg_color=background_color,
@@ -291,6 +306,7 @@ class ElevatedSurface(ctk.CTkFrame):
             level=elevation,
             mode=mode,
             corner_radius=corner_radius,
+            shadow_scale=shadow_scale,
         )
 
     def set_fill_color(self, color: str) -> None:
