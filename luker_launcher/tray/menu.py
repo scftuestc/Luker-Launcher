@@ -48,8 +48,8 @@ from luker_launcher.ui.tokens import (
     PAD_TRAY_HEADER_X,
     PAD_TRAY_HEADER_Y,
     POLL_TRAY_MOUSE_MS,
-    RADIUS_CARD,
     RADIUS_LOGO,
+    RADIUS_MATERIAL,
     SEPARATOR_HEIGHT,
 )
 from luker_launcher.ui.window_utils import apply_window_rounding, get_ui_font, sync_window_blur
@@ -412,7 +412,11 @@ class TrayMenu(ctk.CTkToplevel):
         self._menu_animation_id = self.after(LOGO_GLOW_INTERVAL_MS, self._animate_menu)
 
     def _build_menu(self) -> None:
-        main = ctk.CTkFrame(self, fg_color=self.COLORS['card'], corner_radius=0)
+        main = ctk.CTkFrame(
+            self,
+            fg_color=self.COLORS['card'],
+            corner_radius=RADIUS_MATERIAL,
+        )
         main.pack(fill="both", expand=True)
         self._theme_styles.bind(main, fg_color='card')
 
@@ -507,7 +511,7 @@ class TrayMenu(ctk.CTkToplevel):
         visible: bool = True,
     ) -> MenuItem:
         """创建菜单项；visible=False 时由 update_state 控制显示。"""
-        frame = ctk.CTkFrame(parent, fg_color="transparent", corner_radius=RADIUS_CARD)
+        frame = ctk.CTkFrame(parent, fg_color="transparent", corner_radius=RADIUS_MATERIAL)
         if visible:
             frame.pack(fill="x", pady=GAP_MENU_ITEM)
 

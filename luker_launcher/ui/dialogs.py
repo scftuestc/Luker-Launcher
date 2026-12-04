@@ -16,17 +16,17 @@ from luker_launcher.ui.buttons import make_button
 from luker_launcher.ui.dpi import format_geometry
 from luker_launcher.ui.tokens import (
     CHECK_SIZE,
-    CONTROL_HEIGHT_LG,
+    CONTROL_HEIGHT_XL,
     FONT_BODY,
+    FONT_MATERIAL_TITLE,
     FONT_SMALL,
-    FONT_TITLE,
     GAP_DESCRIPTION,
     GAP_INLINE,
     GAP_SECTION,
     PAD_CARD,
     PAD_DIALOG_X,
-    PAD_DIALOG_Y,
     RADIUS_CHECK,
+    SPACE_24,
     WINDOW_DIALOG_HEIGHT,
     WINDOW_DIALOG_WIDTH,
 )
@@ -121,12 +121,12 @@ class CloseChoiceDialog(ctk.CTkToplevel):
 
     def _build_ui(self, state: LukerState) -> None:
         content = ctk.CTkFrame(self, fg_color="transparent")
-        content.pack(fill="both", expand=True, padx=PAD_DIALOG_X, pady=PAD_DIALOG_Y)
+        content.pack(fill="both", expand=True, padx=PAD_DIALOG_X, pady=SPACE_24)
 
         ctk.CTkLabel(
             content,
             text="关闭 Luker Launcher",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_TITLE, weight="bold"),
+            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_MATERIAL_TITLE),
             text_color=self.COLORS['text'],
             anchor="w",
         ).pack(fill="x")
@@ -168,7 +168,7 @@ class CloseChoiceDialog(ctk.CTkToplevel):
             self.COLORS,
             text="取消",
             width=96,
-            height=CONTROL_HEIGHT_LG,
+            height=CONTROL_HEIGHT_XL,
             font_family=self.UI_FONT,
             command=self._cancel,
         )
@@ -180,7 +180,7 @@ class CloseChoiceDialog(ctk.CTkToplevel):
             self.COLORS,
             text="退出程序",
             width=112,
-            height=CONTROL_HEIGHT_LG,
+            height=CONTROL_HEIGHT_XL,
             font_family=self.UI_FONT,
             command=self._exit,
         )
@@ -193,7 +193,7 @@ class CloseChoiceDialog(ctk.CTkToplevel):
                 self.COLORS,
                 text="隐藏到托盘",
                 width=124,
-                height=CONTROL_HEIGHT_LG,
+                height=CONTROL_HEIGHT_XL,
                 font_family=self.UI_FONT,
                 command=self._hide,
             )
