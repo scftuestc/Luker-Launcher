@@ -107,7 +107,6 @@ class ProcessCoordinator:
 
     def _restart_with_path(self, path: str) -> None:
         """路径变化时先停旧进程，再创建并启动新管理器。"""
-        self.on_status_reset()
         old_manager = self.manager
 
         def worker() -> None:

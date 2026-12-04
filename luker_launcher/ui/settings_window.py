@@ -983,7 +983,6 @@ class SettingsWindow(ctk.CTkToplevel):
         )
         self._check_button.pack(side="left")
         self._register_button(self._check_button, 'secondary')
-        self._register_button(self._check_button, 'secondary')
 
         self._update_button = make_button(
             actions,
@@ -998,7 +997,6 @@ class SettingsWindow(ctk.CTkToplevel):
             state="disabled",
         )
         self._update_button.pack(side="right")
-        self._register_button(self._update_button, 'outline')
         self._register_button(self._update_button, 'outline')
 
         self._status_font = ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL)

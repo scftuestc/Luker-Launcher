@@ -251,8 +251,7 @@ class ProcessCoordinatorTests(unittest.TestCase):
 
         coordinator.restart()
 
-        # 与原实现一致：restart 和路径切换各自重置一次就绪状态
-        self.assertEqual(calls, ["reset", "reset"])
+        self.assertEqual(calls, ["reset"])
         runner.workers[0]()
 
         self.assertEqual(old.events, ["stop"])
@@ -269,17 +268,20 @@ class ProcessCoordinatorTests(unittest.TestCase):
     def test_restart_path_stop_failure_cancels_switch(self):
         old = FakeManager(path="C:/Old", running=True, stop_result=False)
         factory = FakeManagerFactory()
-        coordinator, poster, runner, logs, _ = self.make_coordinator(
+        coordinator, poster, runner, logs, calls = self.make_coordinator(
             config=FakeConfig(luker_path="C:/New"),
             factory=factory,
         )
         coordinator.manager = old
 
         coordinator.restart()
+        self.assertEqual(calls, ["reset"])
         runner.workers[0]()
 
         self.assertEqual(old.events, ["stop"])
         self.assertEqual(factory.calls, [])
+        self.assertEqual(calls, ["reset"])
+        self.assertIs(coordinator.manager, old)
         self.assertIn("旧 Luker 进程未停止", logs[-1])
         self.assertEqual(len(poster.controls), 1)
         poster.run_controls()

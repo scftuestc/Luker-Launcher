@@ -16,8 +16,10 @@ from luker_launcher.services.version import (
     UpdateTarget,
     VersionCheck,
 )
+from luker_launcher.theme import get_theme_colors
 from luker_launcher.ui import dpi as dpi_module
 from luker_launcher.ui import settings_window
+from luker_launcher.ui.buttons import button_colors
 from luker_launcher.ui.dpi import MonitorInfo
 from luker_launcher.ui.settings_window import (
     SettingsWindow,
@@ -746,6 +748,34 @@ class ScrollFramePaletteTests(unittest.TestCase):
 
 
 class ThemePreservationTests(unittest.TestCase):
+    def test_luker_section_applies_each_update_button_role_once(self):
+        window = object.__new__(SettingsWindow)
+        window.COLORS = get_theme_colors('keji_orange')
+        window.UI_FONT = 'Segoe UI'
+        window._styles = ThemeStyleRegistry()
+        parent, inner = Mock(), Mock()
+        window._create_section = Mock(return_value=(Mock(), inner))
+        window._make_section_heading = Mock()
+        window._make_label = Mock()
+        window._create_path_row = Mock(return_value=(Mock(), Mock()))
+        window._create_version_choice = Mock()
+        window._render_luker_state = Mock()
+        check_button, update_button = Mock(), Mock()
+
+        with (
+            patch.object(settings_window.ctk, 'CTkFrame'),
+            patch.object(settings_window.ctk, 'CTkFont'),
+            patch.object(settings_window.ctk, 'CTkLabel'),
+            patch.object(settings_window, 'make_button', side_effect=[check_button, update_button]),
+        ):
+            window._build_luker_section(parent)
+
+        colors = get_theme_colors('dagong_white')
+        window._styles.apply(colors)
+
+        check_button.configure.assert_called_once_with(**button_colors('secondary', colors))
+        update_button.configure.assert_called_once_with(**button_colors('outline', colors))
+
     def test_color_frame_preserves_view_state_and_widgets(self):
         window = object.__new__(SettingsWindow)
         window._styles = ThemeStyleRegistry()
