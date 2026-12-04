@@ -22,8 +22,7 @@ from luker_launcher.ui.tokens import (
     GAP_INLINE_SM,
     HINT_SIZE,
     ICON_BOX,
-    RADIUS_CARD,
-    RADIUS_NAV,
+    RADIUS_MATERIAL,
 )
 
 MAX_SEARCH_RESULTS = 5000
@@ -282,13 +281,19 @@ class SearchBar:
         colors = get_colors()
         self.frame = ctk.CTkFrame(
             parent,
+            fg_color=colors['bg'],
+            corner_radius=RADIUS_MATERIAL + 1,
+        )
+        self._field = ctk.CTkFrame(
+            self.frame,
             fg_color=colors['card'],
-            corner_radius=RADIUS_CARD,
-            border_width=1,
+            corner_radius=RADIUS_MATERIAL,
+            border_width=2,
             border_color=colors['border'],
         )
+        self._field.pack(fill="both", expand=True, padx=1, pady=1)
 
-        inner = ctk.CTkFrame(self.frame, fg_color="transparent")
+        inner = ctk.CTkFrame(self._field, fg_color="transparent")
         inner.pack(fill="x", expand=True, padx=GAP_INLINE, pady=GAP_INLINE_SM)
 
         self.icon = ctk.CTkLabel(
@@ -379,7 +384,7 @@ class SearchBar:
             text=text,
             width=CONTROL_HEIGHT_XS,
             height=CONTROL_HEIGHT_XS,
-            corner_radius=RADIUS_NAV,
+            corner_radius=RADIUS_MATERIAL,
             font_family=self._ui_font,
             font_size=FONT_NAV,
             command=command,
@@ -393,7 +398,9 @@ class SearchBar:
         update_icon=False 用于主题渐变的中间帧，避免每帧重建放大镜图标。
         """
         colors = self._get_colors()
-        self.frame.configure(fg_color=colors['card'])
+        field = getattr(self, '_field', None)
+        if field is not None:
+            field.configure(fg_color=colors['card'])
         self.entry.configure(text_color=colors['text'])
         self.hint.configure(text_color=colors['text_muted'])
         self.count_label.configure(text_color=colors['text_muted'])
@@ -472,10 +479,11 @@ class SearchBar:
     def _apply_focus_style(self, *, update_icon: bool = True) -> None:
         """聚焦时用强调色描边，图标保持正文色。"""
         colors = self._get_colors()
-        if self._focused:
-            self.frame.configure(border_color=colors['accent'])
-        else:
-            self.frame.configure(border_color=colors['border'])
+        field = getattr(self, '_field', None)
+        if field is not None:
+            field.configure(border_color=colors['accent'] if self._focused else colors['border'])
+        ring = mix_color(colors['bg'], colors['accent'], 0.12) if self._focused else colors['bg']
+        self.frame.configure(fg_color=ring)
         if update_icon:
             self.icon.configure(image=toolbar_icon('search', colors['text']))
 

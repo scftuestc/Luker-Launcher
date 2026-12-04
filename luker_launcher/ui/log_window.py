@@ -24,10 +24,12 @@ from luker_launcher.theme import (
     ThemeColorKey,
     logo_bar_glow_color,
     shade_color,
+    theme_elevation_mode,
 )
 from luker_launcher.ui import ctk_adapter
 from luker_launcher.ui.buttons import ButtonRole, make_button
 from luker_launcher.ui.character_art import render_character
+from luker_launcher.ui.elevation import ELEVATION_1, ElevatedSurface
 from luker_launcher.ui.icons import TransportIcon, toolbar_icon, transport_icon, window_icon
 from luker_launcher.ui.log_view.display import LogDisplay, configure_log_tags
 from luker_launcher.ui.log_view.formatting import (
@@ -49,7 +51,6 @@ from luker_launcher.ui.tokens import (
     CHARACTER_PANEL_PADDING,
     CHARACTER_PANEL_WIDTH,
     CONTROL_HEIGHT_LG,
-    CONTROL_HEIGHT_MD,
     CONTROL_HEIGHT_XL,
     CONTROL_HEIGHT_XS,
     DELAY_BLUR_LOG_MS,
@@ -57,6 +58,7 @@ from luker_launcher.ui.tokens import (
     FONT_BODY,
     FONT_DISPLAY,
     FONT_HEADING,
+    FONT_MATERIAL_TITLE,
     FONT_SMALL,
     FONT_TITLE,
     GAP_BRAND,
@@ -78,12 +80,12 @@ from luker_launcher.ui.tokens import (
     PAD_CARD_COMPACT,
     PAD_ROW_X,
     PAD_ROW_Y,
-    PAD_WINDOW,
     RADIUS_0,
-    RADIUS_CARD,
     RADIUS_CIRCLE,
-    RADIUS_CONTROL,
     RADIUS_LOGO,
+    RADIUS_MATERIAL,
+    SPACE_4,
+    SPACE_16,
     STATUSBAR_HEIGHT,
     TITLEBAR_MAIN_HEIGHT,
     TOOLBAR_HEIGHT,
@@ -422,7 +424,7 @@ class LogWindow(ctk.CTk):
 
     def _build_ui(self) -> None:
         main = ctk.CTkFrame(self, fg_color="transparent")
-        main.pack(fill="both", expand=True, padx=PAD_WINDOW, pady=PAD_WINDOW)
+        main.pack(fill="both", expand=True, padx=SPACE_16, pady=SPACE_16)
 
         self._build_titlebar(main)
         self._build_toolbar(main)
@@ -445,17 +447,29 @@ class LogWindow(ctk.CTk):
         self._bind_search_shortcuts()
         self._update_log_state()
 
-    def _make_card(self, parent: tk.Misc, **kwargs: object) -> ctk.CTkFrame:
-        """创建带细边界的主题表面，并随主题同步底色和描边。"""
-        options = {'border_width': 1, **kwargs}
-        card = ctk.CTkFrame(
+    def _make_card(
+        self,
+        parent: tk.Misc,
+        *,
+        fill_key: ThemeColorKey = 'bg',
+    ) -> ElevatedSurface:
+        """创建带 Material 海拔的主题表面；子控件放进 `content`。"""
+        surface = ElevatedSurface(
             parent,
-            fg_color=self.COLORS['bg'],
-            border_color=self.COLORS['border'],
-            **options,
+            fill_color=self.COLORS[fill_key],
+            background_color=self.COLORS['bg'],
+            elevation=ELEVATION_1,
+            mode=theme_elevation_mode(config.theme_name),
+            corner_radius=RADIUS_MATERIAL,
         )
-        self._bind_theme(card, fg_color='bg', border_color='border')
-        return card
+
+        def apply_surface(palette: dict[str, str], surface: ElevatedSurface = surface) -> None:
+            surface.set_fill_color(palette[fill_key])
+            surface.set_background_color(palette['bg'])
+            surface.set_mode(theme_elevation_mode(config.theme_name))
+
+        self._theme_styles.register(apply_surface)
+        return surface
 
     def _make_muted_label(
         self,
@@ -505,7 +519,7 @@ class LogWindow(ctk.CTk):
         self._title_label = ctk.CTkLabel(
             left,
             text="Luker 日志",
-            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_TITLE, weight="bold"),
+            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_MATERIAL_TITLE),
             text_color=self.COLORS['text'],
         )
         self._title_label.pack(side="left", padx=(GAP_BRAND, 0))
@@ -525,8 +539,8 @@ class LogWindow(ctk.CTk):
             text="",
             image=window_icon('minimize', self.COLORS['text_dim']),
             width=40,
-            height=CONTROL_HEIGHT_MD,
-            corner_radius=RADIUS_CONTROL,
+            height=40,
+            corner_radius=RADIUS_MATERIAL,
             font_size=FONT_TITLE,
             font_weight='bold',
             command=self._on_minimize,
@@ -541,8 +555,8 @@ class LogWindow(ctk.CTk):
             text="",
             image=window_icon('close', self.COLORS['text_dim']),
             width=40,
-            height=CONTROL_HEIGHT_MD,
-            corner_radius=RADIUS_CONTROL,
+            height=40,
+            corner_radius=RADIUS_MATERIAL,
             font_size=FONT_TITLE,
             font_weight='bold',
             command=self._on_close,
@@ -677,11 +691,11 @@ class LogWindow(ctk.CTk):
         self._register_button(self.scroll_btn, 'outline')
 
     def _build_status_card(self, parent: tk.Misc) -> None:
-        self._status_card = self._make_card(parent, corner_radius=RADIUS_CARD)
+        self._status_card = self._make_card(parent, fill_key='card')
         self._status_card.pack()
 
-        inner = ctk.CTkFrame(self._status_card, fg_color="transparent")
-        inner.pack(padx=PAD_CARD, pady=GAP_WINDOW)
+        inner = ctk.CTkFrame(self._status_card.content, fg_color="transparent")
+        inner.pack(padx=PAD_CARD, pady=SPACE_4)
 
         self._play_icon = transport_icon('play', self.COLORS['bg'])
         self.play_btn = ctk.CTkButton(
@@ -714,14 +728,10 @@ class LogWindow(ctk.CTk):
         self.status_text.pack(side="left")
 
     def _build_log_area(self, parent: tk.Misc) -> None:
-        self._log_card = self._make_card(
-            parent,
-            corner_radius=RADIUS_0,
-            border_width=0,
-        )
+        self._log_card = self._make_card(parent, fill_key='bg')
         self._log_card.pack(fill="both", expand=True, pady=(0, GAP_WINDOW))
 
-        body = ctk.CTkFrame(self._log_card, fg_color="transparent")
+        body = ctk.CTkFrame(self._log_card.content, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=PAD_CARD_COMPACT, pady=PAD_CARD_COMPACT)
         body.columnconfigure(0, weight=1)
         body.rowconfigure(0, weight=1)
@@ -729,7 +739,7 @@ class LogWindow(ctk.CTk):
         self._text_panel = ctk.CTkFrame(
             body,
             fg_color=self.COLORS['card'],
-            corner_radius=RADIUS_0,
+            corner_radius=RADIUS_MATERIAL,
         )
         self._text_panel.grid(row=0, column=0, sticky="nsew")
         self._bind_theme(self._text_panel, fg_color='card')
@@ -738,7 +748,7 @@ class LogWindow(ctk.CTk):
             body,
             fg_color=self.COLORS['card'],
             width=CHARACTER_PANEL_WIDTH,
-            corner_radius=RADIUS_0,
+            corner_radius=RADIUS_MATERIAL,
         )
         self._character_panel.grid(row=0, column=1, sticky="ns", padx=(GAP_GRID, 0))
         self._character_panel.grid_propagate(False)
@@ -769,7 +779,7 @@ class LogWindow(ctk.CTk):
         self._error_banner = ctk.CTkFrame(
             self._text_panel,
             fg_color=self.COLORS['card'],
-            corner_radius=RADIUS_CONTROL,
+            corner_radius=RADIUS_MATERIAL,
             border_width=1,
             border_color=self.COLORS['border'],
         )
@@ -828,6 +838,7 @@ class LogWindow(ctk.CTk):
         )
         self._log_scrollbar.grid(row=0, column=2, sticky="ns", padx=(GAP_GRID, 0))
         self._log_scrollbar.grid_remove()
+        ctk_adapter.clear_geometry_manager_call(self._log_scrollbar)
         self._log_scrollbar_shown = False
         self._bind_theme(
             self._log_scrollbar,
@@ -880,6 +891,7 @@ class LogWindow(ctk.CTk):
         if image is None:
             self._character_source = None
             panel.grid_remove()
+            ctk_adapter.clear_geometry_manager_call(panel)
             return
 
         self._character_source = image
@@ -1064,6 +1076,7 @@ class LogWindow(ctk.CTk):
                 self._log_scrollbar.grid()
             else:
                 self._log_scrollbar.grid_remove()
+                ctk_adapter.clear_geometry_manager_call(self._log_scrollbar)
 
     def _build_statusbar(self, parent: tk.Misc) -> None:
         self._statusbar = ctk.CTkFrame(parent, fg_color="transparent", height=STATUSBAR_HEIGHT)
