@@ -55,7 +55,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **版本检查/更新**
 
 - 只有显式点击才访问 GitHub/`git fetch`；dirty、缺 npm、路径不匹配或 Git 失败均阻止更新。
-- 目标是完整 40 位 SHA；`checkout --detach` 后安装依赖，失败回滚。
+- 目标是完整 40 位 SHA。fetch/目标检查失败不回滚或重装；尝试 `checkout --detach` 后失败才回滚代码，已尝试安装依赖时才在代码回滚成功后恢复原版本依赖。代码回滚或依赖恢复失败时不自动重启。
 - npm 参数与 `Start.bat` 一致且仅给 npm 设置 `NODE_ENV=production`；原生模块缺失时执行相同 `storage:install-sqlite` 条件步骤。
 - `UpdateCoordinator` 用序号丢弃过期结果；更新阶段完成回调走 `post_control`。
 

@@ -27,7 +27,7 @@ from luker_launcher.theme import (
     theme_elevation_mode,
 )
 from luker_launcher.ui import ctk_adapter
-from luker_launcher.ui.buttons import ButtonRole, make_button
+from luker_launcher.ui.buttons import ButtonRole, apply_button_style, make_button
 from luker_launcher.ui.character_art import render_character
 from luker_launcher.ui.elevation import ELEVATION_1, ElevatedSurface
 from luker_launcher.ui.icons import TransportIcon, toolbar_icon, transport_icon, window_icon
@@ -1131,7 +1131,8 @@ class LogWindow(ctk.CTk):
 
     def _apply_auto_scroll_ui(self) -> None:
         """按自动滚动状态同步文字、图标、描边和悬停色。"""
-        self.scroll_btn.configure(
+        apply_button_style(
+            self.scroll_btn,
             **auto_scroll_button_colors(self.COLORS, self._auto_scroll),
             text="自动滚动" if self._auto_scroll else "已暂停",
             image=toolbar_icon(

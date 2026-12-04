@@ -624,7 +624,9 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.window.progress[-1].level, "success")
 
     def test_rolled_back_update_restarts_old_version(self):
-        coordinator = self.make_coordinator(result=UpdateResult(False, True, "failed", True))
+        coordinator = self.make_coordinator(
+            result=UpdateResult(False, True, "failed", True, dependencies_restored=True)
+        )
 
         coordinator.apply_update_target(TARGET)
         self.run_worker()
@@ -632,6 +634,21 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.manager.events, ["stop", "start"])
         self.assertEqual(self.window.progress[-1].level, "error")
         self.assertIn("failed", self.window.progress[-1].message)
+
+    def test_failed_dependency_recovery_does_not_start_luker(self):
+        coordinator = self.make_coordinator(
+            result=UpdateResult(False, True, "依赖恢复失败", True, dependencies_restored=False)
+        )
+
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+
+        self.assertEqual(self.manager.events, ["stop"])
+        self.assertEqual(self.window.progress[-1].level, "error")
+        self.assertIn("依赖恢复失败", self.window.progress[-1].message)
+        self.assertIn("未自动启动", self.window.progress[-1].message)
+        self.assertFalse(coordinator.updating)
+        self.assertFalse(self.process.busy)
 
     def test_failed_rollback_does_not_start_half_updated_luker(self):
         coordinator = self.make_coordinator(result=UpdateResult(False, False, "failed", True))

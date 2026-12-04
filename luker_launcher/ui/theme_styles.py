@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any, Protocol, runtime_checkable
 
 from luker_launcher.theme import ThemeColorKey
-from luker_launcher.ui.buttons import ButtonRole, button_colors
+from luker_launcher.ui.buttons import ButtonRole, apply_button_style, button_colors
 from luker_launcher.ui.motion import StepTicker, ease_in_out_cubic, fade_palette
 from luker_launcher.ui.tokens import MOTION_FADE_INTERVAL_MS, MOTION_THEME_FADE_MS
 
@@ -51,7 +51,7 @@ class ThemeStyleRegistry:
                 widget.configure(**{option: palette[key] for option, key in options.items()})
         for widget, role in self._buttons:
             with contextlib.suppress(tk.TclError):
-                widget.configure(**button_colors(role, palette))
+                apply_button_style(widget, **button_colors(role, palette))
         for callback in self._callbacks:
             with contextlib.suppress(tk.TclError):
                 callback(palette)

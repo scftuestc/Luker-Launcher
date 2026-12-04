@@ -7,7 +7,7 @@ from collections.abc import Callable
 import customtkinter as ctk
 
 from luker_launcher.theme import mix_color
-from luker_launcher.ui.buttons import ButtonRole, button_colors, make_button
+from luker_launcher.ui.buttons import ButtonRole, apply_button_style, button_colors, make_button
 from luker_launcher.ui.icons import toolbar_icon
 from luker_launcher.ui.tokens import (
     CONTROL_HEIGHT_MD,
@@ -405,7 +405,7 @@ class SearchBar:
         self.hint.configure(text_color=colors['text_muted'])
         self.count_label.configure(text_color=colors['text_muted'])
         for button, role in self._buttons:
-            button.configure(**button_colors(role, colors))
+            apply_button_style(button, **button_colors(role, colors))
         self.search.refresh_colors()
         self._apply_focus_style(update_icon=update_icon)
         self._set_nav_enabled(bool(self.search.results))

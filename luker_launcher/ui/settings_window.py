@@ -17,7 +17,7 @@ from luker_launcher.theme import (
     shade_color,
     theme_elevation_mode,
 )
-from luker_launcher.ui.buttons import ButtonRole, make_button
+from luker_launcher.ui.buttons import ButtonRole, apply_button_style, make_button
 from luker_launcher.ui.dialogs import select_luker_path
 from luker_launcher.ui.dpi import (
     discard_window_scaling,
@@ -297,7 +297,8 @@ class SettingsWindow(ctk.CTkToplevel):
             return
         text, border = update_button_state_colors(self.COLORS, tone)
         with contextlib.suppress(tk.TclError):
-            self._update_button.configure(
+            apply_button_style(
+                self._update_button,
                 text_color=text,
                 text_color_disabled=text,
                 border_color=border,

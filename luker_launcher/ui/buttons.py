@@ -3,6 +3,7 @@
 import contextlib
 import tkinter as tk
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal
 
 import customtkinter as ctk
@@ -192,29 +193,54 @@ def attach_press_feedback(button: ctk.CTkButton) -> None:
     button.bind('<ButtonRelease-1>', on_release)
 
 
+@dataclass
+class _FocusRing:
+    width: object
+    color: object
+    focused: bool = False
+
+    def options(self, text_color: object) -> dict[str, object]:
+        try:
+            width = max(2, int(str(self.width)))
+        except ValueError:
+            width = 2
+        return {
+            'border_width': width,
+            'border_color': text_color if isinstance(text_color, str) else '#ffffff',
+        }
+
+
+def apply_button_style(button: tk.Misc, **options: object) -> None:
+    """更新按钮样式；聚焦时保留焦点环并记住最新的普通描边。"""
+    ring = getattr(button, '_button_focus_ring', None)
+    if isinstance(ring, _FocusRing):
+        ring.width = options.get('border_width', ring.width)
+        ring.color = options.get('border_color', ring.color)
+        if ring.focused:
+            text_color = options.get('text_color')
+            if not isinstance(text_color, str):
+                text_color = button.cget('text_color')
+            options.update(ring.options(text_color))
+    button.configure(**options)
+
+
 def attach_focus_ring(button: ctk.CTkButton) -> None:
-    """键盘聚焦时用文字色加 2px 描边；失焦恢复角色描边。"""
-    if getattr(button, '_focus_ring_attached', False):
+    """键盘聚焦时用文字色加 2px 描边；失焦恢复最新角色描边。"""
+    if getattr(button, '_button_focus_ring', None) is not None:
         return
-    base_width = button.cget('border_width')
-    base_color = button.cget('border_color')
-    try:
-        minimum_width = max(2, int(str(base_width)))
-    except ValueError:
-        minimum_width = 2
+    ring = _FocusRing(button.cget('border_width'), button.cget('border_color'))
 
     def on_focus(_event: tk.Event | None = None) -> None:
-        color = button.cget('text_color')
-        if not isinstance(color, str):
-            color = '#ffffff'
+        ring.focused = True
         with contextlib.suppress(tk.TclError):
-            button.configure(border_width=minimum_width, border_color=color)
+            button.configure(**ring.options(button.cget('text_color')))
 
     def on_blur(_event: tk.Event | None = None) -> None:
+        ring.focused = False
         with contextlib.suppress(tk.TclError):
-            button.configure(border_width=base_width, border_color=base_color)
+            button.configure(border_width=ring.width, border_color=ring.color)
 
-    button._focus_ring_attached = True
+    button._button_focus_ring = ring
     button.bind('<FocusIn>', on_focus)
     button.bind('<FocusOut>', on_blur)
 

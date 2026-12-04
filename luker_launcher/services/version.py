@@ -130,6 +130,8 @@ class UpdateResult:
     rolled_back: bool
     message: str
     code_changed: bool = False
+    # None 表示没有执行依赖恢复。
+    dependencies_restored: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -747,9 +749,10 @@ def _rollback(repo: Path, old_head: str, old_branch: str | None) -> bool:
                 _git_output(repo, "checkout", old_branch)
             except VersionError:
                 _git_output(repo, "checkout", "--detach", old_head)
-            _git_output(repo, "reset", "--hard", old_head)
         else:
             _git_output(repo, "checkout", "--detach", old_head)
+        # 切回同一提交时 checkout 可能保留工作树改动，detached HEAD 也需清理。
+        _git_output(repo, "reset", "--hard", old_head)
         return True
     except VersionError:
         logger.exception("回滚 Luker 版本失败")
@@ -786,9 +789,6 @@ def apply_luker_update(
         return UpdateResult(False, False, "检测到未提交的修改，已取消更新")
 
     repo = Path(repo_path)
-    old_head = ""
-    old_branch: str | None = None
-    code_changed = False
     try:
         old_head = _git_output(repo, "rev-parse", "HEAD")
         branch = _git_output(repo, "rev-parse", "--abbrev-ref", "HEAD")
@@ -805,29 +805,41 @@ def apply_luker_update(
             network=True,
         )
         _git_output(repo, "cat-file", "-e", f"{target.sha}^{{commit}}")
+    except VersionError as error:
+        return UpdateResult(False, False, str(error))
 
+    install_attempted = False
+    try:
         stage("switching", f"正在切换到 {target.label}...")
-        code_changed = True
         _git_output(repo, "checkout", "--detach", target.sha)
 
         stage("installing", "正在安装依赖（可能需要几分钟）...")
+        install_attempted = True
         _run_npm(repo)
     except VersionError as error:
-        rolled_back = _rollback(repo, old_head, old_branch) if old_head else False
-        dependencies_restored = True
-        if rolled_back:
-            try:
-                _run_npm(repo)
-            except VersionError:
-                dependencies_restored = False
-                logger.exception("回滚后恢复 Luker 依赖失败")
+        # checkout 报错时工作树也可能已改变，仍需回滚。
+        rolled_back = _rollback(repo, old_head, old_branch)
+        dependencies_restored: bool | None = None
         if rolled_back:
             suffix = "；已回滚到原版本"
-            if not dependencies_restored:
-                suffix += "（依赖恢复失败）"
+            if install_attempted:
+                try:
+                    _run_npm(repo)
+                    dependencies_restored = True
+                    suffix += "，原版本依赖已恢复"
+                except VersionError:
+                    dependencies_restored = False
+                    suffix += "（原版本依赖恢复失败）"
+                    logger.exception("回滚后恢复 Luker 依赖失败")
         else:
             suffix = "；自动回滚失败，请手动处理"
-        return UpdateResult(False, rolled_back, f"{error}{suffix}", code_changed)
+        return UpdateResult(
+            False,
+            rolled_back,
+            f"{error}{suffix}",
+            code_changed=True,
+            dependencies_restored=dependencies_restored,
+        )
 
     stage("done", f"已更新到 {target.label}")
-    return UpdateResult(True, False, f"已更新到 {target.label}", True)
+    return UpdateResult(True, False, f"已更新到 {target.label}", code_changed=True)

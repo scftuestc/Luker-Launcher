@@ -331,8 +331,10 @@ class UpdateCoordinator:
                     return
 
                 if was_running:
-                    if result.code_changed and not result.rolled_back:
-                        message = f"{result.message}；自动回滚失败，未自动启动 Luker，请手动检查"
+                    if (
+                        result.code_changed and not result.rolled_back
+                    ) or result.dependencies_restored is False:
+                        message = f"{result.message}；未自动启动 Luker，请手动检查"
                         self.log(f"[错误] {message}")
                         self.post_update_progress(
                             window,
