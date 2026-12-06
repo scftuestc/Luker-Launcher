@@ -147,55 +147,55 @@ class ThemeAssetTests(unittest.TestCase):
                 self.assertEqual(card.mode, "RGBA")
                 self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
 
-    def test_card_art_fades_out_on_all_four_edges(self):
+    def test_card_art_fades_out_only_at_bottom(self):
+        """底部 10% 线性渐隐：底边透明、渐隐带无全不透明像素、起点在 90% 高度。"""
         for theme, card_path in BUNDLED_CARD_ART.items():
             with self.subTest(theme=theme):
                 card = theme_assets.load_theme_image(card_path)
                 self.assertIsNotNone(card)
                 alpha = card.getchannel("A")
                 width, height = card.size
+                fade = max(1, round(height * 0.10))
 
-                for point in (
-                    (0, height // 2),
-                    (width - 1, height // 2),
-                    (width // 2, 0),
-                    (width // 2, height - 1),
-                ):
-                    self.assertLessEqual(alpha.getpixel(point), 16, point)
-                self.assertGreater(alpha.getpixel((width // 2, height // 2)), 200)
+                self.assertEqual(alpha.crop((0, height - 1, width, height)).getextrema()[1], 0)
 
-    def test_card_art_has_gradual_outer_edge(self):
-        """外圈 2.5% 不应出现全不透明像素，避免 5% 渐隐退化成硬边。"""
-        for theme, path in BUNDLED_CARD_ART.items():
+                band = alpha.crop((0, height - fade, width, height))
+                self.assertLess(band.getextrema()[1], 255)
+
+                # 渐隐起点前一行为原图不透明度；起点后一行开始衰减。
+                self.assertEqual(
+                    alpha.crop((0, height - fade - 1, width, height - fade)).getextrema()[1],
+                    255,
+                )
+                self.assertLess(
+                    alpha.crop((0, height - fade, width, height - fade + 1)).getextrema()[1],
+                    255,
+                )
+
+                # 底部 2.5% 只剩约 1/4 不透明度，防止渐隐退化成硬边或短带。
+                quarter = max(1, round(height * 0.025))
+                self.assertLessEqual(
+                    alpha.crop((0, height - quarter, width, height)).getextrema()[1],
+                    64,
+                )
+
+    def test_card_art_keeps_top_and_sides_unfaded(self):
+        """顶部与左右 5% 区域保留原图 alpha；旧的四边 5% 掩码会把该带封顶在 250。"""
+        for theme, card_path in BUNDLED_CARD_ART.items():
             with self.subTest(theme=theme):
-                card = theme_assets.load_theme_image(path)
+                card = theme_assets.load_theme_image(card_path)
                 self.assertIsNotNone(card)
                 alpha = card.getchannel("A")
                 width, height = card.size
-                margin = max(1, round(width * 0.025))
+                margin = max(1, round(width * 0.05))
 
-                for offset in range(margin):
-                    self.assertLess(
-                        alpha.crop((offset, 0, offset + 1, height)).getextrema()[1],
-                        255,
-                        f"{theme} left x={offset}",
-                    )
-                    self.assertLess(
-                        alpha.crop((width - 1 - offset, 0, width - offset, height)).getextrema()[1],
-                        255,
-                        f"{theme} right x={offset}",
-                    )
-                    self.assertLess(
-                        alpha.crop((0, offset, width, offset + 1)).getextrema()[1],
-                        255,
-                        f"{theme} top y={offset}",
-                    )
-                    self.assertLess(
-                        alpha.crop((0, height - 1 - offset, width, height - offset)).getextrema()[
-                            1
-                        ],
-                        255,
-                        f"{theme} bottom y={offset}",
+                for label, box in (
+                    ("left", (0, 0, margin, height)),
+                    ("right", (width - margin, 0, width, height)),
+                    ("top", (0, 0, width, margin)),
+                ):
+                    self.assertGreaterEqual(
+                        alpha.crop(box).getextrema()[1], 251, f"{theme} {label}"
                     )
 
     def test_character_art_has_rounded_transparent_corners(self):
