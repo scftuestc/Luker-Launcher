@@ -31,7 +31,7 @@ from luker_launcher.ui.icons import SectionIcon, menu_icon, section_icon, theme_
 from luker_launcher.ui.motion import WindowFade
 from luker_launcher.ui.scrollable_frame import _TrackedScrollableFrame
 from luker_launcher.ui.switch import AnimatedSwitch
-from luker_launcher.ui.theme_assets import theme_card_image
+from luker_launcher.ui.theme_assets import theme_brand_icon, theme_card_image
 from luker_launcher.ui.theme_cards import (
     _ThemeCardHighlight,
     bind_click_recursive,
@@ -59,6 +59,7 @@ from luker_launcher.ui.tokens import (
     GAP_SECTION_HEADER,
     GAP_TITLEBAR,
     ICON_BOX,
+    ICON_THEME,
     MOTION_HOVER_INTERVAL_MS,
     MOTION_HOVER_STEPS,
     MOTION_SETTINGS_FADE_MS,
@@ -767,7 +768,7 @@ class SettingsWindow(ctk.CTkToplevel):
             pady=THEME_CARD_INNER_PAD,
         )
 
-        self._build_theme_card_header(inner, colors)
+        self._build_theme_card_header(inner, theme_id, colors)
         art = theme_card_image(colors)
         if art is not None:
             self._build_theme_card_art(inner, art)
@@ -791,13 +792,28 @@ class SettingsWindow(ctk.CTkToplevel):
         self._styles.register(apply_theme_card)
         return surface
 
-    def _build_theme_card_header(self, parent: tk.Misc, colors: dict[str, str]) -> None:
+    def _build_theme_card_header(
+        self,
+        parent: tk.Misc,
+        theme_id: str,
+        colors: dict[str, str],
+    ) -> None:
         header = ctk.CTkFrame(parent, fg_color="transparent")
         header.pack(fill="x", pady=(0, GAP_ROW))
 
+        brand = theme_brand_icon(PRESET_THEMES[theme_id])
+        if brand is not None:
+            image = ctk.CTkImage(
+                light_image=brand,
+                dark_image=brand,
+                size=(ICON_THEME, ICON_THEME),
+            )
+        else:
+            image = theme_icon(colors['icon'], colors['accent'])
+
         ctk.CTkLabel(
             header,
-            image=theme_icon(colors['icon'], colors['accent']),
+            image=image,
             text="",
             width=ICON_BOX,
             height=ICON_BOX,

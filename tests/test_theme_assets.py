@@ -17,6 +17,13 @@ BUNDLED_THEME_ASSETS = {
     "claude": (CLAUDE_CARD, CLAUDE_CHARACTER),
 }
 
+BUNDLED_BRAND_ICONS = {
+    "claude": "luker_launcher/assets/claude/icon.png",
+    "deepseek": "luker_launcher/assets/deepseek/icon.png",
+    "gemini": "luker_launcher/assets/gemini/icon.png",
+    "openai": "luker_launcher/assets/gpt/icon.png",
+}
+
 
 class ThemeAssetTests(unittest.TestCase):
     def tearDown(self):
@@ -72,13 +79,37 @@ class ThemeAssetTests(unittest.TestCase):
         self.assertIsNone(theme_assets.load_theme_image(""))
 
     def test_theme_helpers_read_metadata(self):
-        theme = {"card_image": "card.png", "log_image": "character.png"}
+        theme = {
+            "card_image": "card.png",
+            "log_image": "character.png",
+            "brand_icon": "brand.png",
+        }
 
         with patch.object(theme_assets, "load_theme_image", side_effect=lambda path: path):
             self.assertEqual(theme_assets.theme_card_image(theme), "card.png")
             self.assertEqual(theme_assets.theme_log_image(theme), "character.png")
+            self.assertEqual(theme_assets.theme_brand_icon(theme), "brand.png")
             self.assertIsNone(theme_assets.theme_card_image({}))
             self.assertIsNone(theme_assets.theme_log_image({}))
+            self.assertIsNone(theme_assets.theme_brand_icon({}))
+
+    def test_bundled_brand_icons_are_transparent_square_images(self):
+        for theme, path in BUNDLED_BRAND_ICONS.items():
+            with self.subTest(theme=theme):
+                icon = theme_assets.load_theme_image(path)
+                self.assertIsNotNone(icon)
+                self.assertEqual(icon.mode, "RGBA")
+                self.assertEqual(icon.size, (96, 96))
+                alpha = icon.getchannel("A")
+                width, height = icon.size
+                for point in (
+                    (0, 0),
+                    (width - 1, 0),
+                    (0, height - 1),
+                    (width - 1, height - 1),
+                ):
+                    self.assertLessEqual(alpha.getpixel(point), 8, point)
+                self.assertGreaterEqual(alpha.getextrema()[1], 200)
 
     def test_bundled_theme_assets_have_expected_shape(self):
         for theme, (card_path, character_path) in BUNDLED_THEME_ASSETS.items():

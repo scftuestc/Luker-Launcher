@@ -37,12 +37,13 @@ THEME_COLOR_KEYS: tuple[ThemeColorKey, ...] = (
     'info',
 )
 
-# 主题图标使用 ui.icons 的 kind 名称（sun/moon/cloud/wave），不再是 emoji
+# icon 是 ui.icons 的单色回退图标（sun/moon/cloud/wave）；brand_icon 是设置页主题卡品牌图
 PRESET_THEMES: dict[str, dict[str, str]] = {
     'keji_orange': {
         'name': '克己橙',
         'short_name': '克己橙',
         'icon': 'sun',
+        'brand_icon': 'luker_launcher/assets/claude/icon.png',
         'card_image': 'luker_launcher/assets/claude/card.png',
         'log_image': 'luker_launcher/assets/claude/character.png',
         'bg': '#12100e',
@@ -63,6 +64,7 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'name': '精分紫',
         'short_name': '精分紫',
         'icon': 'moon',
+        'brand_icon': 'luker_launcher/assets/gemini/icon.png',
         'bg': '#13111c',
         'card': '#1a1625',
         'card_hover': '#252131',
@@ -81,6 +83,7 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'name': '万象白',
         'short_name': '万象白',
         'icon': 'cloud',
+        'brand_icon': 'luker_launcher/assets/gpt/icon.png',
         'bg': '#aeb3b9',
         'card': '#c9ced3',
         'card_hover': '#bcc2c8',
@@ -99,6 +102,7 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'name': 'DeepSeek 无忧蓝',
         'short_name': '无忧蓝',
         'icon': 'wave',
+        'brand_icon': 'luker_launcher/assets/deepseek/icon.png',
         'card_image': 'luker_launcher/assets/deepseek/card.png',
         'log_image': 'luker_launcher/assets/deepseek/character.png',
         'bg': '#080f1d',

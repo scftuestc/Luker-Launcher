@@ -31,5 +31,10 @@ def theme_card_image(theme: dict[str, str]) -> Image.Image | None:
     return load_theme_image(theme.get('card_image'))
 
 
+def theme_brand_icon(theme: dict[str, str]) -> Image.Image | None:
+    """主题卡左上角的品牌图；缺失时设置页回退到单色图标。"""
+    return load_theme_image(theme.get('brand_icon'))
+
+
 def theme_log_image(theme: dict[str, str]) -> Image.Image | None:
     return load_theme_image(theme.get('log_image'))

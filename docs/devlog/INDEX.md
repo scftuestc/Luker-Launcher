@@ -4,7 +4,7 @@
 
 ## 1. DEV 条目索引
 
-### 已归档条目（48 条）
+### 已归档条目（56 条）
 
 | DEV | 日期 | 原分册 | 提交/范围 | 状态 | 摘要 | 详情（新卷） |
 |---|---|---|---|---|---|---|
@@ -59,24 +59,26 @@
 | DEV-20261201-03 | 2026-12-01 | 05 | `8e66e54` | 已完成 | TODO-13：Lifecycle 对话框由组合根注入；补架构约束 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-03) |
 | DEV-20261201-04 | 2026-12-01 | 05 | `2533430..ccd8eae` | 已完成 | 日志/立绘去多余边界；滑块限长与拖动适配；主题换色 64ms；更名万象白 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-04) |
 | DEV-20261201-05 | 2026-12-01 | 05 | `6b6c0d7` | 已完成 | 滚动条改为 6px 细条、3px 圆角，滑块上限缩短至 64px | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-05) |
+| DEV-20261201-06 | 2026-12-01 | 06 | 见 Git | 已完成 | 8 条已完成 DEV 迁入 archive/05；定位主题切换残留边框原因 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261201-06) |
+| DEV-20261201-07 | 2026-12-01 | 06 | 见 Git | 已完成 | 设置页换色刷新滚动容器背景；关闭 OPEN-13 素材授权 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261201-07) |
+| DEV-20261201-08 | 2026-12-01 | 06 | 见 Git | 已完成 | 同步 24 个本地提交到 origin/ai-gijika | [06](archive/06-material-redesign-2026-12-04.md#dev-20261201-08) |
+| DEV-20261204-01 | 2026-12-04 | 06 | 见 Git | 已完成 | 新建 new-ui 分支；登记 Material 方案 B 的 TODO-16…28 与取舍 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-01) |
+| DEV-20261204-02 | 2026-12-04 | 06 | 见 Git | 已完成 | TODO-16…20：Material 令牌、主题海拔、Pillow 阴影层与 ADR-16 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-02) |
+| DEV-20261204-03 | 2026-12-04 | 06 | 见 Git | 已完成 | TODO-21…26：主窗口/设置页/按钮/对话框/托盘接入 Material | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-03) |
+| DEV-20261204-04 | 2026-12-04 | 06 | 见 Git | 已完成 | TODO-27：compact E4/tonal 海拔、24 场景截图矩阵、交互冒烟与验收 exe | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-04) |
+| DEV-20261204-05 | 2026-12-04 | 06 | 见 Git | 已完成 | 根据业务与 UI 审查登记 TODO-29…34；减弱动效先验证，截图先人工验收 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-05) |
 
-### 当前条目（未归档，13 条）
+### 当前条目（未归档，7 条）
 
 | DEV | 日期 | 类型 | 状态 | 证据 | 摘要 | 详情 |
 |---|---|---|---|---|---|---|
-| DEV-20261201-06 | 2026-12-01 | docs | 已完成 | [已验证] | 8 条已完成 DEV 迁入 archive/05；定位主题切换残留边框原因 | [current.md](current.md#dev-20261201-06) |
-| DEV-20261201-07 | 2026-12-01 | fix | 已完成 | [已验证] | 设置页换色刷新滚动容器背景；关闭 OPEN-13 素材授权 | [current.md](current.md#dev-20261201-07) |
-| DEV-20261201-08 | 2026-12-01 | chore | 已完成 | [已验证] | 同步 24 个本地提交到 origin/ai-gijika | [current.md](current.md#dev-20261201-08) |
-| DEV-20261204-01 | 2026-12-04 | docs | 已完成 | [已验证] | 新建 new-ui 分支；登记 Material 方案 B 的 TODO-16…28 与取舍 | [current.md](current.md#dev-20261204-01) |
-| DEV-20261204-02 | 2026-12-04 | feat | 已完成 | [已验证] | TODO-16…20：Material 令牌、主题海拔、Pillow 阴影层与 ADR-16 | [current.md](current.md#dev-20261204-02) |
-| DEV-20261204-03 | 2026-12-04 | feat | 已完成 | [已验证] | TODO-21…26：主窗口/设置页/按钮/对话框/托盘接入 Material | [current.md](current.md#dev-20261204-03) |
-| DEV-20261204-04 | 2026-12-04 | fix | 已完成 | [已验证] | TODO-27：compact E4/tonal 海拔、24 场景截图矩阵、交互冒烟与验收 exe | [current.md](current.md#dev-20261204-04) |
-| DEV-20261204-05 | 2026-12-04 | docs | 已完成 | [已验证] | 根据业务与 UI 审查登记 TODO-29…34；减弱动效先验证，截图先人工验收 | [current.md](current.md#dev-20261204-05) |
 | DEV-20261205-01 | 2026-12-05 | fix | 已完成 | [已验证] | TODO-29/30：更新失败安全恢复、依赖状态阻止坏启动；主题换色保持按钮焦点环 | [current.md](current.md#dev-20261205-01) |
 | DEV-20261205-02 | 2026-12-05 | docs | 已完成 | [已验证] | TODO-31：五张代表场景截图逐张通过；本地设计稿忽略 | [current.md](current.md#dev-20261205-02) |
 | DEV-20261205-03 | 2026-12-05 | fix | 已完成 | [已验证] | TODO-33/34：按钮样式登记和路径重启就绪重置各一次 | [current.md](current.md#dev-20261205-03) |
 | DEV-20261205-04 | 2026-12-05 | docs | 已完成 | [已验证] | TODO-32：Windows 动画开关实测；应用动效仍播放，未改实现 | [current.md](current.md#dev-20261205-04) |
 | DEV-20261205-05 | 2026-12-05 | docs | 已完成 | [已验证] | TODO-28：Material 界面交付收尾，验收产物仅本地保留 | [current.md](current.md#dev-20261205-05) |
+| DEV-20261206-01 | 2026-12-06 | docs | 已完成 | [已验证] | 归档 Material 日志与已完成 TODO；新增 archive/06 并精简当前窗口 | [current.md](current.md#dev-20261206-01) |
+| DEV-20261206-02 | 2026-12-06 | feat | 已完成 | [已验证] | 设置页主题卡改用 Claude/DeepSeek/Gemini/OpenAI 品牌图标 | [current.md](current.md#dev-20261206-02) |
 
 ## 2. 版本坐标
 

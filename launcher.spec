@@ -8,8 +8,12 @@ a = Analysis(
         ('icon.ico', '.'),  # 包含图标文件
         ('luker_launcher/assets/deepseek/card.png', 'luker_launcher/assets/deepseek'),
         ('luker_launcher/assets/deepseek/character.png', 'luker_launcher/assets/deepseek'),
+        ('luker_launcher/assets/deepseek/icon.png', 'luker_launcher/assets/deepseek'),
         ('luker_launcher/assets/claude/card.png', 'luker_launcher/assets/claude'),
         ('luker_launcher/assets/claude/character.png', 'luker_launcher/assets/claude'),
+        ('luker_launcher/assets/claude/icon.png', 'luker_launcher/assets/claude'),
+        ('luker_launcher/assets/gemini/icon.png', 'luker_launcher/assets/gemini'),
+        ('luker_launcher/assets/gpt/icon.png', 'luker_launcher/assets/gpt'),
     ],
     hiddenimports=[
         'PIL._tkinter_finder',

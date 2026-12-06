@@ -72,6 +72,7 @@ class ThemeTests(unittest.TestCase):
                 self.assertTrue(theme["name"])
                 self.assertTrue(theme["short_name"])
                 self.assertTrue(theme["icon"])
+                self.assertTrue(theme["brand_icon"])
 
     def test_invalid_theme_falls_back_to_default(self):
         colors = get_theme_colors("not-a-theme")
@@ -83,7 +84,7 @@ class ThemeTests(unittest.TestCase):
 
         self.assertEqual(tuple(colors), THEME_COLOR_KEYS)
         self.assertEqual(THEME_COLOR_KEYS, REQUIRED_COLOR_KEYS)
-        for metadata in ("name", "short_name", "icon", "card_image", "log_image"):
+        for metadata in ("name", "short_name", "icon", "brand_icon", "card_image", "log_image"):
             self.assertNotIn(metadata, colors)
 
     def test_legacy_aliases_point_to_existing_themes(self):
@@ -147,6 +148,17 @@ class ThemeTests(unittest.TestCase):
         for name, theme in PRESET_THEMES.items():
             with self.subTest(theme=name):
                 self.assertIn(theme["icon"], THEME_ICON_KINDS)
+
+    def test_brand_icons_map_to_expected_assets(self):
+        self.assertEqual(
+            {name: theme["brand_icon"] for name, theme in PRESET_THEMES.items()},
+            {
+                'keji_orange': 'luker_launcher/assets/claude/icon.png',
+                'jingfen_purple': 'luker_launcher/assets/gemini/icon.png',
+                'dagong_white': 'luker_launcher/assets/gpt/icon.png',
+                'deepseek': 'luker_launcher/assets/deepseek/icon.png',
+            },
+        )
 
     def test_unknown_theme_uses_default_blur_support(self):
         self.assertEqual(theme_supports_blur("not-a-theme"), theme_supports_blur(DEFAULT_THEME))
