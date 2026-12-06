@@ -25,10 +25,10 @@ BUNDLED_CARD_ART = {
     "gpt": GPT_CARD,
 }
 BUNDLED_CARD_ART_FADE = {
-    "claude": 0.40,
-    "deepseek": 0.40,
-    "gemini": 0.20,
-    "gpt": 0.20,
+    "claude": (0.30, "smoothstep"),
+    "deepseek": (0.30, "smoothstep"),
+    "gemini": (0.30, "smoothstep"),
+    "gpt": (0.20, "linear"),
 }
 
 BUNDLED_BRAND_ICONS = {
@@ -154,27 +154,32 @@ class ThemeAssetTests(unittest.TestCase):
                 self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
 
     def test_card_art_fades_out_only_at_bottom(self):
-        """克己橙/无忧蓝底部 40%、哈基紫/万象白底部 20% 渐隐；底边透明且带内无全不透明像素。"""
+        """克己橙/无忧蓝/哈基紫为 30% smoothstep、万象白为 20% 线性的底部渐隐；底边透明。"""
         for theme, card_path in BUNDLED_CARD_ART.items():
             with self.subTest(theme=theme):
                 card = theme_assets.load_theme_image(card_path)
                 self.assertIsNotNone(card)
                 alpha = card.getchannel("A")
                 width, height = card.size
-                fade = max(1, round(height * BUNDLED_CARD_ART_FADE[theme]))
+                fraction, curve = BUNDLED_CARD_ART_FADE[theme]
+                fade = max(1, round(height * fraction))
+                inner = max(1, round(fade * 0.10))
 
                 self.assertEqual(alpha.crop((0, height - 1, width, height)).getextrema()[1], 0)
 
-                band = alpha.crop((0, height - fade, width, height))
-                self.assertLess(band.getextrema()[1], 255)
-
-                # 渐隐起点前一行为原图不透明度；起点后一行开始衰减。
+                # 渐隐起点前一行为原图不透明度。
                 self.assertEqual(
                     alpha.crop((0, height - fade - 1, width, height - fade)).getextrema()[1],
                     255,
                 )
+                # 线性首行立即衰减；smoothstep 首行仍为 255，进入带内 10% 后不再有全不透明像素。
+                start_row = alpha.crop((0, height - fade, width, height - fade + 1)).getextrema()[1]
+                if curve == "linear":
+                    self.assertLess(start_row, 255)
+                else:
+                    self.assertEqual(start_row, 255)
                 self.assertLess(
-                    alpha.crop((0, height - fade, width, height - fade + 1)).getextrema()[1],
+                    alpha.crop((0, height - fade + inner, width, height)).getextrema()[1],
                     255,
                 )
 
@@ -194,7 +199,8 @@ class ThemeAssetTests(unittest.TestCase):
                 alpha = card.getchannel("A")
                 width, height = card.size
                 margin = max(1, round(width * 0.05))
-                fade = max(1, round(height * BUNDLED_CARD_ART_FADE[theme]))
+                fraction, _curve = BUNDLED_CARD_ART_FADE[theme]
+                fade = max(1, round(height * fraction))
                 side_height = height - fade
 
                 self.assertGreaterEqual(
@@ -204,12 +210,9 @@ class ThemeAssetTests(unittest.TestCase):
                     ("left", (0, 0, margin, side_height)),
                     ("right", (width - margin, 0, width, side_height)),
                 ):
-                    maximum = alpha.crop(box).getextrema()[1]
-                    if maximum == 0:
-                        # 该侧边在底部渐隐带以上没有立绘像素，无法从成品反证；
-                        # 顶部带仍可捕获“四边 5% 掩码”回归。
-                        continue
-                    self.assertGreaterEqual(maximum, 251, f"{theme} {label}")
+                    self.assertGreaterEqual(
+                        alpha.crop(box).getextrema()[1], 251, f"{theme} {label}"
+                    )
 
     def test_character_art_has_rounded_transparent_corners(self):
         for theme, (_card_path, character_path) in BUNDLED_THEME_ASSETS.items():
