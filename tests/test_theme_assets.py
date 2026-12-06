@@ -148,14 +148,14 @@ class ThemeAssetTests(unittest.TestCase):
                 self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
 
     def test_card_art_fades_out_only_at_bottom(self):
-        """底部 10% 线性渐隐：底边透明、渐隐带无全不透明像素、起点在 90% 高度。"""
+        """底部 20% 线性渐隐：底边透明、渐隐带无全不透明像素、起点在 80% 高度。"""
         for theme, card_path in BUNDLED_CARD_ART.items():
             with self.subTest(theme=theme):
                 card = theme_assets.load_theme_image(card_path)
                 self.assertIsNotNone(card)
                 alpha = card.getchannel("A")
                 width, height = card.size
-                fade = max(1, round(height * 0.10))
+                fade = max(1, round(height * 0.20))
 
                 self.assertEqual(alpha.crop((0, height - 1, width, height)).getextrema()[1], 0)
 
@@ -172,10 +172,10 @@ class ThemeAssetTests(unittest.TestCase):
                     255,
                 )
 
-                # 底部 2.5% 只剩约 1/4 不透明度，防止渐隐退化成硬边或短带。
-                quarter = max(1, round(height * 0.025))
+                # 底部 5% 只剩约 1/4 不透明度，防止渐隐退化成硬边或短带。
+                fifth = max(1, round(height * 0.05))
                 self.assertLessEqual(
-                    alpha.crop((0, height - quarter, width, height)).getextrema()[1],
+                    alpha.crop((0, height - fifth, width, height)).getextrema()[1],
                     64,
                 )
 

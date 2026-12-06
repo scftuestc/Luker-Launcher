@@ -18,7 +18,7 @@
 | 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()`、`contrast_ratio()`、`readable_text_color()` | 渐变只用颜色副本，不自行解析 hex；语义色文字用可读变体 |
 | 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`theme_elevation_mode()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃；浅色不透明=shadow，其余=tonal |
 | 主题样式注册 / 换色过渡 | `ui/theme_styles.py` / `ThemeStyleRegistry`、`ThemeTransition` | 按视图持有；配置只广播颜色，不导入 UI；控件原地更新 |
-| 主题图片 | `ui/theme_assets.py` / `theme_brand_icon()`、`theme_card_image()`、`theme_log_image()` | 品牌图标为透明 PNG，设置页主题卡优先使用；四张卡图均为 1024×1024 RGBA、仅底部 10% 渐隐；缺失回退单色 `theme_icon` / `None`；`theme_log_image()` 保留，四套主题当前未声明 `log_image` |
+| 主题图片 | `ui/theme_assets.py` / `theme_brand_icon()`、`theme_card_image()`、`theme_log_image()` | 品牌图标为透明 PNG，设置页主题卡优先使用；四张卡图均为 1024×1024 RGBA、仅底部 20% 渐隐；缺失回退单色 `theme_icon` / `None`；`theme_log_image()` 保留，四套主题当前未声明 `log_image` |
 | 海拔阴影 | `ui/elevation.py` / `ShadowLayer`、`ElevatedSurface`、`tonal_surface_color()` | 外层预留阴影边距，子控件放进 `content`；主题卡用 `compact_shadow` 的 E4（单边 16px）；深色/毛玻璃用 E2/E4/E8 tonal 色阶，不叠黑阴影 |
 | 程序 / 资源路径 | `paths.py` / `get_app_dir()`、`resource_path()` | 打包资源在 `_MEIPASS` |
 | 视觉令牌 | `ui/tokens.py` | 尺寸、字号、圆角、动效优先复用；Material 8dp/4px/250ms/E1-E8 已登记 |
