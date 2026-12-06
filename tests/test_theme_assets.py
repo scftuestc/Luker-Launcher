@@ -164,6 +164,40 @@ class ThemeAssetTests(unittest.TestCase):
                     self.assertLessEqual(alpha.getpixel(point), 16, point)
                 self.assertGreater(alpha.getpixel((width // 2, height // 2)), 200)
 
+    def test_card_art_has_gradual_outer_edge(self):
+        """外圈 2.5% 不应出现全不透明像素，避免 5% 渐隐退化成硬边。"""
+        for theme, path in BUNDLED_CARD_ART.items():
+            with self.subTest(theme=theme):
+                card = theme_assets.load_theme_image(path)
+                self.assertIsNotNone(card)
+                alpha = card.getchannel("A")
+                width, height = card.size
+                margin = max(1, round(width * 0.025))
+
+                for offset in range(margin):
+                    self.assertLess(
+                        alpha.crop((offset, 0, offset + 1, height)).getextrema()[1],
+                        255,
+                        f"{theme} left x={offset}",
+                    )
+                    self.assertLess(
+                        alpha.crop((width - 1 - offset, 0, width - offset, height)).getextrema()[1],
+                        255,
+                        f"{theme} right x={offset}",
+                    )
+                    self.assertLess(
+                        alpha.crop((0, offset, width, offset + 1)).getextrema()[1],
+                        255,
+                        f"{theme} top y={offset}",
+                    )
+                    self.assertLess(
+                        alpha.crop((0, height - 1 - offset, width, height - offset)).getextrema()[
+                            1
+                        ],
+                        255,
+                        f"{theme} bottom y={offset}",
+                    )
+
     def test_character_art_has_rounded_transparent_corners(self):
         for theme, (_card_path, character_path) in BUNDLED_THEME_ASSETS.items():
             with self.subTest(theme=theme):
