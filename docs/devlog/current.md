@@ -53,4 +53,18 @@
 - 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
 - 风险/遗留：仅同步分支，不发布、不 bump；TODO-01 与 TODO-14 仍待确认。
 
+<a id="dev-20261207-02"></a>
+#### DEV-20261207-02 | 发布 v5.0
+
+- 日期 / 提交：2026-12-07 / 随本次 release 提交（`main`）。
+- 类型 / 状态 / 关联：release / 已完成 / TODO-01、OPEN-01。
+- 目标：完成 TODO-01，将版本提升到 5.0，并把当前 `main` 构建为可在 Release 页面直接下载的正式版本。
+- 合并：`main` 从 `fc06d38` 快进至 `ai-gijika` 的 `46c6c95`，无冲突；发布前本地 `main` 相对 `origin/main` 领先 105 个提交。
+- 改动：`APP_VERSION` 与 `version_info.txt` 更新为 `5.0` / `5.0.0.0`；README 增加 v5.0 下载、版本对比入口和三条简洁亮点。
+- 构建：PyInstaller 6.22.2 生成 `Luker-Launcher.exe`，26,605,867 bytes，FileVersion/ProductVersion 均为 5.0.0.0，SHA-256 `6ab93b26bf69cb251ece45fe7c42bcf56c3971812c0fd3c03a033432d7d82ed1`。
+- 验证：隔离目录 + 假 Luker 启动 10 秒，HTTP 200、日志出现 `Luker Launcher v5.0 启动`、无 traceback；退出后 1803 端口释放。
+- 发布：签名标签 `v5.0` 推送后发布 GitHub Release，上传 `Luker-Launcher.exe`；说明包含 [v4.0 → v5.0 对比](https://github.com/scftuestc/Luker-Launcher/compare/v4.0...v5.0) 入口。
+- 验证：`check.bat` 通过（869 tests / 74%）；`python docs/tools/check_docs.py` 通过。
+- 风险/遗留：TODO-14 待产品确认；exe 未做代码签名，Windows SmartScreen 可能提示；125%/150% 实机验收留待发布后补做。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
