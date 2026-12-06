@@ -11,10 +11,18 @@ DEEPSEEK_CARD = "luker_launcher/assets/deepseek/card.png"
 DEEPSEEK_CHARACTER = "luker_launcher/assets/deepseek/character.png"
 CLAUDE_CARD = "luker_launcher/assets/claude/card.png"
 CLAUDE_CHARACTER = "luker_launcher/assets/claude/character.png"
+GEMINI_CARD = "luker_launcher/assets/gemini/card.png"
+GPT_CARD = "luker_launcher/assets/gpt/card.png"
 
 BUNDLED_THEME_ASSETS = {
     "deepseek": (DEEPSEEK_CARD, DEEPSEEK_CHARACTER),
     "claude": (CLAUDE_CARD, CLAUDE_CHARACTER),
+}
+BUNDLED_CARD_ART = {
+    "deepseek": DEEPSEEK_CARD,
+    "claude": CLAUDE_CARD,
+    "gemini": GEMINI_CARD,
+    "gpt": GPT_CARD,
 }
 
 BUNDLED_BRAND_ICONS = {
@@ -130,8 +138,17 @@ class ThemeAssetTests(unittest.TestCase):
                 self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
                 self.assertGreaterEqual(character.getchannel("A").getextrema()[1], 200)
 
+    def test_all_bundled_card_art_is_square_rgba(self):
+        for theme, path in BUNDLED_CARD_ART.items():
+            with self.subTest(theme=theme):
+                card = theme_assets.load_theme_image(path)
+                self.assertIsNotNone(card)
+                self.assertEqual(card.size, (1024, 1024))
+                self.assertEqual(card.mode, "RGBA")
+                self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
+
     def test_card_art_fades_out_on_all_four_edges(self):
-        for theme, (card_path, _character_path) in BUNDLED_THEME_ASSETS.items():
+        for theme, card_path in BUNDLED_CARD_ART.items():
             with self.subTest(theme=theme):
                 card = theme_assets.load_theme_image(card_path)
                 self.assertIsNotNone(card)

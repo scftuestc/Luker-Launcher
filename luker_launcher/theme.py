@@ -61,10 +61,11 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'info': '#38bdf8',
     },
     'jingfen_purple': {
-        'name': '精分紫',
-        'short_name': '精分紫',
+        'name': '哈基紫',
+        'short_name': '哈基紫',
         'icon': 'moon',
         'brand_icon': 'luker_launcher/assets/gemini/icon.png',
+        'card_image': 'luker_launcher/assets/gemini/card.png',
         'bg': '#13111c',
         'card': '#1a1625',
         'card_hover': '#252131',
@@ -84,6 +85,7 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'short_name': '万象白',
         'icon': 'cloud',
         'brand_icon': 'luker_launcher/assets/gpt/icon.png',
+        'card_image': 'luker_launcher/assets/gpt/card.png',
         'bg': '#aeb3b9',
         'card': '#c9ced3',
         'card_hover': '#bcc2c8',
@@ -133,7 +135,7 @@ def theme_supports_blur(name: str) -> bool:
 
 
 # 旧版本保存的主题 ID -> 当前 ID；读取配置时迁移。
-# 已删除的森林/玫瑰统一回落到精分紫。
+# 已删除的森林/玫瑰统一回落到哈基紫。
 LEGACY_THEME_ALIASES: dict[str, str] = {
     'ocean_cyan': 'deepseek',
     'deep_blue': 'keji_orange',

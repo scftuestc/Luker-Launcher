@@ -54,7 +54,7 @@ class ThemeTests(unittest.TestCase):
             {name: (theme['name'], theme['short_name']) for name, theme in PRESET_THEMES.items()},
             {
                 'keji_orange': ('克己橙', '克己橙'),
-                'jingfen_purple': ('精分紫', '精分紫'),
+                'jingfen_purple': ('哈基紫', '哈基紫'),
                 'dagong_white': ('万象白', '万象白'),
                 'deepseek': ('DeepSeek 无忧蓝', '无忧蓝'),
             },
@@ -114,14 +114,15 @@ class ThemeTests(unittest.TestCase):
             with self.subTest(legacy=legacy):
                 self.assertEqual(LEGACY_THEME_ALIASES[legacy], "jingfen_purple")
 
-    def test_keji_orange_and_deepseek_keep_theme_card_art(self):
+    def test_all_themes_declare_theme_card_art(self):
         self.assertEqual(
-            PRESET_THEMES["keji_orange"]["card_image"],
-            "luker_launcher/assets/claude/card.png",
-        )
-        self.assertEqual(
-            PRESET_THEMES["deepseek"]["card_image"],
-            "luker_launcher/assets/deepseek/card.png",
+            {name: theme["card_image"] for name, theme in PRESET_THEMES.items()},
+            {
+                "keji_orange": "luker_launcher/assets/claude/card.png",
+                "jingfen_purple": "luker_launcher/assets/gemini/card.png",
+                "dagong_white": "luker_launcher/assets/gpt/card.png",
+                "deepseek": "luker_launcher/assets/deepseek/card.png",
+            },
         )
 
     def test_no_theme_declares_log_art(self):

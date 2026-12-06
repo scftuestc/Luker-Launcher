@@ -50,7 +50,9 @@ class PackagingTests(unittest.TestCase):
             ("luker_launcher/assets/claude/card.png", "luker_launcher/assets/claude"),
             ("luker_launcher/assets/claude/character.png", "luker_launcher/assets/claude"),
             ("luker_launcher/assets/claude/icon.png", "luker_launcher/assets/claude"),
+            ("luker_launcher/assets/gemini/card.png", "luker_launcher/assets/gemini"),
             ("luker_launcher/assets/gemini/icon.png", "luker_launcher/assets/gemini"),
+            ("luker_launcher/assets/gpt/card.png", "luker_launcher/assets/gpt"),
             ("luker_launcher/assets/gpt/icon.png", "luker_launcher/assets/gpt"),
         ):
             self.assertIn((source, target), datas)
