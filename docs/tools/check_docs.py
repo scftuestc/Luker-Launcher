@@ -43,6 +43,7 @@ REQUIRED = [
     ARCHIVE / "04-theme-art-acceptance-2026-11-29.md",
     ARCHIVE / "05-ui-modernization-and-refactor-2026-12-01.md",
     ARCHIVE / "06-material-redesign-2026-12-04.md",
+    ARCHIVE / "07-material-delivery-2026-12-05.md",
 ]
 
 ARCHIVE_COUNTS = {
@@ -52,6 +53,7 @@ ARCHIVE_COUNTS = {
     "04-theme-art-acceptance-2026-11-29.md": 5,
     "05-ui-modernization-and-refactor-2026-12-01.md": 8,
     "06-material-redesign-2026-12-04.md": 8,
+    "07-material-delivery-2026-12-05.md": 5,
 }
 DEV_RE = r"DEV-\d{8}-\d{2}"
 
