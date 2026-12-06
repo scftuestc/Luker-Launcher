@@ -1,16 +1,16 @@
 # 当前状态与行动队列
 
-> 事实截止：2026-12-06。本文件只记录当前事实与活跃 OPEN/TODO；稳定知识查 [`handbook/`](../handbook/README.md)，完成记录查 [`INDEX.md`](INDEX.md)。
+> 事实截止：2026-12-07。本文件只记录当前事实与活跃 OPEN/TODO；稳定知识查 [`handbook/`](../handbook/README.md)，完成记录查 [`INDEX.md`](INDEX.md)。
 
 ## 1. 当前事实
 
-- **分支**：当前 `ai-gijika`；`ui-select` 已快进并入并保留在同一提交，`new-ui` 已删除。本地领先 `origin/ai-gijika` 18 个提交，未推送。
+- **分支**：当前 `ai-gijika`；`ui-select` 与 `new-ui` 均已删除。本次非强制推送后，本地 HEAD 与 `origin/ai-gijika` 同步。
 - **质量**：869 tests / 74% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 4.0`。
-- **最近完成**：完成文档台账精简与编号/定位修正。证据见 [`DEV-20261206-21`](current.md#dev-20261206-21)。
+- **最近完成**：移除已合并的 `ui-select` 并将 `ai-gijika` 同步到远程；文档台账已收敛。证据见 [`DEV-20261207-01`](current.md#dev-20261207-01)、[`DEV-20261206-21`](current.md#dev-20261206-21)。
 - **当前阻塞**：TODO-01 发布 4.1 与 TODO-14 系统明暗跟随仍需用户确认；卡图仅做 100% 截图，真实 125%/150% 复核留待发布验收。卡图最终规格见 `DEV-20261206-16`…`DEV-20261206-19`。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。日志立绘当前不启用，资产与渲染代码保留。
 - **工作区**：`UI Design/` 由 `.gitignore` 忽略；`launcher_config.json` 不得用于测试。验收 exe 仅保留在本地，不作为发布产物。
-- **下一条日志**：`DEV-20261206-22`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261207-02`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 

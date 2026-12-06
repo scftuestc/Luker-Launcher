@@ -7,7 +7,7 @@
 > **写作规范**：[`README.md`](README.md)（ID、词表、模板、轮转）
 > **条目索引**：[`INDEX.md`](INDEX.md)
 > **历史归档**：[`archive/README.md`](archive/README.md)
-> **事实截止**：2026-12-06
+> **事实截止**：2026-12-07
 >
 > 本文件只保留尚未归档的 `DEV` 条目；已归档条目与分册范围见 [`INDEX.md`](INDEX.md)、[`archive/README.md`](archive/README.md)。
 > 历史 `§N` 对照见 [`../README.md#legacy-numbering`](../README.md#legacy-numbering)。
@@ -41,5 +41,16 @@
 - 校验：`check_docs.py` 的归档必需文件由 `ARCHIVE_COUNTS` 单源生成，新增追加点位置、同日连续编号及 OPEN/TODO 下一号防退化检查。
 - 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
 - 风险/遗留：未改写任何冻结归档正文；历史快照保留当时语境。TODO-01 与 TODO-14 仍待确认。
+
+<a id="dev-20261207-01"></a>
+#### DEV-20261207-01 | 移除 ui-select 并同步远程 ai-gijika
+
+- 日期 / 提交：2026-12-07 / 随本次 docs 提交推送至 `origin/ai-gijika`。
+- 类型 / 状态 / 关联：chore / 已完成 / 分支收口、远程同步。
+- 目标：在确认无独有提交后删除已合并的 `ui-select`，并把当前 `ai-gijika` 安全推送到远程。
+- 改动：`git fetch origin --prune` 后确认 `origin/ai-gijika` 是 HEAD 祖先且无远程新提交；`ui-select` 是 HEAD 祖先、无远程同名分支，使用非强制 `git branch -d ui-select` 删除。
+- 推送：`git push origin ai-gijika` 非强制快进更新远程，推送 20 个积压提交；本地 HEAD 与 `origin/ai-gijika` 一致，未推送标签。
+- 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
+- 风险/遗留：仅同步分支，不发布、不 bump；TODO-01 与 TODO-14 仍待确认。
 
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->

@@ -80,10 +80,16 @@ def check_control(current: str, status: str) -> str | None:
         return "current.md has no DEV entries"
     if len(ids) != len(set(ids)):
         return "duplicate DEV IDs in current.md"
-    if len({dev_id[4:12] for dev_id in ids}) != 1:
-        return "current.md must contain entries from only one date"
     numbers = [int(dev_id[-2:]) for dev_id in ids]
-    if any(current != previous + 1 for previous, current in pairwise(numbers)):
+    dates = [dev_id[4:12] for dev_id in ids]
+    if any(later < earlier for earlier, later in pairwise(dates)):
+        return "current.md DEV dates must be nondecreasing"
+    if any(
+        later_date == earlier_date and current != previous + 1
+        for (earlier_date, previous), (later_date, current) in pairwise(
+            zip(dates, numbers, strict=True)
+        )
+    ):
         return "current.md DEV sequence must be consecutive within one day"
     next_id = re.search(rf"\*\*下一条日志\*\*：`({DEV_RE})`", status)
     if next_id is None:
