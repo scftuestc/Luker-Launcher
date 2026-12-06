@@ -4,7 +4,7 @@
 
 ## 1. DEV 条目索引
 
-### 已归档条目（61 条）
+### 已归档条目（71 条）
 
 | DEV | 日期 | 原分册 | 提交/范围 | 状态 | 摘要 | 详情（新卷） |
 |---|---|---|---|---|---|---|
@@ -72,21 +72,22 @@
 | DEV-20261205-03 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-33/34：按钮样式登记和路径重启就绪重置各一次 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-03) |
 | DEV-20261205-04 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-32：Windows 动画开关实测；应用动效仍播放，未改实现 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-04) |
 | DEV-20261205-05 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-28：Material 界面交付收尾，验收产物仅本地保留 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-05) |
+| DEV-20261206-01 | 2026-12-06 | 08 | 见 Git | 已完成 | 归档 Material 日志与已完成 TODO；新增 archive/06 并精简当前窗口 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-01) |
+| DEV-20261206-02 | 2026-12-06 | 08 | 见 Git | 已完成 | 设置页主题卡改用 Claude/DeepSeek/Gemini/OpenAI 品牌图标 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-02) |
+| DEV-20261206-03 | 2026-12-06 | 08 | 见 Git | 已完成 | 登记 TODO-35～38：长日志显示预算、滚动刷新、渲染窗口、搜索与性能验收 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-03) |
+| DEV-20261206-04 | 2026-12-06 | 08 | 见 Git | 已完成 | TODO-35/36：512 字符长日志折叠与原文导出；滚动合并且不再强制空闲刷新 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-04) |
+| DEV-20261206-05 | 2026-12-06 | 08 | 见 Git | 已完成 | TODO-37/38：有界显示窗口、稳定 ID、历史阅读、增量搜索与跨窗口定位 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-05) |
+| DEV-20261206-06 | 2026-12-06 | 08 | 见 Git | 已完成 | 归档 12-05 交付日志与已完成 TODO；新增 archive/07 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-06) |
+| DEV-20261206-07 | 2026-12-06 | 08 | 见 Git | 已完成 | 删除 new-ui、新建 ui-select；克己橙/无忧蓝日志立绘下线，四主题日志区统一全宽 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-07) |
+| DEV-20261206-08 | 2026-12-06 | 08 | 见 Git | 已完成 | 万象白/哈基紫新增设置页立绘；四卡图统一 1024px 与四边渐隐；精分紫更名哈基紫 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-08) |
+| DEV-20261206-09 | 2026-12-06 | 08 | 见 Git | 已完成 | 哈基紫主题 ID 改为 haji_purple；未发布旧 ID 不保留兼容别名 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-09) |
+| DEV-20261206-10 | 2026-12-06 | 08 | 见 Git | 已完成 | 关闭 OPEN-11；当前 HEAD 完整打包、资源哈希和隔离启动通过，关闭 OPEN-03 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-10) |
 
-### 当前条目（未归档，10 条）
+### 当前条目（未归档，1 条）
 
 | DEV | 日期 | 类型 | 状态 | 证据 | 摘要 | 详情 |
 |---|---|---|---|---|---|---|
-| DEV-20261206-01 | 2026-12-06 | docs | 已完成 | [已验证] | 归档 Material 日志与已完成 TODO；新增 archive/06 并精简当前窗口 | [current.md](current.md#dev-20261206-01) |
-| DEV-20261206-02 | 2026-12-06 | feat | 已完成 | [已验证] | 设置页主题卡改用 Claude/DeepSeek/Gemini/OpenAI 品牌图标 | [current.md](current.md#dev-20261206-02) |
-| DEV-20261206-03 | 2026-12-06 | docs | 已完成 | [已验证] | 登记 TODO-35～38：长日志显示预算、滚动刷新、渲染窗口、搜索与性能验收 | [current.md](current.md#dev-20261206-03) |
-| DEV-20261206-04 | 2026-12-06 | fix | 已完成 | [已验证] | TODO-35/36：512 字符长日志折叠与原文导出；滚动合并且不再强制空闲刷新 | [current.md](current.md#dev-20261206-04) |
-| DEV-20261206-05 | 2026-12-06 | perf | 已完成 | [已验证] | TODO-37/38：有界显示窗口、稳定 ID、历史阅读、增量搜索与跨窗口定位 | [current.md](current.md#dev-20261206-05) |
-| DEV-20261206-06 | 2026-12-06 | docs | 已完成 | [已验证] | 归档 12-05 交付日志与已完成 TODO；新增 archive/07 | [current.md](current.md#dev-20261206-06) |
-| DEV-20261206-07 | 2026-12-06 | feat | 已完成 | [已验证] | 删除 new-ui、新建 ui-select；克己橙/无忧蓝日志立绘下线，四主题日志区统一全宽 | [current.md](current.md#dev-20261206-07) |
-| DEV-20261206-08 | 2026-12-06 | feat | 已完成 | [已验证] | 万象白/哈基紫新增设置页立绘；四卡图统一 1024px 与四边渐隐；精分紫更名哈基紫 | [current.md](current.md#dev-20261206-08) |
-| DEV-20261206-09 | 2026-12-06 | refactor | 已完成 | [已验证] | 哈基紫主题 ID 改为 haji_purple；未发布旧 ID 不保留兼容别名 | [current.md](current.md#dev-20261206-09) |
-| DEV-20261206-10 | 2026-12-06 | 验证 | 已完成 | [已验证] | 关闭 OPEN-11；当前 HEAD 完整打包、资源哈希和隔离启动通过，关闭 OPEN-03 | [current.md](current.md#dev-20261206-10) |
+| DEV-20261206-11 | 2026-12-06 | docs | 已完成 | [已验证] | 归档 12-06 的 10 条 DEV 与已完成 TODO 台账；新增 archive/08 | [current.md](current.md#dev-20261206-11) |
 
 ## 2. 版本坐标
 
