@@ -124,4 +124,18 @@
 - 验证：主题、配置、设置页共 129 项定向测试通过；`check.bat` 通过（**868 tests / 74%**），`python docs/tools/check_docs.py` 通过。
 - 风险/遗留：手工配置若仍写 `jingfen_purple`，会按未知主题回退克己橙，不自动改写文件；用户已明确未发布且无用户，接受此行为。未修改真实 `launcher_config.json`，未 bump、未构建、未推送。
 
+<a id="dev-20261206-10"></a>
+#### DEV-20261206-10 | 关闭 OPEN-11 并完成 OPEN-03 打包验证
+
+- 日期 / 提交：2026-12-06 / 随本次 docs 提交（`ui-select`）。
+- 类型 / 状态 / 关联：验证 / 已完成 / OPEN-03、OPEN-11。
+- 目标：关闭已缓解的托盘退出风险；按发布检查完整构建当前 HEAD，验证资源归档与隔离启动后关闭 OPEN-03。
+- 改动：无生产代码变更；`STATUS.md` 删除 OPEN-03/OPEN-11 活跃行，补充关闭依据；INDEX 增加本条导航。
+- OPEN-11：`stop()` 已有 `WM_CLOSE`→`WM_QUIT`→2 秒 join 降级；`TrayStopTests` 覆盖正常、降级和双失败保留线程状态；消息线程为 daemon，退出清理另有 `shutdown()` 兜底。双失败只会短暂残留托盘图标，不阻塞启动器退出。
+- OPEN-03：PyInstaller 6.22.2 对当前 HEAD 执行与 `build.bat` 等价的 spec 构建（dist/work 指向临时目录，未覆盖根目录 exe），退出码 0；exe 26,472,275 bytes，FileVersion/ProductVersion 均为 4.0.0.0。
+- 资源验证：归档共 998 entries；四主题 10 个 PNG 全部存在，逐文件 SHA-256 与源文件一致；构建警告仅包含常见可选跨平台模块缺失，无项目资源告警。
+- 启动验证：隔离目录 + 假 Luker（`node server.js`，端口 1801）启动 9 秒，exe 与 node 子进程存活、HTTP 200、窗口 `Luker 日志` 已创建、`launcher.log` 无 traceback/资源错误；清理后无 Luker-Launcher/node 残留。
+- 验证：`check.bat` 通过（**868 tests / 74%**），`python docs/tools/check_docs.py` 通过。
+- 风险/遗留：完整构建仍未加入 `check.bat`，继续作为发布前人工检查；OPEN-11 极端路径仍靠代码和单元测试而非真实故障注入。未 bump、未构建到仓库根目录、未打标签、未推送。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->
