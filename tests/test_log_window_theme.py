@@ -279,6 +279,12 @@ class LogScrollTests(unittest.TestCase):
         bar = FakeScrollbar()
         window._log_scrollbar = bar
         window._log_scrollbar_shown = False
+        window._log_scroll_job = None
+        window._log_scroll_range = None
+        window.after_idle = lambda callback: (
+            bar.calls.append(('schedule', callback)),
+            'scroll-job',
+        )[1]
         return window, bar
 
     def test_scrollbar_visibility_follows_content_overflow(self):
@@ -290,36 +296,49 @@ class LogScrollTests(unittest.TestCase):
         window, bar = self.make_window()
 
         window._on_log_scroll('0.0', '0.6')
+        self.assertEqual(bar.calls, [('schedule', window._flush_log_scroll)])
+
+        window._flush_log_scroll()
 
         self.assertTrue(window._log_scrollbar_shown)
-        self.assertEqual(bar.calls, [('set', '0.0', '0.6'), 'grid'])
+        self.assertEqual(bar.calls[-2:], [('set', 0.0, 0.6), 'grid'])
 
     def test_all_content_visible_hides_scrollbar(self):
         window, bar = self.make_window()
         window._on_log_scroll('0.0', '0.6')
+        window._flush_log_scroll()
         bar.calls.clear()
 
         window._on_log_scroll('0.0', '1.0')
+        window._flush_log_scroll()
 
         self.assertFalse(window._log_scrollbar_shown)
-        self.assertEqual(bar.calls, [('set', '0.0', '1.0'), 'grid_remove'])
+        self.assertEqual(bar.calls[-2:], [('set', 0.0, 1.0), 'grid_remove'])
 
     def test_visible_state_does_not_repeat_grid_calls(self):
         window, bar = self.make_window()
         window._on_log_scroll('0.0', '0.6')
+        window._flush_log_scroll()
         bar.calls.clear()
 
         window._on_log_scroll('0.2', '0.8')
+        window._on_log_scroll('0.3', '0.9')
+        self.assertEqual(len([call for call in bar.calls if call[0] == 'schedule']), 1)
+        window._flush_log_scroll()
 
-        self.assertEqual(bar.calls, [('set', '0.2', '0.8')])
+        self.assertEqual(bar.calls[-1], ('set', 0.3, 0.9))
+        self.assertIsNone(window._log_scroll_job)
+        self.assertIsNone(window._log_scroll_range)
 
     def test_invalid_fraction_is_ignored(self):
         window, bar = self.make_window()
 
         window._on_log_scroll('bad', '1.0')
 
-        self.assertEqual(bar.calls, [('set', 'bad', '1.0')])
+        self.assertEqual(bar.calls, [])
         self.assertFalse(window._log_scrollbar_shown)
+        self.assertIsNone(window._log_scroll_job)
+        self.assertIsNone(window._log_scroll_range)
 
 
 class ThemeBindingTests(unittest.TestCase):

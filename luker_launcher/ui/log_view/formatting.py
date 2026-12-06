@@ -36,6 +36,15 @@ def truncate_log_text(text: str, limit: int = 56) -> str:
     return compact[: max(1, limit - 1)].rstrip() + "…"
 
 
+def fold_long_log_text(text: str, limit: int = 512) -> tuple[str, int, bool]:
+    """限制单条日志的 Text 渲染长度，原文由存储层保留。"""
+    if len(text) <= limit:
+        return text, len(text), False
+    omitted = len(text) - limit
+    preview = f'{text[:limit]} … [此条日志过长，已折叠 {omitted:,} 字符；请查看原文]'
+    return preview, len(text), True
+
+
 def error_banner_colors(colors: dict[str, str]) -> dict[str, str]:
     """错误横幅的混合底色和描边；文字色由绑定单独处理。"""
     return {

@@ -5,6 +5,8 @@ import logging
 import math
 import tkinter as tk
 from collections.abc import Callable, Sequence
+from pathlib import Path
+from tkinter import filedialog, messagebox
 from types import TracebackType
 
 import customtkinter as ctk
@@ -212,6 +214,9 @@ class LogWindow(ctk.CTk):
         self._replaying = False
         self._overlay_job: str | None = None
         self._error_reveal_job: str | None = None
+        self._log_scroll_job: str | None = None
+        self._log_scroll_range: tuple[float, float] | None = None
+        self._full_log: LogEntry | None = None
 
         self._character_source: Image.Image | None = None
         self._character_display_size: tuple[int, int] | None = None
@@ -403,6 +408,12 @@ class LogWindow(ctk.CTk):
         if fade is not None:
             fade.cancel()
         self._cancel_overlay_job()
+        scroll_job = self.__dict__.get('_log_scroll_job')
+        if scroll_job is not None:
+            self._cancel_after_job(scroll_job)
+            self._log_scroll_job = None
+        self._log_scroll_range = None
+        self._full_log = None
         reveal_job = self.__dict__.get('_error_reveal_job')
         if reveal_job is not None:
             self._cancel_after_job(reveal_job)
@@ -775,6 +786,38 @@ class LogWindow(ctk.CTk):
         )
         self._character_image: ctk.CTkImage | None = None
 
+        # 折叠日志提示条只在需要时占位；原文查看不会重新展开到 Text
+        self._full_log_banner = ctk.CTkFrame(
+            self._text_panel,
+            fg_color=self.COLORS['card'],
+            corner_radius=RADIUS_MATERIAL,
+            border_width=1,
+            border_color=self.COLORS['border'],
+        )
+        self._full_log_label = ctk.CTkLabel(
+            self._full_log_banner,
+            text="",
+            font=ctk.CTkFont(family=self.UI_FONT, size=FONT_SMALL),
+            text_color=self.COLORS['text_dim'],
+            anchor="w",
+            justify="left",
+        )
+        self._full_log_label.pack(side="left", fill="x", expand=True, padx=PAD_ROW_X)
+        self._full_log_button = make_button(
+            self._full_log_banner,
+            'outline',
+            self.COLORS,
+            text="查看原文",
+            width=88,
+            height=CONTROL_HEIGHT_XS,
+            font_family=self.UI_FONT,
+            font_size=FONT_SMALL,
+            command=self._view_full_log,
+        )
+        self._full_log_button.pack(side="right", padx=(GAP_INLINE, PAD_ROW_Y))
+        self._register_button(self._full_log_button, 'outline')
+        self._bind_theme(self._full_log_label, text_color='text_dim')
+
         # 错误横幅默认不占位，出现错误时才 pack 到文本区上方
         self._error_banner = ctk.CTkFrame(
             self._text_panel,
@@ -1037,6 +1080,60 @@ class LogWindow(ctk.CTk):
         if banner is None:
             return
         banner.configure(**error_banner_colors(self.COLORS))
+        full_log_banner = self.__dict__.get('_full_log_banner')
+        if full_log_banner is not None:
+            full_log_banner.configure(
+                fg_color=self.COLORS['card'], border_color=self.COLORS['border']
+            )
+
+    def _update_full_log_banner(self) -> None:
+        """为仍在显示范围内的超长日志提供按需导出，不向 Text 展开原文。"""
+        banner = self.__dict__.get('_full_log_banner')
+        display = self.__dict__.get('_display')
+        if banner is None or display is None:
+            return
+        entry = display.last_folded_entry
+        if entry is None:
+            self._full_log = None
+            banner.pack_forget()
+            return
+        self._full_log = entry
+        self._full_log_label.configure(text=f"此条过长日志已折叠 · 原文 {len(entry.text):,} 字符")
+        self._apply_error_banner_colors()
+        if banner.winfo_manager() != "pack":
+            banner.pack(
+                fill="x",
+                padx=PAD_CARD_COMPACT,
+                pady=(PAD_CARD_COMPACT, 0),
+                before=self.log_text,
+            )
+
+    def _view_full_log(self) -> None:
+        """用户显式选择保存位置后导出完整日志，不自动写盘或打开外部程序。"""
+        entry = self._full_log
+        if entry is None:
+            return
+        filename = entry.timestamp.strftime('%Y%m%d-%H%M%S-%f')
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title="保存完整日志",
+            initialfile=f"luker-log-{filename}.txt",
+            defaultextension=".txt",
+            filetypes=[("文本文件", "*.txt")],
+        )
+        if not path:
+            return
+        target = Path(path)
+        try:
+            target.write_text(
+                f"[{entry.timestamp.isoformat(sep=' ', timespec='seconds')}] {entry.text}\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            logger.error("保存完整日志失败: %s", exc)
+            messagebox.showerror("Luker 日志", f"无法保存完整日志：\n{exc}", parent=self)
+            return
+        messagebox.showinfo("Luker 日志", f"完整日志已保存到：\n{target}", parent=self)
 
     def _reveal_last_error(self) -> None:
         index = self._display.last_error_index
@@ -1065,10 +1162,29 @@ class LogWindow(ctk.CTk):
         return ctk_adapter.get_widget_scaling(self)
 
     def _on_log_scroll(self, first: float, last: float) -> None:
-        """同步窗口最右侧的滚动条；内容未超出时收起，避免常驻空轨道。"""
-        with contextlib.suppress(tk.TclError, ValueError):
+        """同一事件周期只同步最后一次滚动位置，不强制处理 Tk 空闲布局。"""
+        try:
+            self._log_scroll_range = (float(first), float(last))
+        except (tk.TclError, TypeError, ValueError):
+            return
+        if self._log_scroll_job is not None:
+            return
+        try:
+            self._log_scroll_job = self.after_idle(self._flush_log_scroll)
+        except tk.TclError:
+            self._log_scroll_job = None
+            self._log_scroll_range = None
+
+    def _flush_log_scroll(self) -> None:
+        self._log_scroll_job = None
+        bounds = self._log_scroll_range
+        self._log_scroll_range = None
+        if bounds is None:
+            return
+        first, last = bounds
+        with contextlib.suppress(tk.TclError):
             self._log_scrollbar.set(first, last)
-            visible = scrollbar_visible(float(first), float(last))
+            visible = scrollbar_visible(first, last)
             if visible == self._log_scrollbar_shown:
                 return
             self._log_scrollbar_shown = visible
@@ -1113,11 +1229,14 @@ class LogWindow(ctk.CTk):
         tb.delete("1.0", "end")
         tb.configure(state="disabled")
         self._display.reset()
+        self._full_log = None
+        self._update_full_log_banner()
         self._update_log_state()
 
     def _add_log_lines(self, entries: Sequence[LogEntry]) -> int:
         """批量插入日志，返回被裁剪的文本行数。"""
         removed = self._display.add_entries(entries, auto_scroll=self._auto_scroll)
+        self._update_full_log_banner()
         self._update_log_state()
         return removed
 

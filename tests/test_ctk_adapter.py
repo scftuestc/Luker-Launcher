@@ -153,7 +153,7 @@ class ScrollbarAdapterTests(unittest.TestCase):
             widget._canvas.items,
             [('scrollbar_parts', 'button', 'button'), ('border_parts', 'background', 'background')],
         )
-        self.assertEqual(widget._canvas.updated, 1)
+        self.assertEqual(widget._canvas.updated, 0)
 
     def test_hover_and_colored_track_use_their_own_colors(self):
         adapter, widget = self.make_adapter()

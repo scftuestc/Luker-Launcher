@@ -182,6 +182,19 @@ class AnimationJobTests(unittest.TestCase):
         self.assertIn('fit', canceled)
         self.assertIsNone(window._character_fit_job)
 
+    def test_cancel_animation_jobs_cancels_pending_scroll_and_full_log(self):
+        window, canceled = self.make_window()
+        window._log_scroll_job = 'scroll'
+        window._log_scroll_range = (0.2, 0.8)
+        window._full_log = object()
+
+        window._cancel_animation_jobs()
+
+        self.assertIn('scroll', canceled)
+        self.assertIsNone(window._log_scroll_job)
+        self.assertIsNone(window._log_scroll_range)
+        self.assertIsNone(window._full_log)
+
     def test_destroy_cancels_jobs_stops_logs_and_unregisters_callbacks(self):
         window, canceled = self.make_window()
         window._glow_job = 'glow'

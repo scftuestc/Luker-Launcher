@@ -1,5 +1,8 @@
 import datetime
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from luker_launcher.log.store import LogEntry
 from luker_launcher.services.readiness import LukerState
@@ -56,6 +59,7 @@ class FakeDisplay:
     def __init__(self, count: int = 0, index: str | None = None) -> None:
         self.count = count
         self.last_error_index = index
+        self.last_folded_entry: LogEntry | None = None
 
 
 class FakeLogs:
@@ -86,6 +90,11 @@ class LogWindowStateTests(unittest.TestCase):
         window._error_banner = FakeBanner()
         window._error_label = FakeLabel()
         window._error_reveal_job = None
+        window._full_log_banner = FakeBanner()
+        window._full_log_label = FakeLabel()
+        window._full_log = None
+        window._log_scroll_job = None
+        window._log_scroll_range = None
         window.log_text = object()
         window.jobs: list[tuple[int, object]] = []
         window.cancelled: list[str] = []
@@ -142,9 +151,97 @@ class LogWindowStateTests(unittest.TestCase):
         window._update_log_state()
         self.assertEqual(window._error_banner.manager, "")
 
+    def test_full_log_banner_tracks_the_folded_entry_not_last_error(self):
+        old_error = LogEntry(datetime.datetime.now(), '[错误] earlier')
+        folded = LogEntry(datetime.datetime.now(), '[信息] ' + '中文🙂' * 300)
+        window = self.make_window(count=2, error=old_error)
+        window._display.last_folded_entry = folded
+
+        window._update_full_log_banner()
+
+        self.assertIs(window._full_log, folded)
+        self.assertEqual(window._full_log_banner.manager, 'pack')
+        self.assertIn(f'{len(folded.text):,}', window._full_log_label.options['text'])
+
+    def test_full_log_banner_hides_when_folded_entry_is_trimmed(self):
+        window = self.make_window(count=1)
+        window._display.last_folded_entry = LogEntry(datetime.datetime.now(), 'long')
+        window._update_full_log_banner()
+
+        window._display.last_folded_entry = None
+        window._update_full_log_banner()
+
+        self.assertIsNone(window._full_log)
+        self.assertEqual(window._full_log_banner.manager, '')
+
+    def test_full_log_is_only_written_after_user_chooses_a_path(self):
+        entry = LogEntry(
+            datetime.datetime(2026, 12, 6, 12, 0, 0),
+            '[信息] 中文🙂\ncomplete line',
+        )
+        window = self.make_window()
+        window._full_log = entry
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'complete.txt'
+            with (
+                patch(
+                    'luker_launcher.ui.log_window.filedialog.asksaveasfilename',
+                    return_value='',
+                ) as choose,
+                patch('luker_launcher.ui.log_window.messagebox.showinfo') as info,
+            ):
+                window._view_full_log()
+                self.assertFalse(target.exists())
+
+                choose.return_value = str(target)
+                window._view_full_log()
+                info.assert_called_once()
+            self.assertEqual(
+                target.read_text(encoding='utf-8'),
+                '[2026-12-06 12:00:00] [信息] 中文🙂\ncomplete line\n',
+            )
+
+    def test_full_log_write_failure_does_not_claim_success(self):
+        window = self.make_window()
+        window._full_log = LogEntry(datetime.datetime.now(), '完整日志')
+        with (
+            patch(
+                'luker_launcher.ui.log_window.filedialog.asksaveasfilename',
+                return_value='unused.txt',
+            ),
+            patch.object(Path, 'write_text', side_effect=OSError('read only')),
+            patch('luker_launcher.ui.log_window.messagebox.showerror') as error,
+            patch('luker_launcher.ui.log_window.messagebox.showinfo') as info,
+        ):
+            window._view_full_log()
+
+        error.assert_called_once()
+        info.assert_not_called()
+
+    def test_clear_reset_removes_full_log_banner(self):
+        window = self.make_window()
+        entry = LogEntry(datetime.datetime.now(), 'long')
+        window._full_log = entry
+        window._display.last_folded_entry = entry
+        text = type(
+            'Text',
+            (),
+            {
+                'configure': lambda *_args, **_kwargs: None,
+                'delete': lambda *_args: None,
+            },
+        )()
+        window.search = type('Search', (), {'reset': lambda _self: None})()
+        window._get_textbox = lambda: text
+        window._display.reset = lambda: setattr(window._display, 'last_folded_entry', None)
+
+        window._reset_log_display()
+
+        self.assertIsNone(window._full_log)
+        self.assertEqual(window._full_log_banner.manager, '')
+
     def test_replay_state_callback_updates_flag(self):
         window = self.make_window()
-
         window._on_replay_state_change(True)
         self.assertTrue(window._replaying)
         window._on_replay_state_change(False)

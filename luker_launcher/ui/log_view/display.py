@@ -11,6 +11,7 @@ import customtkinter as ctk
 from luker_launcher.log.classify import get_tag_for_line
 from luker_launcher.log.store import MAX_LOG_BYTES, MAX_LOG_ENTRIES, LogEntry
 from luker_launcher.theme import mix_color
+from luker_launcher.ui.log_view.formatting import fold_long_log_text
 
 _TAG_COLOR_KEYS = {
     'time': 'text_muted',
@@ -42,6 +43,7 @@ def configure_log_tags(
     for tag, color_key in _TAG_COLOR_KEYS.items():
         textbox.tag_configure(tag, foreground=colors[color_key])
     textbox.tag_configure('separator', foreground=colors['accent'], elide=False)
+    textbox.tag_configure('long_log', foreground=colors['text_muted'], underline=True)
     indent = measure_log_indent(textbox) if body_indent is None else body_indent
     if indent > 0:
         textbox.tag_configure('body', lmargin1=0, lmargin2=indent)
@@ -67,6 +69,8 @@ class LogDisplay:
         self.entry_bytes: deque[int] = deque()
         self.bytes = 0
         self.last_timestamp: datetime.datetime | None = None
+        self.last_folded_entry: LogEntry | None = None
+        self.last_folded_index: str | None = None
         # 最近一条错误日志在 Text 中的起始位置，供“定位”按钮滚动
         self.last_error_index: str | None = None
 
@@ -80,6 +84,8 @@ class LogDisplay:
         self.entry_bytes.clear()
         self.bytes = 0
         self.last_timestamp = None
+        self.last_folded_entry = None
+        self.last_folded_index = None
         self.last_error_index = None
         self._update_count_label()
 
@@ -123,6 +129,11 @@ class LogDisplay:
         tb.configure(state="disabled")
         self._update_last_error_index(tb)
         self._update_count_label()
+        if self.last_folded_index is not None and (
+            int(self.last_folded_index.split(".")[0]) <= removed_lines
+        ):
+            self.last_folded_entry = None
+            self.last_folded_index = None
         return removed_lines
 
     def _update_last_error_index(self, tb: tk.Text) -> None:
@@ -149,10 +160,16 @@ class LogDisplay:
             tb.insert("end", "─" * 40 + "\n", "separator")
 
         self.last_timestamp = timestamp
+        preview, _, folded = fold_long_log_text(text)
 
         # Tk 的 insert 只接受一个 tag 列表，多个标签必须打包成 tuple
         tb.insert("end", f"[{ts}] ", ("time", "body"))
-        tb.insert("end", f"{text}\n", (tag, "body"))
+        tb.insert("end", f"{preview}\n", (tag, "body"))
+        if folded:
+            position = tb.index("end-1c")
+            tb.tag_add('long_log', f'{position} linestart', f'{position} lineend')
+            self.last_folded_entry = LogEntry(timestamp, text)
+            self.last_folded_index = position
 
         lines_after = int(tb.index("end-1c").split(".")[0])
         self.entry_lines.append(lines_after - lines_before)

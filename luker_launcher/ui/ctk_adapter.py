@@ -200,7 +200,7 @@ class CtkScrollbarAdapter:
             track = scrollbar._apply_appearance_mode(scrollbar._fg_color)
             self._canvas.configure(bg=track)
             self._canvas.itemconfig('border_parts', fill=track, outline=track)
-        self._canvas.update_idletasks()
+        # 交给 Tk 正常绘制周期；滚动回调不能强制处理整棵控件树的空闲布局
 
     def configure(self, **options: object) -> None:
         self._scrollbar.configure(**options)

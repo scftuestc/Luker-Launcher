@@ -31,7 +31,7 @@
 |---|---|---|
 | 日志级别 / 有界历史 | `log/classify.py` / `log/store.py` | `LogStore` 3000 条/8 MB |
 | 队列 / 重放 / 控制器 | `log/pipeline.py` | 条数+字节上限；重放 200 条/批，tail 接收新日志 |
-| Text 渲染 / 搜索 | `ui/log_view/display.py` / `search.py` | 主题切换重配标签；搜索 5000 结果/250ms |
+| Text 渲染 / 搜索 | `ui/log_view/display.py` / `search.py` | 单条 512 字符显示预算；主题切换重配标签；搜索 5000 结果/250ms |
 | Luker 子进程 | `process/managers.py` / `LukerProcessManager` | 不自行 `Popen` node |
 | 子进程兜底 / 单实例 | `process/job.py` / `single_instance.py` | `KILL_ON_JOB_CLOSE`；单实例创建失败放行 |
 | 就绪探测 | `services/readiness.py` | 2 次成功才 READY |
