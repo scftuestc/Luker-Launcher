@@ -28,7 +28,7 @@
 | `use_pwa_mode` | bool | `false` | 沉浸应用模式 |
 | `blur_enabled` | bool | `true` | 毛玻璃；万象白固定关闭 |
 | `close_behavior` | string | `"ask"` | `ask`/`tray`/`exit` |
-| `theme` | string | `"keji_orange"` | 主题 ID；旧 ID 自动迁移 |
+| `theme` | string | `"keji_orange"` | `keji_orange`/`haji_purple`/`dagong_white`/`deepseek`；历史旧 ID 自动迁移 |
 | `pwa_app_id` | string | `""` | Edge PWA App ID（可选） |
 | `pwa_appx_family_name` | string | `""` | APPX PackageFamilyName（可选） |
 

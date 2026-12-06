@@ -60,7 +60,7 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'warning': '#fbbf24',
         'info': '#38bdf8',
     },
-    'jingfen_purple': {
+    'haji_purple': {
         'name': '哈基紫',
         'short_name': '哈基紫',
         'icon': 'moon',
@@ -140,10 +140,10 @@ LEGACY_THEME_ALIASES: dict[str, str] = {
     'ocean_cyan': 'deepseek',
     'deep_blue': 'keji_orange',
     'summer': 'keji_orange',
-    'rose_pink': 'jingfen_purple',
-    'crimson': 'jingfen_purple',
-    'purple_night': 'jingfen_purple',
-    'forest_green': 'jingfen_purple',
+    'rose_pink': 'haji_purple',
+    'crimson': 'haji_purple',
+    'purple_night': 'haji_purple',
+    'forest_green': 'haji_purple',
     'cloud_gray': 'dagong_white',
     'warm_orange': 'dagong_white',
     'bright_white': 'dagong_white',

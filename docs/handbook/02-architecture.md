@@ -71,7 +71,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **主题与窗口**
 
 - `PRESET_THEMES` 分离颜色和元数据；`ui/theme_styles.py` 统一注册控件样式和调色板过渡，主窗口、设置页与托盘均原地换色，不销毁控件。
-- 当前 4 套主题：`keji_orange`（克己橙）、`jingfen_purple`（哈基紫）、`dagong_white`（万象白）、`deepseek`（无忧蓝）；旧 ID 由 `LEGACY_THEME_ALIASES` 迁移。
+- 当前 4 套主题：`keji_orange`（克己橙）、`haji_purple`（哈基紫）、`dagong_white`（万象白）、`deepseek`（无忧蓝）；历史旧 ID 由 `LEGACY_THEME_ALIASES` 迁移。未发布阶段的 `jingfen_purple` 不保留兼容别名，按未知主题回退默认主题。
 - `dagong_white` 关闭毛玻璃；四套主题均有设置页主题卡图，资源统一为 1024×1024 RGBA、四边 5% 线性 alpha 渐隐，以 200×200 逻辑像素显示。四套主题的日志区当前都不显示立绘；日志立绘资产（3:4、圆角、左 16% 渐隐）与渲染代码保留，待后续重新接入。
 - 日志窗口固定 960×640，设置窗口 600×720；跨屏使用 `refit_window_to_monitor()`。
 - Tk `winfo_*`/Win32 坐标是物理像素；CTk 几何和 `CTkImage(size)` 是逻辑像素。立绘缓存包含 scale；负坐标用 `+-100` 绝对格式。

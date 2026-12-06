@@ -124,6 +124,22 @@ class ConfigTests(unittest.TestCase):
         saved = json.loads(self.config_path.read_text(encoding="utf-8"))
         self.assertEqual(saved["theme"], "keji_orange")
 
+    def test_haji_purple_theme_roundtrips(self):
+        config = Config(self.config_path)
+        config.theme_name = "haji_purple"
+
+        self.assertEqual(config.theme_name, "haji_purple")
+        saved = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["theme"], "haji_purple")
+        self.assertEqual(Config(self.config_path).theme_name, "haji_purple")
+
+    def test_retired_jingfen_purple_id_falls_back_to_default(self):
+        self._write({"theme": "jingfen_purple"})
+        config = Config(self.config_path)
+
+        self.assertEqual(config.theme_name, DEFAULT_THEME)
+        self.assertNotIn("jingfen_purple", LEGACY_THEME_ALIASES)
+
     def test_legacy_path_key_is_supported(self):
         self._write({"sillytavern_path": "D:/Old/Luker"})
         config = Config(self.config_path)

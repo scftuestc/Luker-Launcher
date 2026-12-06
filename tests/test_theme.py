@@ -48,13 +48,13 @@ class ThemeTests(unittest.TestCase):
     def test_theme_set_and_display_names(self):
         self.assertEqual(
             tuple(PRESET_THEMES),
-            ('keji_orange', 'jingfen_purple', 'dagong_white', 'deepseek'),
+            ('keji_orange', 'haji_purple', 'dagong_white', 'deepseek'),
         )
         self.assertEqual(
             {name: (theme['name'], theme['short_name']) for name, theme in PRESET_THEMES.items()},
             {
                 'keji_orange': ('克己橙', '克己橙'),
-                'jingfen_purple': ('哈基紫', '哈基紫'),
+                'haji_purple': ('哈基紫', '哈基紫'),
                 'dagong_white': ('万象白', '万象白'),
                 'deepseek': ('DeepSeek 无忧蓝', '无忧蓝'),
             },
@@ -103,23 +103,23 @@ class ThemeTests(unittest.TestCase):
         for legacy, current in (
             ("summer", "keji_orange"),
             ("deep_blue", "keji_orange"),
-            ("purple_night", "jingfen_purple"),
+            ("purple_night", "haji_purple"),
             ("mist_gray", "dagong_white"),
         ):
             with self.subTest(legacy=legacy):
                 self.assertEqual(LEGACY_THEME_ALIASES[legacy], current)
 
-    def test_removed_themes_fall_back_to_jingfen_purple(self):
+    def test_removed_themes_fall_back_to_haji_purple(self):
         for legacy in ("forest_green", "crimson", "rose_pink"):
             with self.subTest(legacy=legacy):
-                self.assertEqual(LEGACY_THEME_ALIASES[legacy], "jingfen_purple")
+                self.assertEqual(LEGACY_THEME_ALIASES[legacy], "haji_purple")
 
     def test_all_themes_declare_theme_card_art(self):
         self.assertEqual(
             {name: theme["card_image"] for name, theme in PRESET_THEMES.items()},
             {
                 "keji_orange": "luker_launcher/assets/claude/card.png",
-                "jingfen_purple": "luker_launcher/assets/gemini/card.png",
+                "haji_purple": "luker_launcher/assets/gemini/card.png",
                 "dagong_white": "luker_launcher/assets/gpt/card.png",
                 "deepseek": "luker_launcher/assets/deepseek/card.png",
             },
@@ -151,7 +151,7 @@ class ThemeTests(unittest.TestCase):
             {name: theme["brand_icon"] for name, theme in PRESET_THEMES.items()},
             {
                 'keji_orange': 'luker_launcher/assets/claude/icon.png',
-                'jingfen_purple': 'luker_launcher/assets/gemini/icon.png',
+                'haji_purple': 'luker_launcher/assets/gemini/icon.png',
                 'dagong_white': 'luker_launcher/assets/gpt/icon.png',
                 'deepseek': 'luker_launcher/assets/deepseek/icon.png',
             },
@@ -265,7 +265,7 @@ class ElevationModeTests(unittest.TestCase):
         self.assertEqual(theme_elevation_mode('dagong_white'), 'shadow')
 
     def test_dark_themes_use_tonal_surfaces(self):
-        for name in ('keji_orange', 'jingfen_purple', 'deepseek'):
+        for name in ('keji_orange', 'haji_purple', 'deepseek'):
             with self.subTest(theme=name):
                 self.assertEqual(theme_elevation_mode(name), 'tonal')
 
