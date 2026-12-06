@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,33 +20,13 @@ INDEX = DEVLOG / "INDEX.md"
 REQUIRED = [
     DOCS / "README.md",
     HANDBOOK / "README.md",
-    *[
-        HANDBOOK / name
-        for name in [
-            "01-baseline.md",
-            "02-architecture.md",
-            "03-decisions.md",
-            "04-components.md",
-            "05-lessons.md",
-            "06-testing.md",
-            "07-reference.md",
-        ]
-    ],
+    *sorted(HANDBOOK.glob("[0-9][0-9]-*.md")),
     DEVLOG / "README.md",
     STATUS,
     CURRENT,
     INDEX,
     ARCHIVE / "README.md",
     ARCHIVE / "00-detailed-handbook-2026-11-14.md",
-    ARCHIVE / "01-v1.0-v3.3.md",
-    ARCHIVE / "02-v3.4-v4.0.md",
-    ARCHIVE / "03-docs-workflow-2026-11-14.md",
-    ARCHIVE / "04-theme-art-acceptance-2026-11-29.md",
-    ARCHIVE / "05-ui-modernization-and-refactor-2026-12-01.md",
-    ARCHIVE / "06-material-redesign-2026-12-04.md",
-    ARCHIVE / "07-material-delivery-2026-12-05.md",
-    ARCHIVE / "08-ui-select-and-packaging-2026-12-06.md",
-    ARCHIVE / "09-theme-card-art-2026-12-06.md",
 ]
 
 ARCHIVE_COUNTS = {
@@ -59,6 +40,7 @@ ARCHIVE_COUNTS = {
     "08-ui-select-and-packaging-2026-12-06.md": 10,
     "09-theme-card-art-2026-12-06.md": 9,
 }
+REQUIRED.extend(ARCHIVE / name for name in ARCHIVE_COUNTS)
 DEV_RE = r"DEV-\d{8}-\d{2}"
 
 
@@ -80,15 +62,29 @@ def check_marker(text: str) -> str | None:
     last = next((line for line in reversed(text.splitlines()) if line.strip()), "")
     if "新开发日志追加点" not in last:
         return f"current.md append marker is not the last non-empty line: {last!r}"
+    if text.count("新开发日志追加点") != 1:
+        return "current.md must have exactly one append marker"
+    if current_dev_ids(text) != current_dev_ids(text.split("<!-- =====", 1)[0]):
+        return "DEV entry after current.md append marker"
     return None
 
 
+def current_dev_ids(current: str) -> list[str]:
+    """Return entries from the log body, excluding the documented template."""
+    return re.findall(rf"^#### ({DEV_RE}) \|", current, re.M)
+
+
 def check_control(current: str, status: str) -> str | None:
-    ids = re.findall(rf"^#### ({DEV_RE}) \|", current, re.M)
+    ids = current_dev_ids(current)
     if not ids:
         return "current.md has no DEV entries"
     if len(ids) != len(set(ids)):
         return "duplicate DEV IDs in current.md"
+    if len({dev_id[4:12] for dev_id in ids}) != 1:
+        return "current.md must contain entries from only one date"
+    numbers = [int(dev_id[-2:]) for dev_id in ids]
+    if any(current != previous + 1 for previous, current in pairwise(numbers)):
+        return "current.md DEV sequence must be consecutive within one day"
     next_id = re.search(rf"\*\*下一条日志\*\*：`({DEV_RE})`", status)
     if next_id is None:
         return "STATUS.md next DEV ID missing"
@@ -116,7 +112,7 @@ def table_dev_ids(block: str) -> list[str]:
 
 
 def check_index(current: str, index: str) -> str | None:
-    current_ids = re.findall(rf"^#### ({DEV_RE}) \|", current, re.M)
+    current_ids = current_dev_ids(current)
     try:
         archived_block, live_block = index_sections(index)
     except ValueError as exc:
@@ -204,6 +200,29 @@ def check_links(path: Path, text: str) -> str | None:
     return None
 
 
+def check_registry(status: str, readme: str) -> list[str]:
+    """Keep status-owned next IDs above every ID already used in the docs."""
+    errors: list[str] = []
+    used: dict[str, set[int]] = {kind: set() for kind in ("OPEN", "TODO")}
+    for path in DOCS.rglob("*.md"):
+        if path == DEVLOG / "README.md":
+            continue
+        for kind, number in re.findall(r"\b(OPEN|TODO)-(\d{2})\b", read(path)):
+            used[kind].add(int(number))
+    for kind in used:
+        match = re.search(rf"\| `{kind}-NN` \| `STATUS\.md` \| `{kind}-(\d{{2}})` \|", readme)
+        if match is None:
+            errors.append(f"{kind} next ID missing from devlog/README.md")
+            continue
+        next_number = int(match.group(1))
+        expected = max(used[kind], default=0) + 1
+        if next_number != expected:
+            errors.append(f"next {kind} {next_number:02d} != {expected:02d}")
+    if "- **下一条日志**" not in status:
+        errors.append("STATUS.md next DEV marker missing")
+    return errors
+
+
 def main() -> int:
     errors = check_layout()
     if errors:
@@ -220,7 +239,8 @@ def main() -> int:
         check_control(current, status),
         check_index(current, index),
     ]
-    errors.extend(check_error for check_error in checks if check_error)
+    errors.extend(check_error for check in checks if (check_error := check))
+    errors.extend(check_registry(status, read(DEVLOG / "README.md")))
 
     archive_errors, archive_ids = check_archive()
     errors.extend(archive_errors)

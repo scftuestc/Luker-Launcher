@@ -16,10 +16,10 @@ Agent 工作协议见根 [`AGENTS.md`](../../AGENTS.md)。本文件只规定日�
 | 前缀 | 正文位置 | 下一个 | 规则 |
 |---|---|---|---|
 | `DEV-YYYYMMDD-NN` | `current.md` | 见 `STATUS.md` | 按任务完成日分配 |
-| `ADR-NN` | `handbook/03-decisions.md` | `ADR-17` | 追加；取代时新增并标注 |
-| `LSN-NN` | `handbook/05-lessons.md` | `LSN-25` | 追加，不重排 |
+| `ADR-NN` | `handbook/03-decisions.md` | 见该文件 | 追加；取代时新增并标注 |
+| `LSN-NN` | `handbook/05-lessons.md` | 见该文件 | 追加，不重排 |
 | `OPEN-NN` | `STATUS.md` | `OPEN-14` | 未排期风险；排期后链接 TODO |
-| `TODO-NN` | `STATUS.md` | `TODO-16` | 可执行任务；完成后移出活跃队列 |
+| `TODO-NN` | `STATUS.md` | `TODO-39` | 可执行任务；完成后移出活跃队列 |
 
 `OPEN` 与 `TODO` 不重复维护两份状态；`TODO` 关闭后由 DEV 保留证据。
 

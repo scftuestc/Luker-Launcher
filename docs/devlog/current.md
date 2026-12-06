@@ -9,7 +9,7 @@
 > **历史归档**：[`archive/README.md`](archive/README.md)
 > **事实截止**：2026-12-06
 >
-> 本文件只保留尚未归档的 `DEV` 条目；已归档条目见 [`INDEX.md`](INDEX.md)，2026-11-14 的 12 条在 `archive/03`，2026-11-15–29 的 5 条在 `archive/04`，2026-11-30–12-01 的 8 条在 `archive/05`，2026-12-01–12-04 的 8 条在 `archive/06`，2026-12-05 的 5 条在 `archive/07`，2026-12-06 的 10 条在 `archive/08`。
+> 本文件只保留尚未归档的 `DEV` 条目；已归档条目与分册范围见 [`INDEX.md`](INDEX.md)、[`archive/README.md`](archive/README.md)。
 > 历史 `§N` 对照见 [`../README.md#legacy-numbering`](../README.md#legacy-numbering)。
 
 ---
@@ -29,5 +29,17 @@
 - 合并：`ai-gijika` 是 `ui-select` 的祖先，使用 `git merge --ff-only` 快进（14 个提交：13 个分支提交 + 本条 docs 提交），无冲突、无额外合并提交；`ui-select` 分支保留在同一提交。
 - 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
 - 风险/遗留：`ai-gijika` 本地领先 `origin/ai-gijika` 18 个提交，按约束未推送；TODO-01 发布与 TODO-14 系统明暗跟随仍待确认。
+
+<a id="dev-20261206-21"></a>
+#### DEV-20261206-21 | 精简文档台账并修正漂移记录
+
+- 日期 / 提交：2026-12-06 / 随本次 docs 提交。
+- 类型 / 状态 / 关联：docs / 已完成 / 文档系统审阅。
+- 目标：减少当前事实、历史记录与手册之间的重复，修正会误导后续维护的编号和定位。
+- 改动：`STATUS.md` 从 100 行收敛为 44 行，只保留当前事实、活跃 OPEN/TODO 与发布检查；完成记录交由 INDEX 和 archive/08 证据表承接。
+- 改动：`current.md` 删除需逐次同步的归档清单；`devlog/README.md` 的 TODO 下一号修正为 39；LSN 模板与 ADR 中已漂移的源码行号修正为稳定模块/函数定位；基线合并规则与当前协议对齐。
+- 校验：`check_docs.py` 的归档必需文件由 `ARCHIVE_COUNTS` 单源生成，新增追加点位置、同日连续编号及 OPEN/TODO 下一号防退化检查。
+- 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
+- 风险/遗留：未改写任何冻结归档正文；历史快照保留当时语境。TODO-01 与 TODO-14 仍待确认。
 
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->

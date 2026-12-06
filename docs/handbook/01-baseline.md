@@ -30,7 +30,7 @@ Luker Launcher 是 Windows 10/11 x64 上管理 Luker（`node server.js`）的常
 - 不修改用户的 `launcher_config.json`；测试使用临时目录或假 Luker。
 - 不改变 UI 行为、npm 参数、配置格式、窗口尺寸策略，除非任务明确要求。
 - 不把架构抽取和包文件搬家混在一个大提交里。
-- 不自行 merge/rebase；历史 `dev` 分支已合并且删除，不要重建。
+- 合入已授权的目标分支时使用 fast-forward；需要改写历史或重建分支时先确认。历史 `dev` 分支已合并且删除，不要重建。
 - 远程仓库：`https://github.com/scftuestc/Luker-Launcher.git`。
 
 ## 4. 状态边界
