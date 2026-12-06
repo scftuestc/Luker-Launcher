@@ -114,25 +114,21 @@ class ThemeTests(unittest.TestCase):
             with self.subTest(legacy=legacy):
                 self.assertEqual(LEGACY_THEME_ALIASES[legacy], "jingfen_purple")
 
-    def test_deepseek_theme_declares_card_and_log_art(self):
-        theme = PRESET_THEMES["deepseek"]
-
-        self.assertEqual(theme["short_name"], "无忧蓝")
-        self.assertEqual(theme["card_image"], "luker_launcher/assets/deepseek/card.png")
+    def test_keji_orange_and_deepseek_keep_theme_card_art(self):
         self.assertEqual(
-            theme["log_image"],
-            "luker_launcher/assets/deepseek/character.png",
+            PRESET_THEMES["keji_orange"]["card_image"],
+            "luker_launcher/assets/claude/card.png",
+        )
+        self.assertEqual(
+            PRESET_THEMES["deepseek"]["card_image"],
+            "luker_launcher/assets/deepseek/card.png",
         )
 
-    def test_keji_orange_theme_declares_card_and_log_art(self):
-        theme = PRESET_THEMES["keji_orange"]
-
-        self.assertEqual(theme["short_name"], "克己橙")
-        self.assertEqual(theme["card_image"], "luker_launcher/assets/claude/card.png")
-        self.assertEqual(
-            theme["log_image"],
-            "luker_launcher/assets/claude/character.png",
-        )
+    def test_no_theme_declares_log_art(self):
+        """立绘暂时从日志界面移除；资产和渲染代码保留待后续重新接入。"""
+        for name, theme in PRESET_THEMES.items():
+            with self.subTest(theme=name):
+                self.assertNotIn("log_image", theme)
 
     def test_returned_theme_is_a_copy(self):
         colors = get_theme_colors(DEFAULT_THEME)

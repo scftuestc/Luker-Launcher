@@ -87,4 +87,17 @@
 - 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（865 tests / 74%）。
 - 风险/遗留：归档正文冻结；TODO-36 未单列活跃行，证据保留在 `DEV-20261206-04`；TODO-01 发布与 TODO-14 系统明暗跟随仍待确认。
 
+<a id="dev-20261206-07"></a>
+#### DEV-20261206-07 | 下线克己橙/无忧蓝日志立绘并统一四主题日志区
+
+- 日期 / 提交：2026-12-06 / 随本次 feat 提交（`ui-select`）。
+- 类型 / 状态 / 关联：feat / 已完成 / 用户直接需求、分支整理。
+- 目标：删除已并入的 `new-ui`，在 `ui-select` 上移除克己橙与无忧蓝日志界面的立绘和右侧布局，使四套主题的日志内容恢复同一全宽布局；立绘资产与渲染代码保留，待未来重新接入。
+- 改动：删除本地已合并分支 `new-ui`（tip `bdae777`），自 `ai-gijika` 新建 `ui-select`。
+- 改动：`theme.py` 从 `keji_orange`、`deepseek` 移除 `log_image` 元数据；`character.png` 资产、`ui/character_art.py`、`ui/log_view/metrics.py` 的缩放逻辑与日志窗口的隐藏分支保留，主题卡 `card_image` 不变。
+- 改动：测试改为四主题均不声明 `log_image`，并逐主题断言立绘面板已被 `grid_remove`；保留“有图时填满面板”的机制测试。
+- 验证：真实 Tk 探针（100% 缩放）逐主题打开日志窗口，四套主题的 body/文本面板宽 892、文本 x=12 宽 868、立绘列宽 0、立绘面板未映射、`full_width_gap=0`，几何签名完全一致（万象白与其余三套相同）。
+- 验证：`check.bat` 通过（**865 tests / 74%**），`python docs/tools/check_docs.py` 通过。
+- 风险/遗留：立绘机制保留但当前无主题启用；未来重新加入时恢复 `log_image` 元数据即可，并按 100/125/150% 重跑视觉与几何验证。未 bump、未构建、未推送。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->

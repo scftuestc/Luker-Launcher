@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from luker_launcher.log.window import LogDisplayWindow
 from luker_launcher.services.readiness import LukerState
+from luker_launcher.theme import PRESET_THEMES
 from luker_launcher.ui import log_window
 from luker_launcher.ui.buttons import button_colors
 from luker_launcher.ui.log_window import LogWindow
@@ -106,7 +107,7 @@ class ThemeArtTests(unittest.TestCase):
         window._character_image = None
         return window, panel, label
 
-    def test_deepseek_theme_shows_character_filling_the_panel(self):
+    def test_theme_with_art_shows_character_filling_the_panel(self):
         window, panel, label = self.make_window()
         source = SimpleNamespace(size=(528, 704))
 
@@ -127,17 +128,17 @@ class ThemeArtTests(unittest.TestCase):
         self.assertIn('image', label.options)
         self.assertEqual(window._character_display_size, (294, 392))
 
-    def test_theme_without_art_hides_character_panel(self):
-        window, panel, _ = self.make_window()
+    def test_all_preset_themes_hide_character_panel(self):
+        """克己橙/无忧蓝也不再显示立绘；四套主题日志区保持同一全宽布局。"""
+        for name in PRESET_THEMES:
+            with self.subTest(theme=name):
+                window, panel, _ = self.make_window()
 
-        with (
-            patch.object(log_window, 'config', SimpleNamespace(theme_name='keji_orange')),
-            patch.object(log_window, 'theme_log_image', return_value=None),
-        ):
-            window._apply_theme_art()
+                with patch.object(log_window, 'config', SimpleNamespace(theme_name=name)):
+                    window._apply_theme_art()
 
-        self.assertEqual(panel.removed, 1)
-        self.assertIsNone(window._character_image)
+                self.assertEqual(panel.removed, 1)
+                self.assertIsNone(window._character_image)
 
 
 class CharacterFitTests(unittest.TestCase):

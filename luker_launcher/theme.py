@@ -37,7 +37,8 @@ THEME_COLOR_KEYS: tuple[ThemeColorKey, ...] = (
     'info',
 )
 
-# icon 是 ui.icons 的单色回退图标（sun/moon/cloud/wave）；brand_icon 是设置页主题卡品牌图
+# icon 是 ui.icons 的单色回退图标（sun/moon/cloud/wave）；brand_icon 是设置页主题卡品牌图。
+# log_image 仍受支持，但当前四套主题都不声明；立绘资产与渲染代码保留，待后续重新接入。
 PRESET_THEMES: dict[str, dict[str, str]] = {
     'keji_orange': {
         'name': '克己橙',
@@ -45,7 +46,6 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'icon': 'sun',
         'brand_icon': 'luker_launcher/assets/claude/icon.png',
         'card_image': 'luker_launcher/assets/claude/card.png',
-        'log_image': 'luker_launcher/assets/claude/character.png',
         'bg': '#12100e',
         'card': '#1b1714',
         'card_hover': '#261f1b',
@@ -104,7 +104,6 @@ PRESET_THEMES: dict[str, dict[str, str]] = {
         'icon': 'wave',
         'brand_icon': 'luker_launcher/assets/deepseek/icon.png',
         'card_image': 'luker_launcher/assets/deepseek/card.png',
-        'log_image': 'luker_launcher/assets/deepseek/character.png',
         'bg': '#080f1d',
         'card': '#101c30',
         'card_hover': '#182845',

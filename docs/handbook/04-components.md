@@ -18,7 +18,7 @@
 | 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()`、`contrast_ratio()`、`readable_text_color()` | 渐变只用颜色副本，不自行解析 hex；语义色文字用可读变体 |
 | 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`theme_elevation_mode()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃；浅色不透明=shadow，其余=tonal |
 | 主题样式注册 / 换色过渡 | `ui/theme_styles.py` / `ThemeStyleRegistry`、`ThemeTransition` | 按视图持有；配置只广播颜色，不导入 UI；控件原地更新 |
-| 主题图片 | `ui/theme_assets.py` / `theme_brand_icon()`、`theme_card_image()`、`theme_log_image()` | 品牌图标为透明 PNG，设置页主题卡优先使用；缺失回退单色 `theme_icon` / `None` |
+| 主题图片 | `ui/theme_assets.py` / `theme_brand_icon()`、`theme_card_image()`、`theme_log_image()` | 品牌图标为透明 PNG，设置页主题卡优先使用；缺失回退单色 `theme_icon` / `None`；`theme_log_image()` 保留，四套主题当前未声明 `log_image` |
 | 海拔阴影 | `ui/elevation.py` / `ShadowLayer`、`ElevatedSurface`、`tonal_surface_color()` | 外层预留阴影边距，子控件放进 `content`；主题卡用 `compact_shadow` 的 E4（单边 16px）；深色/毛玻璃用 E2/E4/E8 tonal 色阶，不叠黑阴影 |
 | 程序 / 资源路径 | `paths.py` / `get_app_dir()`、`resource_path()` | 打包资源在 `_MEIPASS` |
 | 视觉令牌 | `ui/tokens.py` | 尺寸、字号、圆角、动效优先复用；Material 8dp/4px/250ms/E1-E8 已登记 |
@@ -55,7 +55,7 @@
 | 毛玻璃 / 圆角 / 拖动 | `ui/window_utils.py` | 失败只记日志；所有子控件绑拖动 |
 | 字体 / 按钮 / 图标 | `ui/window_utils.py` / `buttons.py` / `icons.py` | 复用字体回退、按钮角色和运行时绘制；`make_button()` 附带按压高光与焦点环；重配按钮描边或文字色时用 `apply_button_style()`，保持焦点环并记录失焦后应恢复的描边 |
 | 平滑开关 / CTk 私有接口 | `ui/switch.py` / `ctk_adapter.py` | 私有访问集中在适配层；`CtkButtonPressAdapter` 处理按压高光，`clear_geometry_manager_call()` 防止缩放后隐藏控件复现 |
-| 立绘 | `ui/character_art.py` / `render_character()` | 不改源图；物理渲染、逻辑显示 |
+| 立绘 | `ui/character_art.py` / `render_character()` | 不改源图；物理渲染、逻辑显示；当前未接入日志界面，保留待后续重新接入 |
 | 关闭 / 路径对话框 | `ui/dialogs.py` | 复用记住选择、托盘降级、自动识别 |
 | 托盘图标 / 菜单 | `tray/icon.py` / `tray/menu.py` | 消息循环在托盘线程；菜单复用键盘/焦点处理 |
 | Win32 / 文件日志 / 异常钩子 | `infrastructure/win32.py` / `logging_setup.py` | 主要声明集中；日志不可写回退 `%TEMP%` |
