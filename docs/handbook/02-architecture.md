@@ -72,7 +72,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 - `PRESET_THEMES` 分离颜色和元数据；`ui/theme_styles.py` 统一注册控件样式和调色板过渡，主窗口、设置页与托盘均原地换色，不销毁控件。
 - 当前 4 套主题：`keji_orange`（克己橙）、`haji_purple`（哈基紫）、`dagong_white`（万象白）、`deepseek`（无忧蓝）；历史旧 ID 由 `LEGACY_THEME_ALIASES` 迁移。未发布阶段的 `jingfen_purple` 不保留兼容别名，按未知主题回退默认主题。
-- `dagong_white` 关闭毛玻璃；四套主题均有设置页主题卡图，资源统一为 1024×1024 RGBA、仅底部 20% 线性 alpha 渐隐（顶部与左右保留原图 alpha），以 200×200 逻辑像素显示。四套主题的日志区当前都不显示立绘；日志立绘资产（3:4、圆角、左 16% 渐隐）与渲染代码保留，待后续重新接入。
+- `dagong_white` 关闭毛玻璃；四套主题均有设置页主题卡图，资源统一为 1024×1024 RGBA、仅底部线性 alpha 渐隐（克己橙/无忧蓝 40%、哈基紫/万象白 20%；顶部与左右保留原图 alpha），以 200×200 逻辑像素显示。四套主题的日志区当前都不显示立绘；日志立绘资产（3:4、圆角、左 16% 渐隐）与渲染代码保留，待后续重新接入。
 - 日志窗口固定 960×640，设置窗口 600×720；跨屏使用 `refit_window_to_monitor()`。
 - Tk `winfo_*`/Win32 坐标是物理像素；CTk 几何和 `CTkImage(size)` 是逻辑像素。立绘缓存包含 scale；负坐标用 `+-100` 绝对格式。
 - CustomTkinter 负责控件圆角、语义色板和控件样式；顶层窗口圆角/毛玻璃继续由 `ui/window_utils.py` 的 Win32 适配负责。Material 改造（原 `new-ui`，已并入 `ai-gijika`）按 ADR-16 采用 Material 海拔语言：浅色不透明主题用 `ui/elevation.py` 的 Pillow 双层卡片阴影，深色/毛玻璃主题用 E2/E4/E8 tonal 表面色阶；不引入整窗透明，4 套主题、窗口尺寸与原地换色不变。

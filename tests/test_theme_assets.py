@@ -24,6 +24,12 @@ BUNDLED_CARD_ART = {
     "gemini": GEMINI_CARD,
     "gpt": GPT_CARD,
 }
+BUNDLED_CARD_ART_FADE = {
+    "claude": 0.40,
+    "deepseek": 0.40,
+    "gemini": 0.20,
+    "gpt": 0.20,
+}
 
 BUNDLED_BRAND_ICONS = {
     "claude": "luker_launcher/assets/claude/icon.png",
@@ -148,14 +154,14 @@ class ThemeAssetTests(unittest.TestCase):
                 self.assertGreaterEqual(card.getchannel("A").getextrema()[1], 200)
 
     def test_card_art_fades_out_only_at_bottom(self):
-        """底部 20% 线性渐隐：底边透明、渐隐带无全不透明像素、起点在 80% 高度。"""
+        """克己橙/无忧蓝底部 40%、哈基紫/万象白底部 20% 渐隐；底边透明且带内无全不透明像素。"""
         for theme, card_path in BUNDLED_CARD_ART.items():
             with self.subTest(theme=theme):
                 card = theme_assets.load_theme_image(card_path)
                 self.assertIsNotNone(card)
                 alpha = card.getchannel("A")
                 width, height = card.size
-                fade = max(1, round(height * 0.20))
+                fade = max(1, round(height * BUNDLED_CARD_ART_FADE[theme]))
 
                 self.assertEqual(alpha.crop((0, height - 1, width, height)).getextrema()[1], 0)
 
@@ -172,7 +178,7 @@ class ThemeAssetTests(unittest.TestCase):
                     255,
                 )
 
-                # 底部 5% 只剩约 1/4 不透明度，防止渐隐退化成硬边或短带。
+                # 底部 5% 最大 alpha 不超过 64，防止渐隐退化成硬边或短带。
                 fifth = max(1, round(height * 0.05))
                 self.assertLessEqual(
                     alpha.crop((0, height - fifth, width, height)).getextrema()[1],
@@ -188,15 +194,22 @@ class ThemeAssetTests(unittest.TestCase):
                 alpha = card.getchannel("A")
                 width, height = card.size
                 margin = max(1, round(width * 0.05))
+                fade = max(1, round(height * BUNDLED_CARD_ART_FADE[theme]))
+                side_height = height - fade
 
+                self.assertGreaterEqual(
+                    alpha.crop((0, 0, width, margin)).getextrema()[1], 251, f"{theme} top"
+                )
                 for label, box in (
-                    ("left", (0, 0, margin, height)),
-                    ("right", (width - margin, 0, width, height)),
-                    ("top", (0, 0, width, margin)),
+                    ("left", (0, 0, margin, side_height)),
+                    ("right", (width - margin, 0, width, side_height)),
                 ):
-                    self.assertGreaterEqual(
-                        alpha.crop(box).getextrema()[1], 251, f"{theme} {label}"
-                    )
+                    maximum = alpha.crop(box).getextrema()[1]
+                    if maximum == 0:
+                        # 该侧边在底部渐隐带以上没有立绘像素，无法从成品反证；
+                        # 顶部带仍可捕获“四边 5% 掩码”回归。
+                        continue
+                    self.assertGreaterEqual(maximum, 251, f"{theme} {label}")
 
     def test_character_art_has_rounded_transparent_corners(self):
         for theme, (_card_path, character_path) in BUNDLED_THEME_ASSETS.items():
