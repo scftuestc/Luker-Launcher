@@ -29,9 +29,10 @@
 
 | 需求 | 位置 / 入口 | 注意 |
 |---|---|---|
-| 日志级别 / 有界历史 | `log/classify.py` / `log/store.py` | `LogStore` 3000 条/8 MB |
+| 日志级别 / 有界历史 | `log/classify.py` / `log/store.py` | `LogStore` 3000 条/8 MB；单调 ID 与淘汰通知 |
 | 队列 / 重放 / 控制器 | `log/pipeline.py` | 条数+字节上限；重放 200 条/批，tail 接收新日志 |
-| Text 渲染 / 搜索 | `ui/log_view/display.py` / `search.py` | 单条 512 字符显示预算；主题切换重配标签；搜索 5000 结果/250ms |
+| 有界显示窗口 | `log/window.py` | Text 300 条/128 KiB；分页、历史阅读与稳定 ID；不依赖 UI |
+| Text 渲染 / 搜索 | `ui/log_view/display.py` / `search.py` | 头尾同步、按 ID 定位；预览匹配、增量搜索、当前页高亮 |
 | Luker 子进程 | `process/managers.py` / `LukerProcessManager` | 不自行 `Popen` node |
 | 子进程兜底 / 单实例 | `process/job.py` / `single_instance.py` | `KILL_ON_JOB_CLOSE`；单实例创建失败放行 |
 | 就绪探测 | `services/readiness.py` | 2 次成功才 READY |

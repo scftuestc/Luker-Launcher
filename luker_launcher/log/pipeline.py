@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from threading import Lock
 
 from luker_launcher.log.store import MAX_LOG_BYTES, MAX_LOG_ENTRIES, LogEntry, LogStore
+from luker_launcher.log.window import LogDisplayWindow
 
 # 每条队列每轮最多处理的日志行数
 MAX_LOG_LINES_PER_CYCLE = 10
@@ -156,10 +157,10 @@ class LogController:
         exists: Callable[[], bool],
         viewable: Callable[[], bool],
         reset_display: Callable[[], None],
-        add_entries: Callable[[Sequence[LogEntry]], int],
-        adjust_search: Callable[[int], None],
+        add_entries: Callable[[Sequence[LogEntry]], None],
+        adjust_search: Callable[[Sequence[int]], None],
         has_query: Callable[[], bool],
-        on_search_rerun: Callable[[], None],
+        on_search_rerun: Callable[[Sequence[int]], None],
         on_replay_state_change: Callable[[bool], None] | None = None,
     ) -> None:
         self._schedule = schedule
@@ -173,7 +174,10 @@ class LogController:
         self._on_search_rerun = on_search_rerun
         self._on_replay_state_change = on_replay_state_change
 
-        self._store = LogStore()
+        self._evicted: list[int] = []
+        self._store = LogStore(on_evict=self._on_evict)
+        self.display = LogDisplayWindow()
+        self._pending_search: list[int] = []
         self._queue = BoundedLogQueue(MAX_LOG_QUEUE_SIZE, MAX_LOG_BYTES)
         # 屏幕文本是否已与 store 脱节，下次可见时需要整段重建
         self._needs_rebuild = False
@@ -201,6 +205,29 @@ class LogController:
         """最近一条错误；供错误横幅使用。"""
         return self._store.last_error()
 
+    def find_text(self, query: str) -> list[tuple[int, int]]:
+        return self.display.search(query)
+
+    def original(self, entry_id: int) -> LogEntry | None:
+        """原文只在当前有界存储中存在；淘汰后不保留 UI 引用。"""
+        return next((entry for entry in self._store.snapshot() if entry.id == entry_id), None)
+
+    def matches(self, entry_ids: Sequence[int], query: str) -> list[tuple[int, int]]:
+        return self.display.matches(entry_ids, query)
+
+    def load_earlier(self) -> bool:
+        return self.display.load_earlier()
+
+    def show_latest(self) -> None:
+        self.display.show_latest()
+
+    def center(self, entry_id: int) -> bool:
+        return self.display.center(entry_id)
+
+    def _on_evict(self, entry_id: int) -> None:
+        """保留 ID 淘汰记录，由下一次可见刷新一次性同步 Text 与搜索。"""
+        self._evicted.append(entry_id)
+
     def start(self) -> None:
         """启动日志泵；重复调用不产生第二条轮询链。"""
         if self._started:
@@ -212,6 +239,7 @@ class LogController:
         """停止日志泵并取消当前重放。"""
         self._started = False
         self._cancel_search_refresh()
+        self._pending_search = []
         self._replay.cancel()
         self._notify_replay(False)
         if self._pump_job is not None:
@@ -239,10 +267,11 @@ class LogController:
         self._needs_rebuild = False
 
         logs = self._store.snapshot()
+        self.display.replay(logs)
         if not logs:
             self._notify_replay(False)
             if self._has_query():
-                self._on_search_rerun()
+                self._on_search_rerun([])
             return
 
         self._replay.start(logs)
@@ -255,6 +284,8 @@ class LogController:
         self._reset_display()
         self._store.clear()
         self._queue.clear()
+        self.display.reset()
+        self._evicted.clear()
         self._needs_rebuild = False
 
     def on_show(self) -> None:
@@ -311,14 +342,20 @@ class LogController:
             self._needs_rebuild = True
 
     def _insert_entries(self, entries: Sequence[LogEntry]) -> None:
-        removed_lines = self._add_entries(entries)
-        if removed_lines:
-            self._adjust_search(removed_lines)
+        evicted = self._evicted
+        self._evicted = []
+        self.display.append(entries, evicted=evicted)
+        visible_ids = set(self.display.ids)
+        visible = [entry for entry in entries if entry.id in visible_ids]
+        self._add_entries(visible)
+        if evicted:
+            self._adjust_search(evicted)
         if not self._replay.active and self._has_query():
+            self._pending_search.extend(entry.id for entry in entries)
             self._schedule_search_refresh()
 
     def _schedule_search_refresh(self) -> None:
-        """合并实时日志触发的搜索刷新，避免每批日志都全量扫描。"""
+        """合并实时日志触发的增量搜索，避免每批日志都全量扫描。"""
         if self._search_job is not None:
             return
         self._search_job = self._schedule(LIVE_SEARCH_REFRESH_MS, self._run_search_refresh)
@@ -327,7 +364,9 @@ class LogController:
         self._search_job = None
         if self._replay.active or not self._has_query():
             return
-        self._on_search_rerun()
+        pending = self._pending_search
+        self._pending_search = []
+        self._on_search_rerun(pending)
 
     def _cancel_search_refresh(self) -> None:
         if self._search_job is None:
@@ -344,4 +383,4 @@ class LogController:
         self._needs_rebuild = False
         self._notify_replay(False)
         if self._has_query():
-            self._on_search_rerun()
+            self._on_search_rerun([])

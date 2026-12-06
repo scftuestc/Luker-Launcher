@@ -1,38 +1,23 @@
 import datetime
+import tkinter as tk
 import unittest
-from unittest.mock import patch
 
 from luker_launcher.log.store import LogEntry
+from luker_launcher.log.window import fold_long_log_text, preview_entry
 from luker_launcher.ui.log_view.display import (
     LogDisplay,
     configure_log_tags,
     get_tag_for_line,
     measure_log_indent,
 )
-from luker_launcher.ui.log_view.formatting import fold_long_log_text
 
 
 class FakeTextbox:
     def __init__(self) -> None:
-        self.tags: dict[str, dict[str, object]] = {}
+        self.tags = {}
 
     def tag_configure(self, tag: str, **options: object) -> None:
         self.tags[tag] = options
-
-
-class FakeInsertText:
-    def __init__(self) -> None:
-        self.parts: list[tuple[str, tuple[tuple[str, ...], ...]]] = []
-        self.tagged: list[tuple[str, str, str]] = []
-
-    def index(self, _index: str) -> str:
-        return "1.0"
-
-    def insert(self, _index: str, text: str, *tags: tuple[str, ...]) -> None:
-        self.parts.append((text, tags))
-
-    def tag_add(self, *args: str) -> None:
-        self.tagged.append(args)
 
 
 class FakeLabel:
@@ -52,9 +37,7 @@ class ConfigureLogTagsTests(unittest.TestCase):
             'accent': '#666666',
             'text_dim': '#777777',
         }
-
         configure_log_tags(textbox, colors)
-
         self.assertEqual(
             {tag: options['foreground'] for tag, options in textbox.tags.items()},
             {
@@ -70,7 +53,6 @@ class ConfigureLogTagsTests(unittest.TestCase):
             },
         )
         self.assertFalse(textbox.tags['separator']['elide'])
-        self.assertTrue(textbox.tags['long_log']['underline'])
 
     def test_body_tag_uses_timestamp_width_as_hanging_indent(self):
         textbox = FakeTextbox()
@@ -84,99 +66,102 @@ class ConfigureLogTagsTests(unittest.TestCase):
             'accent': '#666666',
             'text_dim': '#777777',
         }
-
         configure_log_tags(textbox, colors, body_indent=73)
-
         self.assertEqual(textbox.tags['body'], {'lmargin1': 0, 'lmargin2': 73})
 
     def test_measure_indent_returns_zero_for_non_tk_widget(self):
         self.assertEqual(measure_log_indent(object()), 0)
 
 
-class InsertEntryTests(unittest.TestCase):
+@unittest.skipUnless(tk.TkVersion >= 8.6, '需要 Tk Text 验证真实行号')
+class LogDisplayTests(unittest.TestCase):
+    def setUp(self):
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.text = tk.Text(self.root)
+        self.display = LogDisplay(lambda: self.text, FakeLabel())
+        self.timestamp = datetime.datetime(2026, 1, 2, 3, 4, 5)
+
+    def tearDown(self):
+        self.root.destroy()
+
+    def entry(self, entry_id: int, text: str):
+        return preview_entry(LogEntry(self.timestamp, text, entry_id))
+
     def test_timestamp_and_body_share_the_hanging_indent_tag(self):
-        textbox = FakeInsertText()
-        display = LogDisplay(lambda: textbox, FakeLabel())
+        self.display.append([self.entry(1, '[信息] hello')], auto_scroll=False, count=1)
+        self.assertEqual(self.text.get('1.0', '1.end'), '[03:04:05] [信息] hello')
+        self.assertEqual(self.text.tag_names('1.0'), ('time', 'body'))
+        self.assertIn('body', self.text.tag_names('1.16'))
+        self.assertEqual(self.display.entry_ids, [1])
+        self.assertEqual(self.display.entry_lines, [1])
 
-        display._insert_entry(
-            textbox,
-            "[信息] hello",
-            datetime.datetime(2026, 1, 2, 3, 4, 5),
+    def test_long_preview_preserves_reference_without_rendering_full_text(self):
+        text = '中文🙂' * 300
+        self.display.append([self.entry(1, text)], auto_scroll=False, count=1)
+        self.assertNotIn(text, self.text.get('1.0', 'end'))
+        self.assertIn('已折叠', self.text.get('1.0', 'end'))
+        self.assertEqual(self.display.last_folded_entry.text, text)
+        self.assertEqual(tuple(map(str, self.text.tag_ranges('long_log'))), ('1.0', '1.721'))
+
+    def test_common_prefix_is_not_redrawn_and_ids_stay_aligned(self):
+        self.display.append(
+            [self.entry(i, f'line {i}') for i in range(3)], auto_scroll=False, count=3
         )
-
+        self.display.apply_window(
+            [self.entry(i, f'line {i}') for i in range(1, 4)], auto_scroll=False, count=3
+        )
+        self.assertEqual(self.display.entry_ids, [1, 2, 3])
         self.assertEqual(
-            textbox.parts,
-            [
-                ("[03:04:05] ", (("time", "body"),)),
-                ("[信息] hello\n", (("info", "body"),)),
-            ],
+            self.text.get('1.0', 'end'),
+            '[03:04:05] line 1\n[03:04:05] line 2\n[03:04:05] line 3\n\n',
         )
+        self.assertEqual(self.display.text_position(3), ('3.11', '3.end'))
+
+    def test_noncontiguous_page_replaces_only_bounded_window(self):
+        self.display.append(
+            [self.entry(i, f'line {i}') for i in range(5)], auto_scroll=False, count=5
+        )
+        self.display.apply_window([self.entry(10, 'new page')], auto_scroll=False, count=10)
+        self.assertEqual(self.display.entry_ids, [10])
+        self.assertEqual(self.display.display_bytes, len(b'new page'))
+        self.assertEqual(self.text.get('1.0', '1.end'), '[03:04:05] new page')
+
+    def test_time_separator_does_not_shift_log_id(self):
+        self.display.append([self.entry(1, 'first')], auto_scroll=False, count=1)
+        self.display.append([self.entry(2, 'second')], auto_scroll=False, count=2)
+        self.timestamp += datetime.timedelta(minutes=1)
+        self.display.append([self.entry(3, 'third')], auto_scroll=False, count=3)
+        self.assertEqual(self.display.entry_lines, [1, 1, 3])
+        self.assertEqual(self.display.text_position(3), ('3.11', '3.end'))
+
+    def test_reset_clears_full_log_reference_and_line_mapping(self):
+        self.display.append([self.entry(1, '中文🙂' * 300)], auto_scroll=False, count=1)
+        self.display.reset()
+        self.assertIsNone(self.display.last_folded_entry)
+        self.assertEqual(self.display.entry_ids, [])
+        self.assertEqual(self.display.entry_lines, [])
+        self.assertEqual(self.display.display_bytes, 0)
 
 
-class LongLogDisplayTests(unittest.TestCase):
+class LongLogFormattingTests(unittest.TestCase):
     def test_short_text_is_unchanged(self):
         self.assertEqual(fold_long_log_text('中文 short'), ('中文 short', 8, False))
 
     def test_long_text_preserves_preview_and_reports_original_length(self):
         text = '中文🙂' + ('payload' * 200)
         preview, length, folded = fold_long_log_text(text)
-
         self.assertTrue(folded)
         self.assertEqual(length, len(text))
         self.assertEqual(preview[:512], text[:512])
         self.assertIn(f'{len(text) - 512:,}', preview)
-        self.assertIn('请查看原文', preview)
         self.assertLess(len(preview), len(text))
-
-    def test_preview_does_not_include_full_long_body(self):
-        textbox = FakeInsertText()
-        display = LogDisplay(lambda: textbox, FakeLabel())
-        text = '中文🙂' * 300
-
-        display._insert_entry(textbox, text, datetime.datetime(2026, 1, 2, 3, 4, 5))
-
-        inserted = textbox.parts[1][0]
-        self.assertNotIn(text, inserted)
-        self.assertIn('已折叠', inserted)
-        self.assertEqual(display.last_folded_entry.text, text)
-        self.assertEqual(display.last_folded_index, '1.0')
-        self.assertEqual(textbox.tagged, [('long_log', '1.0 linestart', '1.0 lineend')])
-
-    def test_removed_long_log_cannot_be_exported(self):
-        text = FakeInsertText()
-        display = LogDisplay(lambda: text, FakeLabel())
-        display.last_folded_index = '1.0'
-        display.last_folded_entry = LogEntry(datetime.datetime.now(), 'long')
-        display.entry_lines.append(1)
-        display.entry_bytes.append(4)
-        display.bytes = 4
-        text.configure = lambda **_options: None
-        text.delete = lambda *_args: None
-
-        with patch('luker_launcher.ui.log_view.display.MAX_LOG_ENTRIES', 0):
-            display.trim()
-
-        self.assertIsNone(display.last_folded_entry)
-        self.assertIsNone(display.last_folded_index)
-
-    def test_reset_clears_full_log_reference(self):
-        display = LogDisplay(lambda: FakeInsertText(), FakeLabel())
-        display.last_folded_entry = LogEntry(datetime.datetime.now(), 'long')
-        display.last_folded_index = '10.0'
-
-        display.reset()
-
-        self.assertIsNone(display.last_folded_entry)
-        self.assertIsNone(display.last_folded_index)
 
 
 class LogTagTests(unittest.TestCase):
     def test_launcher_tag(self):
-        self.assertEqual(
-            get_tag_for_line("[启动器] 已最小化到系统托盘"),
-            "accent",
-        )
+        self.assertEqual(get_tag_for_line('[启动器] 已最小化到系统托盘'), 'accent')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

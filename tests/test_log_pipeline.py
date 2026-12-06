@@ -91,7 +91,7 @@ def make_controller(
         add_entries=add_entries,
         adjust_search=adjusted.append,
         has_query=lambda: state.query,
-        on_search_rerun=lambda: reruns.append(True),
+        on_search_rerun=reruns.append,
     )
     return SimpleNamespace(
         controller=controller,
@@ -203,7 +203,7 @@ class LogControllerReplayTests(unittest.TestCase):
         while fixture.scheduled:
             fixture.scheduled.pop(0)[1]()
 
-        self.assertEqual(fixture.reruns, [True])
+        self.assertEqual(fixture.reruns, [[]])
 
     def test_finish_replay_skips_search_without_query(self):
         fixture = make_controller(viewable=False)
@@ -216,15 +216,20 @@ class LogControllerReplayTests(unittest.TestCase):
 
         self.assertEqual(fixture.reruns, [])
 
-    def test_trimmed_lines_adjust_search(self):
-        fixture = make_controller(viewable=True, removed=0)
+    def test_trimmed_ids_adjust_search_and_display(self):
+        fixture = make_controller(viewable=True)
+        fixture.controller._store = pipeline.LogStore(
+            max_entries=1, on_evict=fixture.controller._on_evict
+        )
         seed(fixture, "old")
-        fixture.state.removed = 2
+        old_id = fixture.controller._store.snapshot()[0].id
 
         fixture.controller.add_log("new")
         fixture.controller.drain_once()
 
-        self.assertEqual(fixture.adjusted, [2])
+        self.assertEqual(fixture.adjusted, [[old_id]])
+        self.assertFalse(fixture.controller.display.contains(old_id))
+        self.assertEqual(fixture.controller.display.total, 1)
 
     def test_clear_empties_store_and_queue(self):
         fixture = make_controller(viewable=False)
@@ -301,7 +306,7 @@ class LogControllerReplayTests(unittest.TestCase):
 
         fixture.controller.refresh()
 
-        self.assertEqual(fixture.reruns, [True])
+        self.assertEqual(fixture.reruns, [[]])
 
 
 class LogReplayCancelTests(unittest.TestCase):
@@ -357,7 +362,7 @@ class LiveSearchRefreshTests(unittest.TestCase):
         delay, callback = fixture.scheduled[0]
         self.assertEqual(delay, LIVE_SEARCH_REFRESH_MS)
         callback()
-        self.assertEqual(fixture.reruns, [True])
+        self.assertEqual(fixture.reruns, [[1]])
 
     def test_live_search_refresh_is_coalesced(self):
         fixture = make_controller(viewable=True, query=True)
@@ -405,7 +410,7 @@ class ReplayStateCallbackTests(unittest.TestCase):
             add_entries=lambda _entries: 0,
             adjust_search=lambda _removed: None,
             has_query=lambda: False,
-            on_search_rerun=lambda: None,
+            on_search_rerun=lambda _ids: None,
             on_replay_state_change=states.append,
         )
         return controller, states, scheduled

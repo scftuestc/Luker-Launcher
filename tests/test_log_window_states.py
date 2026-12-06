@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from luker_launcher.log.store import LogEntry
+from luker_launcher.log.store import LogEntry, LogStore
+from luker_launcher.log.window import LogDisplayWindow
 from luker_launcher.services.readiness import LukerState
 from luker_launcher.theme import PRESET_THEMES
 from luker_launcher.ui.log_window import LogWindow
@@ -31,6 +32,18 @@ class FakeLabel:
 
     def configure(self, **kwargs: object) -> None:
         self.options.update(kwargs)
+
+    def winfo_manager(self) -> str:
+        return ''
+
+    def place(self, **_kwargs: object) -> None:
+        pass
+
+    def place_forget(self) -> None:
+        pass
+
+    def lift(self) -> None:
+        pass
 
 
 class FakeBanner:
@@ -65,6 +78,11 @@ class FakeDisplay:
 class FakeLogs:
     def __init__(self, error: LogEntry | None = None) -> None:
         self.last_error = error
+        self.display = LogDisplayWindow()
+        self._store = LogStore()
+
+    def original(self, entry_id: int) -> LogEntry | None:
+        return next((entry for entry in self._store.snapshot() if entry.id == entry_id), None)
 
 
 class LogWindowStateTests(unittest.TestCase):
@@ -93,6 +111,7 @@ class LogWindowStateTests(unittest.TestCase):
         window._full_log_banner = FakeBanner()
         window._full_log_label = FakeLabel()
         window._full_log = None
+        window._new_logs_button = FakeLabel()
         window._log_scroll_job = None
         window._log_scroll_range = None
         window.log_text = object()
@@ -155,7 +174,11 @@ class LogWindowStateTests(unittest.TestCase):
         old_error = LogEntry(datetime.datetime.now(), '[错误] earlier')
         folded = LogEntry(datetime.datetime.now(), '[信息] ' + '中文🙂' * 300)
         window = self.make_window(count=2, error=old_error)
-        window._display.last_folded_entry = folded
+        window._logs.display.append([folded], [])
+        window._logs._store.append(folded.text, folded.timestamp)
+        folded = window._logs._store.snapshot()[-1]
+        window._logs.display.replay([folded])
+        window._logs.last_error = old_error
 
         window._update_full_log_banner()
 
@@ -165,7 +188,11 @@ class LogWindowStateTests(unittest.TestCase):
 
     def test_full_log_banner_hides_when_folded_entry_is_trimmed(self):
         window = self.make_window(count=1)
-        window._display.last_folded_entry = LogEntry(datetime.datetime.now(), 'long')
+        entry = LogEntry(datetime.datetime.now(), 'long' * 200)
+        window._logs.display.append([entry], [])
+        window._update_full_log_banner()
+
+        window._logs.display.append([], [entry.id])
         window._update_full_log_banner()
 
         window._display.last_folded_entry = None
@@ -220,9 +247,9 @@ class LogWindowStateTests(unittest.TestCase):
 
     def test_clear_reset_removes_full_log_banner(self):
         window = self.make_window()
-        entry = LogEntry(datetime.datetime.now(), 'long')
+        entry = LogEntry(datetime.datetime.now(), 'long' * 200)
         window._full_log = entry
-        window._display.last_folded_entry = entry
+        window._logs.display.append([entry], [])
         text = type(
             'Text',
             (),
@@ -234,6 +261,7 @@ class LogWindowStateTests(unittest.TestCase):
         window.search = type('Search', (), {'reset': lambda _self: None})()
         window._get_textbox = lambda: text
         window._display.reset = lambda: setattr(window._display, 'last_folded_entry', None)
+        window._logs.display.reset()
 
         window._reset_log_display()
 

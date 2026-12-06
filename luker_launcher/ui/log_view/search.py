@@ -2,7 +2,7 @@
 
 import contextlib
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import customtkinter as ctk
 
@@ -28,43 +28,10 @@ from luker_launcher.ui.tokens import (
 MAX_SEARCH_RESULTS = 5000
 SEARCH_DEBOUNCE_MS = 250
 SEARCH_HINT_TEXT = "搜索日志（Ctrl+F）"
-# 与 log.display 写入的 "[HH:MM:SS] " 前缀保持一致
-TIMESTAMP_PREFIX_LENGTH = 11
-# log.display 用 40 个 ─ 作为时间分隔线
-SEPARATOR_LENGTH = 40
-
-
-def decorative_skip_target(textbox: tk.Text, pos: str) -> str | None:
-    """匹配落在时间戳或分隔线内时，返回应跳到的正文位置。"""
-    line, separator, column_text = pos.partition(".")
-    if not separator:
-        return None
-    column_text = column_text.partition("+")[0]
-    try:
-        column = int(column_text)
-    except ValueError:
-        return None
-
-    if column < TIMESTAMP_PREFIX_LENGTH:
-        prefix = textbox.get(f"{line}.0", f"{line}.{TIMESTAMP_PREFIX_LENGTH}")
-        if (
-            len(prefix) == TIMESTAMP_PREFIX_LENGTH
-            and prefix[0] == "["
-            and prefix[9] == "]"
-            and prefix[10] == " "
-        ):
-            return f"{line}.{TIMESTAMP_PREFIX_LENGTH}"
-
-    if column < SEPARATOR_LENGTH and textbox.get(f"{line}.0", f"{line}.1") == "─":
-        try:
-            return f"{int(line) + 1}.0"
-        except ValueError:
-            return None
-    return None
 
 
 class LogSearch:
-    """负责搜索结果、当前选中项和高亮标签，不负责输入防抖。"""
+    """按稳定日志 ID 保存结果，只给当前渲染窗口创建 Text 标签。"""
 
     def __init__(
         self,
@@ -73,20 +40,30 @@ class LogSearch:
         nav_frame: ctk.CTkFrame,
         get_colors: Callable[[], dict[str, str]],
         on_state_change: Callable[[bool], None] | None = None,
+        find_entries: Callable[[str], list[tuple[int, int]]] | None = None,
+        match_entries: Callable[[Sequence[int], str], list[tuple[int, int]]] | None = None,
+        locate: Callable[[int, int], tuple[str, str] | None] | None = None,
+        get_position: Callable[[int, int], tuple[str, str] | None] | None = None,
     ) -> None:
         self._get_textbox = get_textbox
         self._count_label = count_label
         self._nav_frame = nav_frame
         self._get_colors = get_colors
         self._on_state_change = on_state_change
-        self.results: list[tuple[str, str]] = []
+        self._find_entries = find_entries or (lambda _query: [])
+        self._match_entries = match_entries or (lambda _ids, _query: [])
+        self._locate = locate or (lambda _entry_id, _column: None)
+        self._get_position = get_position or (lambda _entry_id, _column: None)
+        self.query = ""
+        self.results: list[tuple[int, int]] = []
         self.current_index = -1
         self.truncated = False
         self._count_text = ""
         self._count_warning = False
 
     def clear_state(self) -> None:
-        """清除高亮、结果和导航状态。"""
+        """清除高亮、结果和导航状态，不修改历史。"""
+        self.query = ""
         self._clear_highlights()
         self.results = []
         self.current_index = -1
@@ -96,136 +73,110 @@ class LogSearch:
         self._notify_state()
 
     def refresh_colors(self) -> None:
-        """主题切换后重配高亮标签，保留已有搜索结果。"""
+        """主题切换只重配标签，不重建历史或搜索索引。"""
         self._configure_highlight_tags()
         self._update_count(self._count_text, self._count_warning)
 
     def perform(self, search_text: str, preserve_current: bool = False) -> None:
-        """执行搜索并高亮全部结果；实时刷新时可保留当前结果和视口。"""
-        tb = self._get_textbox()
-        previous = None
-        if 0 <= self.current_index < len(self.results):
-            previous = self.results[self.current_index]
+        """完整历史仅在查询变化或重放结束时扫描一次。"""
+        self.query = search_text
+        previous = self.results[self.current_index] if self.results else None
+        self.results = self._find_entries(search_text)[:MAX_SEARCH_RESULTS]
+        self.truncated = len(self.results) >= MAX_SEARCH_RESULTS
+        self.refresh_visible()
+        self._select_previous(previous, preserve_current)
 
-        self._clear_highlights()
-        self._configure_highlight_tags()
+    def append(self, entry_ids: Sequence[int]) -> None:
+        """实时日志只检查新增 ID，并保留当前项和视口。"""
+        if not self.query or not entry_ids:
+            return
+        previous = self.results[self.current_index] if self.results else None
+        existing = {entry_id for entry_id, _column in self.results}
+        for result in self._match_entries(entry_ids, self.query):
+            if result[0] not in existing:
+                self.results.append(result)
+                existing.add(result[0])
+        self.refresh_visible()
+        self._select_previous(previous, preserve_current=True)
 
-        self.results = []
-        self.truncated = False
-        start_pos = "1.0"
-
-        while len(self.results) < MAX_SEARCH_RESULTS:
-            pos = self._next_match(tb, search_text, start_pos)
-            if not pos:
-                break
-
-            end_pos = f"{pos}+{len(search_text)}c"
-            self.results.append((pos, end_pos))
-            tb.tag_add('search_highlight', pos, end_pos)
-            start_pos = end_pos
-
-        if len(self.results) >= MAX_SEARCH_RESULTS:
-            # 达到上限后再看一眼是否还有匹配，用于显示截断标记
-            self.truncated = bool(self._next_match(tb, search_text, start_pos))
-
-        if self.results:
-            if preserve_current:
-                self.current_index = 0
-                if previous is not None:
-                    with contextlib.suppress(ValueError):
-                        self.current_index = self.results.index(previous)
-                self._show_current(scroll=False)
-            else:
-                self.current_index = 0
-                self.highlight_current()
-        else:
-            self.current_index = -1
-            self._update_count("0/0", warning=True)
-            self._notify_state()
-
-    def adjust(self, removed_lines: int) -> None:
-        """文本头部被裁剪后，同步平移已保存的搜索结果位置。"""
+    def evict(self, entry_ids: Sequence[int]) -> None:
+        """只清理已淘汰历史，保留仍在存储中的结果和当前项。"""
         if not self.results:
             return
+        removed = set(entry_ids)
+        previous = self.results[self.current_index] if self.current_index >= 0 else None
+        self.results = [result for result in self.results if result[0] not in removed]
+        self.refresh_visible()
+        self._select_previous(previous, preserve_current=True)
 
-        adjusted = []
-        removed_before_current = 0
-        for index, (start, end) in enumerate(self.results):
-            start_line, start_col = map(int, start.split("."))
-            end_base, sep, end_offset = end.partition("+")
-            end_line, end_col = map(int, end_base.split("."))
-            start_line -= removed_lines
-            end_line -= removed_lines
-            if start_line >= 1:
-                new_end = f"{end_line}.{end_col}"
-                if sep:
-                    new_end += f"+{end_offset}"
-                adjusted.append((f"{start_line}.{start_col}", new_end))
-            elif index < self.current_index:
-                removed_before_current += 1
-
-        self.results = adjusted
-        if adjusted:
-            new_index = self.current_index - removed_before_current
-            self.current_index = max(0, min(new_index, len(adjusted) - 1))
-            # 不滚动窗口，只把“当前结果”标记移到仍然有效的位置
-            self._show_current(scroll=False)
-        else:
-            self.current_index = -1
-            self._update_count("0/0", warning=True)
-            self._notify_state()
+    def refresh_visible(self) -> None:
+        """换页或定位后重新计算可见高亮，不复用旧 Text 行号。"""
+        tb = self._get_textbox()
+        self._clear_highlights()
+        self._configure_highlight_tags()
+        for entry_id, column in self.results:
+            position = self._get_position(entry_id, column)
+            if position is not None:
+                start, _end = position
+                tb.tag_add('search_highlight', start, f'{start}+{len(self.query)}c')
 
     def count_text(self, index: int) -> str:
-        """生成“当前/总数”文本，结果被截断时追加 +。"""
         suffix = "+" if self.truncated else ""
         return f"{index + 1}/{len(self.results)}{suffix}"
 
     def highlight_current(self) -> None:
-        """高亮并滚动到当前选中的搜索结果。"""
         self._show_current(scroll=True)
 
     def next(self) -> None:
-        """跳转到下一个搜索结果。"""
         if not self.results:
             return
         self.current_index = (self.current_index + 1) % len(self.results)
         self.highlight_current()
 
     def prev(self) -> None:
-        """跳转到上一个搜索结果。"""
         if not self.results:
             return
         self.current_index = (self.current_index - 1) % len(self.results)
         self.highlight_current()
 
-    def _next_match(self, textbox: tk.Text, search_text: str, start_pos: str) -> str:
-        """跳过时间戳和分隔线，返回下一个正文匹配位置。"""
-        while True:
-            pos = textbox.search(search_text, start_pos, stopindex="end", nocase=True)
-            if not pos:
-                return ""
-            skip = decorative_skip_target(textbox, pos)
-            if skip is None:
-                return pos
-            start_pos = skip
+    def _select_previous(self, previous: tuple[int, int] | None, preserve_current: bool) -> None:
+        if not self.results:
+            self.current_index = -1
+            self._update_count("0/0", warning=True)
+            self._notify_state()
+            return
+        self.current_index = 0
+        if preserve_current and previous is not None:
+            previous_ids = [
+                index for index, result in enumerate(self.results) if result[0] == previous[0]
+            ]
+            if previous_ids:
+                self.current_index = previous_ids[0]
+        self._show_current(scroll=not preserve_current)
 
     def _show_current(self, *, scroll: bool) -> None:
         if not self.results or self.current_index < 0:
             return
-
+        entry_id, column = self.results[self.current_index]
+        if scroll:
+            position = self._locate(entry_id, column)
+        else:
+            position = self._get_position(entry_id, column)
+        if position is None:
+            self._update_count(self.count_text(self.current_index))
+            self._notify_state()
+            return
         tb = self._get_textbox()
+        start, _end = position
         tb.tag_remove('search_current', "1.0", "end")
-        pos, end_pos = self.results[self.current_index]
-        tb.tag_add('search_current', pos, end_pos)
-        # 确保当前高亮在所有高亮之上
+        tb.tag_add('search_current', start, f'{start}+{len(self.query)}c')
         tb.tag_raise('search_current')
         if scroll:
-            tb.see(pos)
+            tb.see(start)
         self._update_count(self.count_text(self.current_index))
         self._notify_state()
 
     def _update_count(self, text: str, warning: bool = False) -> None:
-        """更新计数文本和颜色；无结果时用警示色。"""
         self._count_text = text
         self._count_warning = warning
         key = 'warning' if warning else 'text_muted'
@@ -268,6 +219,10 @@ class SearchBar:
         get_colors: Callable[[], dict[str, str]],
         get_textbox: Callable[[], tk.Text],
         get_scaling: Callable[[], float] | None = None,
+        find_entries: Callable[[str], list[tuple[int, int]]] | None = None,
+        match_entries: Callable[[Sequence[int], str], list[tuple[int, int]]] | None = None,
+        locate: Callable[[int, int], tuple[str, str] | None] | None = None,
+        get_position: Callable[[int, int], tuple[str, str] | None] | None = None,
     ) -> None:
         self._host = host
         self._ui_font = ui_font
@@ -318,7 +273,6 @@ class SearchBar:
         )
         self.entry.pack(side="left", fill="x", expand=True)
 
-        # 原生 placeholder 与 textvariable 同用时不会生效，改用独立 hint 覆盖层
         self.hint = ctk.CTkLabel(
             inner,
             text=SEARCH_HINT_TEXT,
@@ -348,11 +302,11 @@ class SearchBar:
         self.count_label.pack(side="left")
 
         self._prev_btn = self._make_nav_button('▲', 'ghost', self.prev)
-        self._prev_btn.pack(side="left", padx=GAP_HAIRLINE)
+        self._prev_btn.pack(side="left", padx=(0, GAP_HAIRLINE))
         self._next_btn = self._make_nav_button('▼', 'ghost', self.next)
-        self._next_btn.pack(side="left", padx=GAP_HAIRLINE)
+        self._next_btn.pack(side="left")
         self._clear_btn = self._make_nav_button('✕', 'danger_ghost', self.clear_and_focus)
-        self._clear_btn.pack(side="left", padx=GAP_HAIRLINE)
+        self._clear_btn.pack(side="left")
 
         self.nav.pack_forget()
 
@@ -362,6 +316,10 @@ class SearchBar:
             self.nav,
             get_colors,
             on_state_change=self._set_nav_enabled,
+            find_entries=find_entries,
+            match_entries=match_entries,
+            locate=locate,
+            get_position=get_position,
         )
         self._set_nav_enabled(False)
         self.var.trace_add('write', self._on_change)
@@ -393,10 +351,7 @@ class SearchBar:
         return button
 
     def refresh_colors(self, *, update_icon: bool = True) -> None:
-        """主题切换后重配搜索框、图标、提示和导航按钮。
-
-        update_icon=False 用于主题渐变的中间帧，避免每帧重建放大镜图标。
-        """
+        """主题切换只更新样式，避免重新生成不可见日志的标签。"""
         colors = self._get_colors()
         field = getattr(self, '_field', None)
         if field is not None:
@@ -410,33 +365,31 @@ class SearchBar:
         self._apply_focus_style(update_icon=update_icon)
         self._set_nav_enabled(bool(self.search.results))
 
-    def adjust(self, removed_lines: int) -> None:
-        self.search.adjust(removed_lines)
+    def adjust(self, entry_ids: Sequence[int]) -> None:
+        self.search.evict(entry_ids)
 
     def has_query(self) -> bool:
         return bool(self.var.get().strip())
 
-    def rerun(self, preserve_current: bool = False) -> None:
-        """按当前输入重新搜索；防抖和实时刷新共用。"""
+    def rerun(self, preserve_current: bool = False, entry_ids: Sequence[int] = ()) -> None:
         if preserve_current and self._job is not None:
-            # 输入防抖尚未完成时，不拿旧查询的结果去抢当前视口
             return
         self._job = None
         search_text = self.var.get().strip()
         if not search_text:
             self.search.clear_state()
             return
-
         self.nav.pack(side="left", padx=(GAP_INLINE_SM, 0))
-        self.search.perform(search_text, preserve_current=preserve_current)
+        if entry_ids and self.search.query == search_text:
+            self.search.append(entry_ids)
+        else:
+            self.search.perform(search_text, preserve_current=preserve_current)
 
     def reset(self) -> None:
-        """取消防抖并清除高亮、结果和导航。"""
         self.cancel_pending()
         self.search.clear_state()
 
     def clear_and_focus(self) -> None:
-        """清空输入并把焦点交还搜索框。"""
         self.cancel_pending()
         self._clearing = True
         try:
@@ -448,7 +401,6 @@ class SearchBar:
         self.entry.focus_set()
 
     def focus(self) -> None:
-        """聚焦搜索框；已有查询时全选，方便直接替换。"""
         self.entry.focus_set()
         if self.var.get():
             self.entry.select_range(0, "end")
@@ -467,17 +419,14 @@ class SearchBar:
         self.search.prev()
 
     def on_map(self) -> None:
-        """窗口显示后重新对齐 hint，此时 DPI 缩放已经注册。"""
         self._update_hint()
 
     def _set_nav_enabled(self, has_results: bool) -> None:
-        """无结果时禁用上下跳转，清除按钮保持可用。"""
         state = "normal" if has_results else "disabled"
         self._prev_btn.configure(state=state)
         self._next_btn.configure(state=state)
 
     def _apply_focus_style(self, *, update_icon: bool = True) -> None:
-        """聚焦时用强调色描边，图标保持正文色。"""
         colors = self._get_colors()
         field = getattr(self, '_field', None)
         if field is not None:
@@ -503,12 +452,10 @@ class SearchBar:
         self.cancel_pending()
         if self._clearing:
             return
-
         if not self.var.get().strip():
             self.search.clear_state()
             self._update_hint()
             return
-
         self._job = self._host.after(SEARCH_DEBOUNCE_MS, self.rerun)
         self._update_hint()
 
@@ -523,7 +470,6 @@ class SearchBar:
         self._update_hint()
 
     def _update_hint(self) -> None:
-        """输入为空且未聚焦时，把浅色提示覆盖在输入框文字起点上。"""
         if self._focused or self.var.get():
             self.hint.place_forget()
             return
@@ -538,6 +484,5 @@ class SearchBar:
         try:
             scale = self._get_scaling() if self._get_scaling is not None else 1.0
         except AttributeError:
-            # 构造早期缩放尚未注册，先按 1.0 放置，Map 后会重新校正
             scale = 1.0
         return round(6 * scale)

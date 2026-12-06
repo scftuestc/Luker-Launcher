@@ -126,9 +126,24 @@ class LogWindow(ctk.CTk):
         self.report_callback_exception = self._report_callback_exception
 
         self._init_callbacks(on_hide_callback, on_start, on_stop, on_exit)
+        self._logs: LogController
         self._init_theme()
         self._init_window()
         self._init_runtime_state()
+        self._logs = LogController(
+            schedule=self.after,
+            cancel=self._cancel_after_job,
+            exists=self.winfo_exists,
+            viewable=self.winfo_viewable,
+            reset_display=self._reset_log_display,
+            add_entries=self._add_log_lines,
+            adjust_search=lambda entry_ids: self.search.adjust(entry_ids),
+            has_query=lambda: self.search.has_query(),
+            on_search_rerun=lambda entry_ids: self.search.rerun(
+                preserve_current=True, entry_ids=entry_ids
+            ),
+            on_replay_state_change=self._on_replay_state_change,
+        )
 
         self._build_ui()
         self._ui_ready = True
@@ -443,18 +458,6 @@ class LogWindow(ctk.CTk):
         self._build_statusbar(main)
 
         self._display = LogDisplay(self._get_textbox, self.count_label)
-        self._logs = LogController(
-            schedule=self.after,
-            cancel=self._cancel_after_job,
-            exists=self.winfo_exists,
-            viewable=self.winfo_viewable,
-            reset_display=self._reset_log_display,
-            add_entries=self._add_log_lines,
-            adjust_search=self.search.adjust,
-            has_query=self.search.has_query,
-            on_search_rerun=lambda: self.search.rerun(preserve_current=True),
-            on_replay_state_change=self._on_replay_state_change,
-        )
         self._bind_search_shortcuts()
         self._update_log_state()
 
@@ -650,6 +653,7 @@ class LogWindow(ctk.CTk):
         self._toolbar.pack(fill="x", pady=(0, GAP_WINDOW))
 
         left = ctk.CTkFrame(self._toolbar, fg_color="transparent")
+        self.search: SearchBar
         self._build_toolbar_actions(left)
         self.search = SearchBar(
             left,
@@ -658,6 +662,10 @@ class LogWindow(ctk.CTk):
             get_colors=lambda: self.COLORS,
             get_textbox=self._get_textbox,
             get_scaling=self._widget_scaling,
+            find_entries=self._logs.find_text,
+            match_entries=self._logs.matches,
+            locate=self._locate_log_entry,
+            get_position=lambda entry_id, column: self._display.text_position(entry_id, column),
         )
         self.search.frame.pack(side="left", fill="x", expand=True, padx=(0, GAP_INLINE))
 
@@ -818,6 +826,19 @@ class LogWindow(ctk.CTk):
         self._register_button(self._full_log_button, 'outline')
         self._bind_theme(self._full_log_label, text_color='text_dim')
 
+        # 浏览历史时显示待读计数；用户显式回到最新后才继续跟随
+        self._new_logs_button = make_button(
+            self._text_panel,
+            'secondary',
+            self.COLORS,
+            text="回到最新",
+            height=CONTROL_HEIGHT_XS,
+            font_family=self.UI_FONT,
+            font_size=FONT_SMALL,
+            command=self._show_latest_logs,
+        )
+        self._register_button(self._new_logs_button, 'secondary')
+
         # 错误横幅默认不占位，出现错误时才 pack 到文本区上方
         self._error_banner = ctk.CTkFrame(
             self._text_panel,
@@ -889,6 +910,8 @@ class LogWindow(ctk.CTk):
             button_hover_color='accent',
         )
         self._get_textbox().configure(yscrollcommand=self._on_log_scroll)
+        self._get_textbox().bind('<MouseWheel>', self._on_log_mousewheel, add='+')
+        self._logs.display.on_changed = self._render_log_window
 
         # 空/加载遮罩：覆盖在文本区中央，不写入 Text，避免污染搜索和计数
         self._overlay = ctk.CTkFrame(self._text_panel, fg_color="transparent")
@@ -914,6 +937,19 @@ class LogWindow(ctk.CTk):
         self._overlay.place(relx=0.5, rely=0.5, anchor="center")
         self._overlay.lift()
         self._overlay.place_forget()
+
+        self._earlier_button = make_button(
+            self._text_panel,
+            'secondary',
+            self.COLORS,
+            text="加载更早日志",
+            width=132,
+            height=CONTROL_HEIGHT_XS,
+            font_family=self.UI_FONT,
+            font_size=FONT_SMALL,
+            command=self._load_earlier_logs,
+        )
+        self._register_button(self._earlier_button, 'secondary')
 
         self._apply_theme_art()
         configure_log_tags(self._get_textbox(), self.COLORS)
@@ -1060,8 +1096,7 @@ class LogWindow(ctk.CTk):
         if logs is None or display is None:
             return
         error = logs.last_error
-        index = display.last_error_index
-        if error is None or index is None or display.count == 0:
+        if error is None or display.count == 0:
             self._error_banner.pack_forget()
             return
 
@@ -1092,13 +1127,14 @@ class LogWindow(ctk.CTk):
         display = self.__dict__.get('_display')
         if banner is None or display is None:
             return
-        entry = display.last_folded_entry
-        if entry is None:
-            self._full_log = None
+        entry = self._logs.display.last_folded()
+        self._full_log = self._logs.original(entry.id) if entry is not None else None
+        if self._full_log is None or entry is None:
             banner.pack_forget()
             return
-        self._full_log = entry
-        self._full_log_label.configure(text=f"此条过长日志已折叠 · 原文 {len(entry.text):,} 字符")
+        self._full_log_label.configure(
+            text=f"此条过长日志已折叠 · 原文 {len(self._full_log.text):,} 字符"
+        )
         self._apply_error_banner_colors()
         if banner.winfo_manager() != "pack":
             banner.pack(
@@ -1107,6 +1143,51 @@ class LogWindow(ctk.CTk):
                 pady=(PAD_CARD_COMPACT, 0),
                 before=self.log_text,
             )
+
+    def _locate_log_entry(self, entry_id: int, column: int = 0) -> tuple[str, str] | None:
+        """跨窗口定位，不将过期 Text 行号交给 Tk。"""
+        if self._logs.center(entry_id):
+            self._render_log_window()
+        return self._display.text_position(entry_id, column)
+
+    def _update_new_logs_banner(self) -> None:
+        pending = self._logs.display.pending
+        if pending and not self._logs.display.following:
+            self._new_logs_button.configure(text=f"有 {pending} 条新日志 · 回到最新")
+            if self._new_logs_button.winfo_manager() != 'place':
+                self._new_logs_button.place(relx=0.5, rely=1.0, anchor='s', y=-GAP_WINDOW)
+                self._new_logs_button.lift()
+        else:
+            self._new_logs_button.place_forget()
+
+    def _show_latest_logs(self) -> None:
+        self._render_log_window(at_end=True)
+        if self._auto_scroll:
+            self._get_textbox().see('end')
+
+    def _load_earlier_logs(self) -> None:
+        if not self._logs.display.ids:
+            return
+        anchor = self._logs.display.ids[0]
+        if self._logs.load_earlier():
+            self._render_log_window(anchor_id=anchor)
+            self._get_textbox().yview_moveto(0.2)
+
+    def _render_log_window(self, *, anchor_id: int | None = None, at_end: bool = False) -> None:
+        previous_ids = getattr(self, '_rendered_log_ids', [])
+        anchor_id = anchor_id or (previous_ids[0] if previous_ids else None)
+        if at_end:
+            self._logs.show_latest()
+            return
+        window = self._logs.display
+        entries = [entry for entry_id in window.ids if (entry := window.get(entry_id)) is not None]
+        self._display.render(
+            entries, count=window.total, anchor_id=anchor_id, at_end=window.following
+        )
+        self._rendered_log_ids = list(window.ids)
+        self.search.search.refresh_visible()
+        self._update_full_log_banner()
+        self._update_new_logs_banner()
 
     def _view_full_log(self) -> None:
         """用户显式选择保存位置后导出完整日志，不自动写盘或打开外部程序。"""
@@ -1136,9 +1217,13 @@ class LogWindow(ctk.CTk):
         messagebox.showinfo("Luker 日志", f"完整日志已保存到：\n{target}", parent=self)
 
     def _reveal_last_error(self) -> None:
-        index = self._display.last_error_index
-        if not index:
+        error = self._logs.last_error
+        if error is None:
             return
+        position = self._locate_log_entry(error.id)
+        if position is None:
+            return
+        index = position[0]
         textbox = self._get_textbox()
         with contextlib.suppress(tk.TclError):
             textbox.see(index)
@@ -1161,6 +1246,13 @@ class LogWindow(ctk.CTk):
         """返回本窗口的 CTk 逻辑缩放；私有访问集中在 ctk_adapter。"""
         return ctk_adapter.get_widget_scaling(self)
 
+    def _on_log_mousewheel(self, event: tk.Event) -> None:
+        """向上阅读时暂停跟随，不更改工具栏的持久视觉状态。"""
+        if getattr(event, 'delta', 0) > 0:
+            self._logs.display.pause_follow()
+        else:
+            self._user_scroll_down = True
+
     def _on_log_scroll(self, first: float, last: float) -> None:
         """同一事件周期只同步最后一次滚动位置，不强制处理 Tk 空闲布局。"""
         try:
@@ -1182,6 +1274,18 @@ class LogWindow(ctk.CTk):
         if bounds is None:
             return
         first, last = bounds
+        if last >= 0.999 and getattr(self, '_user_scroll_down', False):
+            self._logs.display.following = True
+            self._logs.display.pending = 0
+        self._user_scroll_down = False
+        has_earlier = self._logs.display.has_earlier
+        if first <= 0.02 and has_earlier:
+            if self._earlier_button.winfo_manager() != 'place':
+                self._earlier_button.place(relx=0.5, rely=0.0, anchor='n', y=GAP_WINDOW)
+                self._earlier_button.lift()
+        else:
+            self._earlier_button.place_forget()
+        self._update_new_logs_banner()
         with contextlib.suppress(tk.TclError):
             self._log_scrollbar.set(first, last)
             visible = scrollbar_visible(first, last)
@@ -1231,14 +1335,20 @@ class LogWindow(ctk.CTk):
         self._display.reset()
         self._full_log = None
         self._update_full_log_banner()
+        self._update_new_logs_banner()
         self._update_log_state()
 
-    def _add_log_lines(self, entries: Sequence[LogEntry]) -> int:
-        """批量插入日志，返回被裁剪的文本行数。"""
-        removed = self._display.add_entries(entries, auto_scroll=self._auto_scroll)
+    def _add_log_lines(self, entries: Sequence[LogEntry]) -> None:
+        """窗口跟随末尾时只追加尾部；阅读历史时不移动视口。"""
+        window = self._logs.display
+        self._display.apply_window(
+            [entry for entry_id in window.ids if (entry := window.get(entry_id)) is not None],
+            auto_scroll=self._auto_scroll,
+            count=window.total,
+        )
         self._update_full_log_banner()
+        self._update_new_logs_banner()
         self._update_log_state()
-        return removed
 
     def clear_logs(self) -> None:
         self._logs.clear()

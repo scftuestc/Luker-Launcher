@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from luker_launcher.log.window import LogDisplayWindow
 from luker_launcher.services.readiness import LukerState
 from luker_launcher.ui import log_window
 from luker_launcher.ui.buttons import button_colors
@@ -281,6 +282,21 @@ class LogScrollTests(unittest.TestCase):
         window._log_scrollbar_shown = False
         window._log_scroll_job = None
         window._log_scroll_range = None
+        window._logs = SimpleNamespace(display=LogDisplayWindow())
+        window._user_scroll_down = False
+        window._earlier_button = SimpleNamespace(
+            winfo_manager=lambda: '',
+            place=lambda **_kwargs: None,
+            place_forget=lambda: None,
+            lift=lambda: None,
+        )
+        window._new_logs_button = SimpleNamespace(
+            configure=lambda **_kwargs: None,
+            winfo_manager=lambda: '',
+            place=lambda **_kwargs: None,
+            place_forget=lambda: None,
+            lift=lambda: None,
+        )
         window.after_idle = lambda callback: (
             bar.calls.append(('schedule', callback)),
             'scroll-job',

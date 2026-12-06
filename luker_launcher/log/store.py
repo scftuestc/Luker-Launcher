@@ -2,6 +2,7 @@
 
 import datetime
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from luker_launcher.log.classify import get_tag_for_line
@@ -16,6 +17,7 @@ MAX_LOG_BYTES = 8 * 1024 * 1024
 class LogEntry:
     timestamp: datetime.datetime
     text: str
+    id: int = 0
 
 
 class LogStore:
@@ -25,8 +27,11 @@ class LogStore:
         self,
         max_entries: int = MAX_LOG_ENTRIES,
         max_bytes: int = MAX_LOG_BYTES,
+        on_evict: Callable[[int], None] | None = None,
     ) -> None:
         self._entries: deque[LogEntry] = deque()
+        self._next_id = 1
+        self._on_evict = on_evict
         self._max_entries = max_entries
         self._max_bytes = max_bytes
         self._bytes = 0
@@ -43,7 +48,8 @@ class LogStore:
         text: str,
         timestamp: datetime.datetime | None = None,
     ) -> LogEntry:
-        entry = LogEntry(timestamp or datetime.datetime.now(), text)
+        entry = LogEntry(timestamp or datetime.datetime.now(), text, self._next_id)
+        self._next_id += 1
         self._entries.append(entry)
         self._bytes += self._text_size(text)
         if get_tag_for_line(text) == 'error':
@@ -55,6 +61,8 @@ class LogStore:
         ):
             removed = self._entries.popleft()
             self._bytes -= self._text_size(removed.text)
+            if self._on_evict is not None:
+                self._on_evict(removed.id)
             if removed is self._last_error:
                 self._last_error = None
                 self._last_error_dirty = True

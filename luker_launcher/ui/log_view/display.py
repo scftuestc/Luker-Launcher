@@ -3,15 +3,13 @@
 import datetime
 import tkinter as tk
 import tkinter.font as tkfont
-from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 
 import customtkinter as ctk
 
 from luker_launcher.log.classify import get_tag_for_line
-from luker_launcher.log.store import MAX_LOG_BYTES, MAX_LOG_ENTRIES, LogEntry
+from luker_launcher.log.window import WindowEntry, preview_entry
 from luker_launcher.theme import mix_color
-from luker_launcher.ui.log_view.formatting import fold_long_log_text
 
 _TAG_COLOR_KEYS = {
     'time': 'text_muted',
@@ -56,7 +54,7 @@ def configure_log_tags(
 
 
 class LogDisplay:
-    """维护 Text 控件中每条日志占用的行数/字节数，并按上限裁剪。"""
+    """按有界窗口的 ID 顺序绘制，Text 行号只作即时定位。"""
 
     def __init__(
         self,
@@ -65,117 +63,156 @@ class LogDisplay:
     ) -> None:
         self._get_textbox = get_textbox
         self._count_label = count_label
-        self.entry_lines: deque[int] = deque()
-        self.entry_bytes: deque[int] = deque()
-        self.bytes = 0
         self.last_timestamp: datetime.datetime | None = None
-        self.last_folded_entry: LogEntry | None = None
-        self.last_folded_index: str | None = None
-        # 最近一条错误日志在 Text 中的起始位置，供“定位”按钮滚动
-        self.last_error_index: str | None = None
-
-    @property
-    def count(self) -> int:
-        return len(self.entry_lines)
+        self.count = 0
+        self.entry_ids: list[int] = []
+        self.entry_lines: list[int] = []
+        self._entries: dict[int, WindowEntry] = {}
+        self.display_bytes = 0
+        self.last_folded_entry: WindowEntry | None = None
 
     def reset(self) -> None:
-        """清空缓冲并同步计数标签。"""
-        self.entry_lines.clear()
-        self.entry_bytes.clear()
-        self.bytes = 0
+        """清空窗口的临时 Text 状态，不分配或复用日志 ID。"""
         self.last_timestamp = None
+        self.entry_ids.clear()
+        self.entry_lines.clear()
+        self._entries.clear()
+        self.display_bytes = 0
         self.last_folded_entry = None
-        self.last_folded_index = None
-        self.last_error_index = None
-        self._update_count_label()
+        tb = self._get_textbox()
+        tb.configure(state="normal")
+        tb.delete("1.0", "end")
+        tb.configure(state="disabled")
 
-    def add_entries(self, entries: Sequence[LogEntry], *, auto_scroll: bool) -> int:
-        """批量插入日志，返回因超限删除的文本行数。"""
+    def append(
+        self,
+        entries: list[WindowEntry],
+        *,
+        auto_scroll: bool,
+        count: int,
+    ) -> None:
+        """只向末尾追加尚未显示的日志；调用方负责旧头部裁剪。"""
         if not entries:
-            return 0
-
+            self._update_state([], count)
+            return
         tb = self._get_textbox()
         tb.configure(state="normal")
         for entry in entries:
-            self._insert_entry(tb, entry.text, entry.timestamp)
-
+            if entry.id in self.entry_ids:
+                continue
+            before = int(tb.index('end-1c').split('.')[0])
+            self._insert_entry(tb, entry)
+            self.entry_ids.append(entry.id)
+            self._entries[entry.id] = entry
+            self.entry_lines.append(int(tb.index('end-1c').split('.')[0]) - before)
+            self.display_bytes += entry.display_bytes
+        tb.configure(state="disabled")
         if auto_scroll:
             tb.see("end")
-        tb.configure(state="disabled")
+        self._update_state(entries, count)
 
-        removed_lines = self.trim()
-        self._update_last_error_index(tb)
-        self._update_count_label()
-        return removed_lines
-
-    def trim(self) -> int:
-        """超过条数或字节上限时从 Text 头部删除最旧的日志。"""
-        if len(self.entry_lines) <= MAX_LOG_ENTRIES and self.bytes <= MAX_LOG_BYTES:
-            return 0
-
-        removed_lines = 0
-        while self.entry_lines and (
-            len(self.entry_lines) > MAX_LOG_ENTRIES or self.bytes > MAX_LOG_BYTES
-        ):
-            removed_lines += self.entry_lines.popleft()
-            self.bytes -= self.entry_bytes.popleft()
-
-        if removed_lines <= 0:
-            return 0
-
-        tb = self._get_textbox()
-        tb.configure(state="normal")
-        tb.delete("1.0", f"{removed_lines + 1}.0")
-        tb.configure(state="disabled")
-        self._update_last_error_index(tb)
-        self._update_count_label()
-        if self.last_folded_index is not None and (
-            int(self.last_folded_index.split(".")[0]) <= removed_lines
-        ):
-            self.last_folded_entry = None
-            self.last_folded_index = None
-        return removed_lines
-
-    def _update_last_error_index(self, tb: tk.Text) -> None:
-        """从 Text 的 error 标签范围反推最近一条错误的位置。"""
-        tag_ranges = getattr(tb, "tag_ranges", None)
-        if tag_ranges is None:
-            # 测试替身可能只实现插入/删除，没有标签查询
-            self.last_error_index = None
+    def apply_window(
+        self,
+        entries: list[WindowEntry],
+        *,
+        count: int,
+        auto_scroll: bool,
+        anchor_id: int | None = None,
+        at_end: bool = False,
+    ) -> None:
+        """保留共同前缀，只删除旧头部并追加新尾部；不连续时替换有界窗口。"""
+        target_ids = [entry.id for entry in entries]
+        if anchor_id is not None or at_end or not self.entry_ids:
+            self.render(entries, count=count, anchor_id=anchor_id, at_end=at_end)
             return
-        ranges = tag_ranges("error")
-        self.last_error_index = str(ranges[-2]) if ranges else None
+        removed = 0
+        found = False
+        for candidate in range(len(self.entry_ids) + 1):
+            remaining = self.entry_ids[candidate:]
+            if remaining == target_ids[: len(remaining)]:
+                removed = candidate
+                found = True
+                break
+        if not found:
+            self.render(entries, count=count)
+            return
+        if removed:
+            self._remove_prefix(removed)
+        self.append(entries[len(self.entry_ids) :], auto_scroll=False, count=count)
+        if auto_scroll:
+            self._get_textbox().see('end')
 
-    def _insert_entry(self, tb: tk.Text, text: str, timestamp: datetime.datetime) -> None:
-        ts = timestamp.strftime("%H:%M:%S")
-        tag = get_tag_for_line(text)
+    def _remove_prefix(self, count: int) -> None:
+        """按完整日志块删除头部，一次 Tk 调用处理整批布局。"""
+        removed_lines = sum(self.entry_lines[:count])
+        tb = self._get_textbox()
+        tb.configure(state='normal')
+        if removed_lines:
+            tb.delete('1.0', f'{removed_lines + 1}.0')
+        tb.configure(state='disabled')
+        self.display_bytes -= sum(
+            entry.display_bytes
+            for entry_id in self.entry_ids[:count]
+            if (entry := self._entries.get(entry_id)) is not None
+        )
+        for entry_id in self.entry_ids[:count]:
+            self._entries.pop(entry_id, None)
+        del self.entry_ids[:count]
+        del self.entry_lines[:count]
+        self.last_timestamp = None
 
-        lines_before = int(tb.index("end-1c").split(".")[0])
+    def text_position(self, entry_id: int, column: int = 0) -> tuple[str, str] | None:
+        """Text 行号即时计算，包含时间分隔线，不跨窗口缓存。"""
+        if entry_id not in self.entry_ids:
+            return None
+        index = self.entry_ids.index(entry_id)
+        line = sum(self.entry_lines[:index]) + 1
+        return f'{line}.{column + 11}', f'{line}.end'
 
+    def render(
+        self,
+        entries: list[WindowEntry],
+        *,
+        count: int,
+        anchor_id: int | None = None,
+        at_end: bool = False,
+    ) -> None:
+        """有界替换当前窗口，并按 ID 恢复锚点或回到末尾。"""
+        self.reset()
+        self.append(entries, auto_scroll=False, count=count)
+        tb = self._get_textbox()
+        if anchor_id is not None:
+            position = self.text_position(anchor_id)
+            if position is not None:
+                tb.see(position[0])
+        elif at_end:
+            tb.see('end')
+
+    def _insert_entry(self, tb: tk.Text, entry: WindowEntry) -> None:
+        ts = entry.timestamp.strftime("%H:%M:%S")
+        tag = get_tag_for_line(entry.text)
         if (
             self.last_timestamp is not None
-            and (timestamp - self.last_timestamp).total_seconds() >= 60
+            and (entry.timestamp - self.last_timestamp).total_seconds() >= 60
         ):
             tb.insert("end", "\n")
             tb.insert("end", "─" * 40 + "\n", "separator")
-
-        self.last_timestamp = timestamp
-        preview, _, folded = fold_long_log_text(text)
-
-        # Tk 的 insert 只接受一个 tag 列表，多个标签必须打包成 tuple
+        self.last_timestamp = entry.timestamp
+        # 每条日志自己携带换行；窗口 ID 映射不依赖时间分隔线
         tb.insert("end", f"[{ts}] ", ("time", "body"))
-        tb.insert("end", f"{preview}\n", (tag, "body"))
-        if folded:
-            position = tb.index("end-1c")
-            tb.tag_add('long_log', f'{position} linestart', f'{position} lineend')
-            self.last_folded_entry = LogEntry(timestamp, text)
-            self.last_folded_index = position
+        body_start = tb.index("end-1c")
+        tb.insert("end", f"{entry.preview}\n", (tag, "body"))
+        if entry.folded:
+            tb.tag_add('long_log', f'{body_start} linestart', f'{body_start} lineend')
 
-        lines_after = int(tb.index("end-1c").split(".")[0])
-        self.entry_lines.append(lines_after - lines_before)
-        size = len(text.encode("utf-8", errors="replace"))
-        self.entry_bytes.append(size)
-        self.bytes += size
+    def _update_state(self, entries: list[WindowEntry], count: int) -> None:
+        self.count = count
+        self.last_folded_entry = next((entry for entry in reversed(entries) if entry.folded), None)
+        self._update_count_label()
 
     def _update_count_label(self) -> None:
-        self._count_label.configure(text=f"{len(self.entry_lines)} 条日志")
+        self._count_label.configure(text=f"{self.count} 条日志")
+
+
+# 小范围测试仍可直接验证预览；生产路径只接受 WindowEntry
+__all__ = ['LogDisplay', 'configure_log_tags', 'measure_log_indent', 'preview_entry']
