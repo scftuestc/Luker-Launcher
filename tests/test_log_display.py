@@ -21,8 +21,8 @@ class FakeTextbox:
 
 
 class FakeLabel:
-    def configure(self, **_options: object) -> None:
-        pass
+    def configure(self, **options: object) -> None:
+        self.text = options["text"]
 
 
 class ConfigureLogTagsTests(unittest.TestCase):
@@ -79,7 +79,8 @@ class LogDisplayTests(unittest.TestCase):
         self.root = tk.Tk()
         self.root.withdraw()
         self.text = tk.Text(self.root)
-        self.display = LogDisplay(lambda: self.text, FakeLabel())
+        self.label = FakeLabel()
+        self.display = LogDisplay(lambda: self.text, self.label)
         self.timestamp = datetime.datetime(2026, 1, 2, 3, 4, 5)
 
     def tearDown(self):
@@ -118,6 +119,15 @@ class LogDisplayTests(unittest.TestCase):
         )
         self.assertEqual(self.display.text_position(3), ('3.11', '3.end'))
 
+    def test_replay_extends_the_page_without_reinserting_the_prefix(self):
+        page = [self.entry(i, f'line {i}') for i in range(2701, 3001)]
+        self.display.apply_window(page[:200], auto_scroll=True, count=3000)
+        self.text.tag_add('retained', '1.11', '1.end')
+        self.display.apply_window(page, auto_scroll=True, count=3000)
+        self.assertIn('retained', self.text.tag_names('1.11'))
+        self.assertEqual(self.text.get('1.0', 'end').count('line '), 300)
+        self.assertEqual(self.label.text, '3000 条日志')
+
     def test_noncontiguous_page_replaces_only_bounded_window(self):
         self.display.append(
             [self.entry(i, f'line {i}') for i in range(5)], auto_scroll=False, count=5
@@ -138,6 +148,8 @@ class LogDisplayTests(unittest.TestCase):
     def test_reset_clears_full_log_reference_and_line_mapping(self):
         self.display.append([self.entry(1, '中文🙂' * 300)], auto_scroll=False, count=1)
         self.display.reset()
+        self.assertEqual(self.display.count, 0)
+        self.assertEqual(self.label.text, "0 条日志")
         self.assertIsNone(self.display.last_folded_entry)
         self.assertEqual(self.display.entry_ids, [])
         self.assertEqual(self.display.entry_lines, [])

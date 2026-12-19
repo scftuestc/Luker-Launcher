@@ -4,8 +4,8 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from threading import Lock
 
-from luker_launcher.log.store import MAX_LOG_BYTES, MAX_LOG_ENTRIES, LogEntry, LogStore
-from luker_launcher.log.window import LogDisplayWindow
+from luker_launcher.log.store import MAX_LOG_BYTES, LogEntry, LogStore
+from luker_launcher.log.window import LogDisplayWindow, WindowEntry
 
 # 每条队列每轮最多处理的日志行数
 MAX_LOG_LINES_PER_CYCLE = 10
@@ -65,87 +65,6 @@ class BoundedLogQueue:
             self._bytes = 0
 
 
-class LogReplay:
-    """维护重放快照、当前批次和重放期间到达的新日志。"""
-
-    def __init__(
-        self,
-        schedule: Callable[[int, Callable[[], None]], str],
-        cancel: Callable[[str], None],
-        add_entries: Callable[[Sequence[LogEntry]], None],
-        exists: Callable[[], bool],
-        on_finished: Callable[[], None],
-    ) -> None:
-        self._schedule = schedule
-        self._cancel = cancel
-        self._add_entries = add_entries
-        self._exists = exists
-        self._on_finished = on_finished
-        self.job: str | None = None
-        self.active = False
-        self.entries: list[LogEntry] = []
-        self.index = 0
-        self.tail: deque[LogEntry] = deque(maxlen=MAX_LOG_ENTRIES)
-
-    def start(self, entries: Sequence[LogEntry]) -> None:
-        """从快照开始重放。"""
-        self.cancel()
-        self.entries = list(entries)
-        self.index = 0
-        self.active = True
-        self._schedule_chunk()
-
-    def append(self, entry: LogEntry) -> None:
-        """重放期间到达的当前源日志，等快照结束后再插入。"""
-        self.tail.append(entry)
-
-    def cancel(self) -> None:
-        """取消进行中的重放并释放快照和 tail。"""
-        if self.job is not None:
-            self._cancel(self.job)
-            self.job = None
-        self.active = False
-        self.entries = []
-        self.index = 0
-        self.tail.clear()
-
-    def _schedule_chunk(self) -> None:
-        self.job = self._schedule(REPLAY_YIELD_MS, self._chunk)
-
-    def _chunk(self) -> None:
-        """插入一批历史日志；快照处理完后继续处理重放期间的新日志。"""
-        self.job = None
-        if not self.active:
-            return
-        if not self._exists():
-            self.cancel()
-            return
-
-        end = min(self.index + REPLAY_BATCH_SIZE, len(self.entries))
-        if self.index < end:
-            self._add_entries(self.entries[self.index : end])
-            self.index = end
-
-        if self.index < len(self.entries):
-            self._schedule_chunk()
-            return
-
-        if self.tail:
-            self.entries = list(self.tail)
-            self.tail.clear()
-            self.index = 0
-            self._schedule_chunk()
-            return
-
-        self._finish()
-
-    def _finish(self) -> None:
-        self.active = False
-        self.entries = []
-        self.index = 0
-        self._on_finished()
-
-
 class LogController:
     """维护日志存储、队列和重放状态，不直接操作 Tk 控件。"""
 
@@ -157,7 +76,7 @@ class LogController:
         exists: Callable[[], bool],
         viewable: Callable[[], bool],
         reset_display: Callable[[], None],
-        add_entries: Callable[[Sequence[LogEntry]], None],
+        apply_window: Callable[[list[WindowEntry]], None],
         adjust_search: Callable[[Sequence[int]], None],
         has_query: Callable[[], bool],
         on_search_rerun: Callable[[Sequence[int]], None],
@@ -168,7 +87,7 @@ class LogController:
         self._exists = exists
         self._viewable = viewable
         self._reset_display = reset_display
-        self._add_entries = add_entries
+        self._apply_window = apply_window
         self._adjust_search = adjust_search
         self._has_query = has_query
         self._on_search_rerun = on_search_rerun
@@ -184,17 +103,11 @@ class LogController:
         self._started = False
         self._pump_job: str | None = None
         self._search_job: str | None = None
-        self._replay = LogReplay(
-            schedule=schedule,
-            cancel=cancel,
-            add_entries=self._insert_entries,
-            exists=exists,
-            on_finished=self._on_replay_finished,
-        )
+        self._replay_job: str | None = None
 
     @property
     def replaying(self) -> bool:
-        return self._replay.active
+        return self._replay_job is not None
 
     @property
     def needs_rebuild(self) -> bool:
@@ -240,7 +153,7 @@ class LogController:
         self._started = False
         self._cancel_search_refresh()
         self._pending_search = []
-        self._replay.cancel()
+        self._cancel_replay()
         self._notify_replay(False)
         if self._pump_job is not None:
             self._cancel(self._pump_job)
@@ -256,49 +169,68 @@ class LogController:
             return
         if self._needs_rebuild and self._viewable():
             self.refresh()
-        self._drain_queue()
+        # 重放期间的新日志留在原有有界队列，下一轮日志泵继续处理。
+        if not self.replaying:
+            self._drain_queue()
 
     def refresh(self) -> None:
-        """清空显示，并按分批快照重建。"""
+        """只建一次历史索引，分批绘制当前页。"""
         self._cancel_search_refresh()
-        self._replay.cancel()
+        self._cancel_replay()
         self._notify_replay(True)
+        self.display.replay(self._store.snapshot())
+        self._evicted.clear()
         self._reset_display()
         self._needs_rebuild = False
+        if self.display.ids:
+            self._schedule_replay(REPLAY_BATCH_SIZE)
+        else:
+            self._on_replay_finished()
 
-        logs = self._store.snapshot()
-        self.display.replay(logs)
-        if not logs:
-            self._notify_replay(False)
-            if self._has_query():
-                self._on_search_rerun([])
+    def _schedule_replay(self, limit: int) -> None:
+        self._replay_job = self._schedule(REPLAY_YIELD_MS, lambda: self._render_replay(limit))
+
+    def _render_replay(self, limit: int) -> None:
+        if not self.replaying:
             return
+        self._replay_job = None
+        if not self._exists():
+            return
+        # 每批只扩大目标页的可见前缀，Text 复用上一批已绘制的记录。
+        self._apply_window(self.display.page(limit))
+        if limit < len(self.display.ids):
+            self._schedule_replay(limit + REPLAY_BATCH_SIZE)
+        else:
+            self._on_replay_finished()
 
-        self._replay.start(logs)
+    def _cancel_replay(self) -> None:
+        if self._replay_job is not None:
+            self._cancel(self._replay_job)
+            self._replay_job = None
 
     def clear(self) -> None:
         """清空历史、队列和当前显示。"""
         self._cancel_search_refresh()
-        self._replay.cancel()
+        self._cancel_replay()
         self._notify_replay(False)
-        self._reset_display()
         self._store.clear()
         self._queue.clear()
         self.display.reset()
+        self._reset_display()
         self._evicted.clear()
         self._needs_rebuild = False
 
     def on_show(self) -> None:
         """窗口显示时补上隐藏期间积压的日志。"""
-        if self._needs_rebuild and not self._replay.active:
+        if self._needs_rebuild and not self.replaying:
             self.refresh()
 
     def on_hide(self) -> None:
         """窗口隐藏时中断重放，下次显示再重建。"""
         self._cancel_search_refresh()
-        if self._replay.active:
+        if self.replaying:
             self._needs_rebuild = True
-        self._replay.cancel()
+        self._cancel_replay()
         self._notify_replay(False)
 
     def _pump(self) -> None:
@@ -325,12 +257,7 @@ class LogController:
             if line is None:
                 break
 
-            entry = self._store.append(line)
-            if self._replay.active:
-                # 重放的是开始时的快照，新日志留到快照结束后再插入
-                self._replay.append(entry)
-            else:
-                entries.append(entry)
+            entries.append(self._store.append(line))
 
         if not entries:
             return
@@ -345,12 +272,10 @@ class LogController:
         evicted = self._evicted
         self._evicted = []
         self.display.append(entries, evicted=evicted)
-        visible_ids = set(self.display.ids)
-        visible = [entry for entry in entries if entry.id in visible_ids]
-        self._add_entries(visible)
+        self._apply_window(self.display.page())
         if evicted:
             self._adjust_search(evicted)
-        if not self._replay.active and self._has_query():
+        if self._has_query():
             self._pending_search.extend(entry.id for entry in entries)
             self._schedule_search_refresh()
 
@@ -362,7 +287,7 @@ class LogController:
 
     def _run_search_refresh(self) -> None:
         self._search_job = None
-        if self._replay.active or not self._has_query():
+        if self.replaying or not self._has_query():
             return
         pending = self._pending_search
         self._pending_search = []
@@ -379,8 +304,6 @@ class LogController:
             self._on_replay_state_change(active)
 
     def _on_replay_finished(self) -> None:
-        self._cancel_search_refresh()
-        self._needs_rebuild = False
         self._notify_replay(False)
         if self._has_query():
             self._on_search_rerun([])

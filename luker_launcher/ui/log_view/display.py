@@ -78,7 +78,7 @@ class LogDisplay:
         self.entry_lines.clear()
         self._entries.clear()
         self.display_bytes = 0
-        self.last_folded_entry = None
+        self._update_state([], 0)
         tb = self._get_textbox()
         tb.configure(state="normal")
         tb.delete("1.0", "end")
@@ -98,7 +98,7 @@ class LogDisplay:
         tb = self._get_textbox()
         tb.configure(state="normal")
         for entry in entries:
-            if entry.id in self.entry_ids:
+            if entry.id in self._entries:
                 continue
             before = int(tb.index('end-1c').split('.')[0])
             self._insert_entry(tb, entry)
@@ -121,26 +121,23 @@ class LogDisplay:
         at_end: bool = False,
     ) -> None:
         """保留共同前缀，只删除旧头部并追加新尾部；不连续时替换有界窗口。"""
-        target_ids = [entry.id for entry in entries]
-        if anchor_id is not None or at_end or not self.entry_ids:
+        if anchor_id is not None or at_end:
             self.render(entries, count=count, anchor_id=anchor_id, at_end=at_end)
             return
-        removed = 0
-        found = False
-        for candidate in range(len(self.entry_ids) + 1):
-            remaining = self.entry_ids[candidate:]
-            if remaining == target_ids[: len(remaining)]:
-                removed = candidate
-                found = True
-                break
-        if not found:
-            self.render(entries, count=count)
-            return
-        if removed:
-            self._remove_prefix(removed)
-        self.append(entries[len(self.entry_ids) :], auto_scroll=False, count=count)
-        if auto_scroll:
-            self._get_textbox().see('end')
+        if self.entry_ids:
+            target_ids = [entry.id for entry in entries]
+            removed = (
+                self.entry_ids.index(target_ids[0])
+                if target_ids and target_ids[0] in self._entries
+                else len(self.entry_ids)
+            )
+            overlap = self.entry_ids[removed:]
+            if not overlap or overlap != target_ids[: len(overlap)]:
+                self.render(entries, count=count, at_end=auto_scroll)
+                return
+            if removed:
+                self._remove_prefix(removed)
+        self.append(entries[len(self.entry_ids) :], auto_scroll=auto_scroll, count=count)
 
     def _remove_prefix(self, count: int) -> None:
         """按完整日志块删除头部，一次 Tk 调用处理整批布局。"""

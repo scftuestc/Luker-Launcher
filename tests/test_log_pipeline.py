@@ -8,7 +8,6 @@ from luker_launcher.log.pipeline import (
     LIVE_SEARCH_REFRESH_MS,
     BoundedLogQueue,
     LogController,
-    LogReplay,
 )
 
 
@@ -58,13 +57,11 @@ def make_controller(
     *,
     viewable: bool = True,
     exists: bool = True,
-    removed: int = 0,
     query: bool = False,
 ):
     state = SimpleNamespace(
         viewable=viewable,
         exists=exists,
-        removed=removed,
         query=query,
     )
     scheduled = []
@@ -78,17 +75,13 @@ def make_controller(
         scheduled.append((delay, callback))
         return f"job-{len(scheduled)}"
 
-    def add_entries(entries) -> int:
-        batches.append(list(entries))
-        return state.removed
-
     controller = LogController(
         schedule=schedule,
         cancel=cancelled.append,
         exists=lambda: state.exists,
         viewable=lambda: state.viewable,
         reset_display=lambda: resets.append(True),
-        add_entries=add_entries,
+        apply_window=batches.append,
         adjust_search=adjusted.append,
         has_query=lambda: state.query,
         on_search_rerun=reruns.append,
@@ -130,10 +123,36 @@ class LogControllerReplayTests(unittest.TestCase):
             self.assertEqual([entry.text for entry in fixture.batches[0]], ["a", "b"])
 
             fixture.scheduled.pop(0)[1]()
-            self.assertEqual([entry.text for entry in fixture.batches[1]], ["c"])
+            self.assertEqual([entry.text for entry in fixture.batches[1]], ["a", "b", "c"])
             self.assertFalse(fixture.controller.replaying)
 
-    def test_live_logs_wait_in_tail_during_replay(self):
+    def test_repeated_refresh_counts_each_history_entry_and_match_once(self):
+        fixture = make_controller()
+        seed(fixture, "match a", "match b", "match c")
+        controller = fixture.controller
+        for _ in range(3):
+            controller.refresh()
+            while fixture.scheduled:
+                fixture.scheduled.pop(0)[1]()
+            self.assertEqual(controller.display.total, 3)
+            self.assertEqual(controller.display.ids, [1, 2, 3])
+            self.assertEqual(controller.find_text("match"), [(1, 0), (2, 0), (3, 0)])
+
+    def test_full_history_replays_only_the_last_page(self):
+        fixture = make_controller(viewable=False)
+        for _ in range(300):
+            seed(fixture, *(["log"] * 10))
+        fixture.state.viewable = True
+        fixture.controller.on_show()
+        while fixture.scheduled:
+            fixture.scheduled.pop(0)[1]()
+
+        self.assertEqual(fixture.controller.display.total, 3000)
+        self.assertEqual(len(fixture.controller.find_text("log")), 3000)
+        self.assertEqual([len(page) for page in fixture.batches], [200, 300])
+        self.assertEqual([e.id for e in fixture.batches[-1]], list(range(2701, 3001)))
+
+    def test_live_logs_wait_in_bounded_queue_during_replay(self):
         fixture = make_controller(viewable=False)
         seed(fixture, "old")
         fixture.state.viewable = True
@@ -142,13 +161,16 @@ class LogControllerReplayTests(unittest.TestCase):
         fixture.controller.add_log("live")
         fixture.controller.drain_once()
 
-        self.assertEqual([entry.text for entry in fixture.controller._replay.tail], ["live"])
+        self.assertFalse(fixture.controller._queue.empty())
         self.assertEqual(fixture.batches, [])
 
         while fixture.scheduled:
             fixture.scheduled.pop(0)[1]()
 
-        self.assertEqual([entry.text for entry in fixture.batches[-1]], ["live"])
+        self.assertEqual([entry.text for entry in fixture.batches[-1]], ["old"])
+        fixture.controller.drain_once()
+        self.assertEqual([entry.text for entry in fixture.batches[-1]], ["old", "live"])
+        self.assertEqual(fixture.controller.display.total, 2)
         self.assertFalse(fixture.controller.replaying)
 
     def test_hide_cancels_replay_and_marks_dirty(self):
@@ -308,48 +330,28 @@ class LogControllerReplayTests(unittest.TestCase):
 
         self.assertEqual(fixture.reruns, [[]])
 
-
-class LogReplayCancelTests(unittest.TestCase):
     def test_missing_window_cancels_replay(self):
-        schedules = []
-        finished = []
-        replay = LogReplay(
-            schedule=lambda _delay, callback: schedules.append(callback) or "job",
-            cancel=lambda _job: None,
-            add_entries=lambda _entries: None,
-            exists=lambda: False,
-            on_finished=lambda: finished.append(True),
-        )
+        fixture = make_controller(viewable=False, query=True)
+        seed(fixture, "a")
+        fixture.controller.refresh()
+        fixture.state.exists = False
+        fixture.scheduled.pop(0)[1]()
+        self.assertFalse(fixture.controller.replaying)
+        self.assertEqual(fixture.batches, [])
+        self.assertEqual(fixture.reruns, [])
 
-        replay.start([])
-        schedules[0]()
-
-        self.assertFalse(replay.active)
-        self.assertEqual(replay.entries, [])
-        self.assertEqual(finished, [])
-
-    def test_cancel_replay_clears_snapshot_and_tail(self):
-        cancel_calls = []
-        replay = LogReplay(
-            schedule=lambda _delay, _callback: "job-9",
-            cancel=cancel_calls.append,
-            add_entries=lambda _entries: None,
-            exists=lambda: True,
-            on_finished=lambda: None,
-        )
-        replay.job = "job-9"
-        replay.active = True
-        replay.entries = [object()]
-        replay.index = 1
-        replay.tail.append(object())
-
-        replay.cancel()
-
-        self.assertEqual(cancel_calls, ["job-9"])
-        self.assertFalse(replay.active)
-        self.assertEqual(replay.entries, [])
-        self.assertEqual(replay.index, 0)
-        self.assertEqual(len(replay.tail), 0)
+    def test_clear_during_replay_discards_pending_page_and_live_logs(self):
+        fixture = make_controller(viewable=False)
+        seed(fixture, "a")
+        fixture.controller.refresh()
+        fixture.controller.add_log("live")
+        fixture.controller.clear()
+        self.assertEqual(fixture.cancelled, ["job-1"])
+        fixture.scheduled.pop(0)[1]()
+        fixture.controller.drain_once()
+        self.assertFalse(fixture.controller.replaying)
+        self.assertEqual(fixture.controller.display.total, 0)
+        self.assertEqual(fixture.batches, [])
 
 
 class LiveSearchRefreshTests(unittest.TestCase):
@@ -407,7 +409,7 @@ class ReplayStateCallbackTests(unittest.TestCase):
             exists=lambda: True,
             viewable=lambda: True,
             reset_display=lambda: None,
-            add_entries=lambda _entries: 0,
+            apply_window=lambda _entries: None,
             adjust_search=lambda _removed: None,
             has_query=lambda: False,
             on_search_rerun=lambda _ids: None,

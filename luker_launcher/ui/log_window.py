@@ -4,7 +4,7 @@ import contextlib
 import logging
 import math
 import tkinter as tk
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, messagebox
 from types import TracebackType
@@ -16,6 +16,7 @@ from luker_launcher.config import APP_VERSION, config
 from luker_launcher.infrastructure import win32 as win32_api
 from luker_launcher.log.pipeline import LogController
 from luker_launcher.log.store import LogEntry
+from luker_launcher.log.window import WindowEntry
 from luker_launcher.paths import resource_path
 from luker_launcher.services.readiness import LukerState
 from luker_launcher.theme import (
@@ -136,7 +137,7 @@ class LogWindow(ctk.CTk):
             exists=self.winfo_exists,
             viewable=self.winfo_viewable,
             reset_display=self._reset_log_display,
-            add_entries=self._add_log_lines,
+            apply_window=self._apply_log_window,
             adjust_search=lambda entry_ids: self.search.adjust(entry_ids),
             has_query=lambda: self.search.has_query(),
             on_search_rerun=lambda entry_ids: self.search.rerun(
@@ -911,7 +912,6 @@ class LogWindow(ctk.CTk):
         )
         self._get_textbox().configure(yscrollcommand=self._on_log_scroll)
         self._get_textbox().bind('<MouseWheel>', self._on_log_mousewheel, add='+')
-        self._logs.display.on_changed = self._render_log_window
 
         # 空/加载遮罩：覆盖在文本区中央，不写入 Text，避免污染搜索和计数
         self._overlay = ctk.CTkFrame(self._text_panel, fg_color="transparent")
@@ -1161,9 +1161,8 @@ class LogWindow(ctk.CTk):
             self._new_logs_button.place_forget()
 
     def _show_latest_logs(self) -> None:
-        self._render_log_window(at_end=True)
-        if self._auto_scroll:
-            self._get_textbox().see('end')
+        self._logs.show_latest()
+        self._render_log_window()
 
     def _load_earlier_logs(self) -> None:
         if not self._logs.display.ids:
@@ -1173,18 +1172,11 @@ class LogWindow(ctk.CTk):
             self._render_log_window(anchor_id=anchor)
             self._get_textbox().yview_moveto(0.2)
 
-    def _render_log_window(self, *, anchor_id: int | None = None, at_end: bool = False) -> None:
-        previous_ids = getattr(self, '_rendered_log_ids', [])
-        anchor_id = anchor_id or (previous_ids[0] if previous_ids else None)
-        if at_end:
-            self._logs.show_latest()
-            return
+    def _render_log_window(self, *, anchor_id: int | None = None) -> None:
         window = self._logs.display
-        entries = [entry for entry_id in window.ids if (entry := window.get(entry_id)) is not None]
         self._display.render(
-            entries, count=window.total, anchor_id=anchor_id, at_end=window.following
+            window.page(), count=window.total, anchor_id=anchor_id, at_end=window.following
         )
-        self._rendered_log_ids = list(window.ids)
         self.search.search.refresh_visible()
         self._update_full_log_banner()
         self._update_new_logs_banner()
@@ -1327,23 +1319,18 @@ class LogWindow(ctk.CTk):
     def _reset_log_display(self) -> None:
         """清空文本和搜索状态，供 LogController 重建显示。"""
         self.search.reset()
-
-        tb = self._get_textbox()
-        tb.configure(state="normal")
-        tb.delete("1.0", "end")
-        tb.configure(state="disabled")
         self._display.reset()
         self._full_log = None
         self._update_full_log_banner()
         self._update_new_logs_banner()
         self._update_log_state()
 
-    def _add_log_lines(self, entries: Sequence[LogEntry]) -> None:
+    def _apply_log_window(self, entries: list[WindowEntry]) -> None:
         """窗口跟随末尾时只追加尾部；阅读历史时不移动视口。"""
         window = self._logs.display
         self._display.apply_window(
-            [entry for entry_id in window.ids if (entry := window.get(entry_id)) is not None],
-            auto_scroll=self._auto_scroll,
+            entries,
+            auto_scroll=self._auto_scroll and window.following,
             count=window.total,
         )
         self._update_full_log_banner()

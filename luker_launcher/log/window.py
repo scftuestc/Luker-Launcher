@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from luker_launcher.log.store import LogEntry
@@ -53,7 +53,6 @@ class LogDisplayWindow:
     ) -> None:
         self._max_entries = max_entries
         self._max_bytes = max_bytes
-        self.on_changed: Callable[[], None] | None = None
         self._entries: dict[int, WindowEntry] = {}
         self._history_ids: list[int] = []
         self.ids: list[int] = []
@@ -86,22 +85,21 @@ class LogDisplayWindow:
             self._trim(at_end=True)
         self._update_pending()
 
-    def replay(self, entries: Sequence[LogEntry], target_id: int | None = None) -> None:
-        """同一 LogStore 对象重放不改变 ID；只选择可见范围。"""
+    def replay(self, entries: Sequence[LogEntry]) -> None:
+        """从历史快照重建索引，绘制当前页时不再追加历史。"""
         self._entries = {entry.id: preview_entry(entry) for entry in entries}
-        self._history_ids = [entry.id for entry in entries]
-        if target_id is None:
-            self.show_latest()
-        else:
-            self.center(target_id)
-        self._notify()
+        self._history_ids = list(self._entries)
+        self.show_latest()
+
+    def page(self, limit: int | None = None) -> list[WindowEntry]:
+        """返回当前页或重放时已可见的部分。"""
+        return [self._entries[entry_id] for entry_id in self.ids[:limit]]
 
     def show_latest(self) -> None:
         self.following = True
         self.pending = 0
         self.ids = self._history_ids[-self._max_entries :]
         self._trim(at_end=True)
-        self._notify()
 
     def pause_follow(self) -> None:
         self.following = False
@@ -116,7 +114,6 @@ class LogDisplayWindow:
         self.ids = self._history_ids[max(0, first - EARLIER_PAGE) :]
         self._trim(at_end=False)
         self._update_pending()
-        self._notify()
         return True
 
     def center(self, entry_id: int) -> bool:
@@ -127,7 +124,6 @@ class LogDisplayWindow:
         self.pending = 0
         self.ids = self._history_ids[max(0, target - self._max_entries // 2) :]
         self._trim(at_end=False)
-        self._notify()
         return True
 
     def contains(self, entry_id: int) -> bool:
@@ -217,7 +213,3 @@ class LogDisplayWindow:
             return
         last = self._history_ids.index(self.ids[-1])
         self.pending = self.total - last - 1
-
-    def _notify(self) -> None:
-        if self.on_changed is not None:
-            self.on_changed()
