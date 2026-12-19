@@ -67,4 +67,14 @@
 - 验证：`check.bat` 通过（869 tests / 74%）；`python docs/tools/check_docs.py` 通过。
 - 风险/遗留：TODO-14 待产品确认；exe 未做代码签名，Windows SmartScreen 可能提示；125%/150% 实机验收留待发布后补做。
 
+<a id="dev-20261219-01"></a>
+#### DEV-20261219-01 | 保护更新回滚期间的本地修改
+
+- 日期 / 提交：2026-12-19 / 随本批修复提交（`ai-gijika`）。
+- 类型 / 状态 / 关联：fix / 已完成 / TODO-39。
+- 目标：避免 checkout 被拒绝或安装失败后覆盖用户新修改。
+- 改动：`services/version.py` 移除强制重置，双向保护忽略文件，核对原分支指向、HEAD 和工作区。npm 未确认退出时禁止再写入，协调器对不确定状态禁用自动重启。
+- 验证：隔离副本 `check.bat` 通过（872 tests / 74%），`python docs/tools/check_docs.py` 通过。本地 Git 临时副本验证分支及 detached 恢复、切换前和安装中编辑、忽略文件冲突 5 项，npm 使用模拟。
+- 风险/遗留：未运行真实 npm。下一批处理过期更新目标。
+
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->

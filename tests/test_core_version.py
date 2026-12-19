@@ -591,182 +591,165 @@ class ApplyUpdateTests(unittest.TestCase):
     )
     OLD_HEAD = "a" * 40
 
-    def test_successful_update(self):
-        calls: list[tuple] = []
+    def setUp(self):
+        self.head = self.OLD_HEAD
+        self.branch = "release"
+        self.old_branch_tip = self.OLD_HEAD
+        self.dirty = False
+        self.calls = []
+        self.stages = []
+        self.npm = self.enterContext(patch.object(version, "_run_npm"))
+        self.enterContext(patch.object(version, "read_local_version", return_value=local_version()))
+        self.enterContext(patch.object(version, "_git_output", side_effect=self.git))
 
-        def fake_git(_repo, *args, **_kwargs):
-            calls.append(args)
-            if args == ("rev-parse", "HEAD"):
-                return self.OLD_HEAD
-            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
-                return "release"
-            return ""
-
-        stages: list[tuple[str, str]] = []
-        with (
-            patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", side_effect=fake_git),
-            patch.object(version, "_run_npm") as npm,
-        ):
-            result = version.apply_luker_update(
-                "C:/Luker",
-                self.TARGET,
-                on_stage=lambda stage, message: stages.append((stage, message)),
+    def git(self, _repo, *args, **_kwargs):
+        self.calls.append(args)
+        if args[0] == "status":
+            return f"# branch.oid {self.head}\n# branch.head {self.branch}" + (
+                "\n1 .M tracked" if self.dirty else ""
             )
+        if args[0] == "checkout":
+            self.head, self.branch = args[-1], "(detached)"
+        if args[0] == "switch":
+            self.head, self.branch = self.old_branch_tip, args[-1]
+        if args == ("rev-parse", "--verify", "refs/heads/release"):
+            return self.old_branch_tip
+        return ""
 
-        self.assertTrue(result.success)
-        self.assertFalse(result.rolled_back)
-        self.assertIn(("checkout", "--detach", self.TARGET.sha), calls)
-        self.assertIn(("fetch", "--tags", "--prune", "origin"), calls)
-        npm.assert_called_once()
-        self.assertEqual(
-            [stage for stage, _ in stages],
-            ["fetching", "switching", "installing", "done"],
+    def apply(self):
+        return version.apply_luker_update(
+            "C:/Luker", self.TARGET, on_stage=lambda stage, _message: self.stages.append(stage)
         )
 
-    def test_checkout_failure_rolls_back_without_installing_dependencies(self):
-        def fake_git(_repo, *args, **_kwargs):
-            if args == ("rev-parse", "HEAD"):
-                return self.OLD_HEAD
-            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
-                return "release"
-            if args == ("checkout", "--detach", self.TARGET.sha):
+    def test_successful_update(self):
+        result = self.apply()
+        self.assertTrue(result.success)
+        self.assertFalse(result.rolled_back)
+        self.assertIn(
+            ("checkout", "--no-overwrite-ignore", "--detach", self.TARGET.sha), self.calls
+        )
+        self.assertIn(("fetch", "--tags", "--prune", "origin"), self.calls)
+        self.npm.assert_called_once()
+        self.assertEqual(self.stages, ["fetching", "switching", "installing", "done"])
+
+    def test_checkout_rejection_leaves_original_alone(self):
+        def reject(repo, *args, **kwargs):
+            if args[0] == "checkout":
                 raise VersionError("checkout failed")
-            return ""
+            return self.git(repo, *args, **kwargs)
 
-        with (
-            patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", side_effect=fake_git),
-            patch.object(version, "_rollback", return_value=True) as rollback,
-            patch.object(version, "_run_npm") as npm,
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
-
+        with patch.object(version, "_git_output", side_effect=reject):
+            result = self.apply()
         self.assertFalse(result.success)
-        self.assertTrue(result.rolled_back)
-        self.assertTrue(result.code_changed)
-        self.assertIsNone(result.dependencies_restored)
+        self.assertFalse(result.rolled_back)
+        self.assertFalse(result.code_changed)
+        self.assertFalse(result.manual_recovery)
         self.assertIn("checkout failed", result.message)
-        rollback.assert_called_once()
-        npm.assert_not_called()
+        self.assertFalse(any(call[0] in ("switch", "reset") for call in self.calls))
+        self.npm.assert_not_called()
 
-    def test_fetch_failure_does_not_rollback_or_install(self):
-        def fake_git(_repo, *args, **_kwargs):
-            if args == ("rev-parse", "HEAD"):
-                return self.OLD_HEAD
-            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
-                return "release"
+    def test_checkout_rejection_with_new_edits_never_resets(self):
+        def reject(repo, *args, **kwargs):
+            if args[0] == "checkout":
+                self.dirty = True
+                raise VersionError("checkout failed")
+            return self.git(repo, *args, **kwargs)
+
+        with patch.object(version, "_git_output", side_effect=reject):
+            result = self.apply()
+        self.assertTrue(result.manual_recovery)
+        self.assertFalse(any(call[0] in ("switch", "reset") for call in self.calls))
+        self.npm.assert_not_called()
+
+    def test_changes_during_fetch_block_checkout(self):
+        def edit(repo, *args, **kwargs):
             if args[0] == "fetch":
-                raise VersionError("fetch failed")
-            return ""
+                self.dirty = True
+            return self.git(repo, *args, **kwargs)
 
-        with (
-            patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", side_effect=fake_git),
-            patch.object(version, "_rollback") as rollback,
-            patch.object(version, "_run_npm") as npm,
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
+        with patch.object(version, "_git_output", side_effect=edit):
+            result = self.apply()
+        self.assertTrue(result.manual_recovery)
+        self.assertFalse(any(call[0] == "checkout" for call in self.calls))
+        self.npm.assert_not_called()
 
-        self.assertFalse(result.success)
-        self.assertFalse(result.code_changed)
-        rollback.assert_not_called()
-        npm.assert_not_called()
+    def test_fetch_or_missing_commit_does_not_rollback_or_install(self):
+        for command in ("fetch", "cat-file"):
+            with self.subTest(command=command):
 
-    def test_missing_target_commit_does_not_rollback_or_install(self):
-        def fake_git(_repo, *args, **_kwargs):
-            if args == ("rev-parse", "HEAD"):
-                return self.OLD_HEAD
-            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
-                return "release"
-            if args[:2] == ("cat-file", "-e"):
-                raise VersionError("target commit missing")
-            return ""
+                def fail(repo, *args, _command=command, **kwargs):
+                    if args[0] == _command:
+                        raise VersionError("target unavailable")
+                    return self.git(repo, *args, **kwargs)
 
-        with (
-            patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", side_effect=fake_git),
-            patch.object(version, "_rollback") as rollback,
-            patch.object(version, "_run_npm") as npm,
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
-
-        self.assertFalse(result.success)
-        self.assertFalse(result.code_changed)
-        rollback.assert_not_called()
-        npm.assert_not_called()
+                with patch.object(version, "_git_output", side_effect=fail):
+                    result = self.apply()
+                self.assertFalse(result.success)
+                self.assertFalse(result.code_changed)
+                self.assertFalse(
+                    any(call[0] in ("checkout", "switch", "reset") for call in self.calls)
+                )
+                self.npm.assert_not_called()
 
     def test_npm_failure_rolls_back_and_retries_install(self):
-        def fake_git(_repo, *args, **_kwargs):
-            if args == ("rev-parse", "HEAD"):
-                return self.OLD_HEAD
-            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
-                return "release"
-            return ""
-
-        with (
-            patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", side_effect=fake_git),
-            patch.object(
-                version,
-                "_run_npm",
-                side_effect=[VersionError("npm failed"), None],
-            ) as npm,
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
-
+        self.npm.side_effect = [VersionError("npm failed"), None]
+        result = self.apply()
         self.assertFalse(result.success)
         self.assertTrue(result.rolled_back)
         self.assertIs(result.dependencies_restored, True)
         self.assertIn("npm failed", result.message)
         self.assertIn("原版本依赖已恢复", result.message)
-        self.assertEqual(npm.call_count, 2)
+        self.assertEqual(self.npm.call_count, 2)
+        self.assertEqual((self.head, self.branch), (self.OLD_HEAD, "release"))
+        self.assertFalse(any(call[0] == "reset" for call in self.calls))
+
+    def test_detached_head_restored_without_moving_a_branch(self):
+        self.branch = "(detached)"
+        self.npm.side_effect = [VersionError("npm failed"), None]
+        with patch.object(version, "read_local_version", return_value=local_version(branch="HEAD")):
+            result = self.apply()
+        self.assertTrue(result.rolled_back)
+        self.assertEqual((self.head, self.branch), (self.OLD_HEAD, "(detached)"))
+        self.assertFalse(any(call[0] in ("reset", "switch") for call in self.calls))
 
     def test_dependency_recovery_failure_is_reported_separately(self):
-        with (
-            patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(
-                version, "_git_output", side_effect=[self.OLD_HEAD, "release", "", "", ""]
-            ),
-            patch.object(version, "_rollback", return_value=True),
-            patch.object(
-                version,
-                "_run_npm",
-                side_effect=[VersionError("npm failed"), VersionError("recovery failed")],
-            ) as npm,
-            self.assertLogs(version.logger, level="ERROR"),
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
-
-        self.assertEqual(npm.call_count, 2)
+        self.npm.side_effect = [VersionError("npm failed"), VersionError("recovery failed")]
+        with self.assertLogs(version.logger, level="ERROR"):
+            result = self.apply()
+        self.assertEqual(self.npm.call_count, 2)
         self.assertFalse(result.success)
         self.assertTrue(result.rolled_back)
         self.assertIs(result.dependencies_restored, False)
         self.assertIn("原版本依赖恢复失败", result.message)
 
-    def test_rollback_failure_is_reported(self):
-        def fake_git(_repo, *args, **_kwargs):
-            if args == ("rev-parse", "HEAD"):
-                return self.OLD_HEAD
-            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
-                return "release"
-            if args[0] == "checkout":
-                raise VersionError("checkout failed")
-            if args[0] == "reset":
-                raise VersionError("reset failed")
-            return ""
-
-        with (
-            patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", side_effect=fake_git),
-            patch.object(version, "_run_npm") as npm,
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
-
-        self.assertFalse(result.success)
+    def test_rollback_refuses_moved_branch(self):
+        self.old_branch_tip = "c" * 40
+        self.npm.side_effect = VersionError("npm failed")
+        result = self.apply()
         self.assertFalse(result.rolled_back)
-        self.assertIn("自动回滚失败", result.message)
-        npm.assert_not_called()
+        self.assertIn("原分支已移动", result.message)
+        self.assertFalse(any(call[0] in ("reset", "switch") for call in self.calls))
+        self.npm.assert_called_once()
+
+    def test_edits_during_npm_prevent_rollback_and_reinstall(self):
+        def edit(_repo):
+            self.dirty = True
+            raise VersionError("npm failed")
+
+        self.npm.side_effect = edit
+        result = self.apply()
+        self.assertFalse(result.rolled_back)
+        self.assertIn("未提交", result.message)
+        self.assertFalse(any(call[0] in ("reset", "switch") for call in self.calls))
+        self.npm.assert_called_once()
+
+    def test_unconfirmed_npm_exit_blocks_rollback(self):
+        self.npm.side_effect = version._UnsafeRecovery("npm still running")
+        result = self.apply()
+        self.assertTrue(result.code_changed)
+        self.assertFalse(result.rolled_back)
+        self.assertIn("npm still running", result.message)
+        self.npm.assert_called_once()
 
     def test_invalid_target_sha_is_rejected_before_git(self):
         target = replace(self.TARGET, sha="--upload-pack=evil")
@@ -1003,36 +986,17 @@ class RunNpmTests(unittest.TestCase):
             version._run_npm(Path("C:/Luker"))
 
 
-class RollbackTests(unittest.TestCase):
-    def test_returns_to_branch_and_resets(self):
-        calls: list[tuple] = []
-        with patch.object(
-            version,
-            "_git_output",
-            side_effect=lambda _repo, *args, **_kwargs: calls.append(args) or "",
+class NpmTerminationTests(unittest.TestCase):
+    def test_unconfirmed_process_tree_stop_requires_manual_recovery(self):
+        process = FakeNpmProcess(timeout_once=True)
+        with (
+            patch.object(version.subprocess, "Popen", return_value=process),
+            patch.object(version.shutil, "which", return_value=None),
+            patch.object(version.psutil, "Process") as parent,
+            patch.object(version.psutil, "wait_procs", return_value=([], [parent.return_value])),
+            self.assertRaisesRegex(version._UnsafeRecovery, "无法确认"),
         ):
-            self.assertTrue(version._rollback(Path("C:/Luker"), "oldsha", "release"))
-
-        self.assertEqual(calls, [("checkout", "release"), ("reset", "--hard", "oldsha")])
-
-    def test_detached_head_rolls_back_to_detached(self):
-        calls: list[tuple] = []
-        with patch.object(
-            version,
-            "_git_output",
-            side_effect=lambda _repo, *args, **_kwargs: calls.append(args) or "",
-        ):
-            self.assertTrue(version._rollback(Path("C:/Luker"), "oldsha", None))
-
-        self.assertEqual(calls, [("checkout", "--detach", "oldsha"), ("reset", "--hard", "oldsha")])
-
-    def test_failure_returns_false(self):
-        with patch.object(
-            version,
-            "_git_output",
-            side_effect=VersionError("rollback failed"),
-        ):
-            self.assertFalse(version._rollback(Path("C:/Luker"), "oldsha", "release"))
+            version._run_npm_process(["npm"], Path("C:/Luker"))
 
 
 class SamePathTests(unittest.TestCase):

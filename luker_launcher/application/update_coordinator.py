@@ -332,7 +332,7 @@ class UpdateCoordinator:
 
                 if was_running:
                     if (
-                        result.code_changed and not result.rolled_back
+                        result.manual_recovery or (result.code_changed and not result.rolled_back)
                     ) or result.dependencies_restored is False:
                         message = f"{result.message}；未自动启动 Luker，请手动检查"
                         self.log(f"[错误] {message}")

@@ -1,16 +1,16 @@
 # 当前状态与行动队列
 
-> 事实截止：2026-12-07。本文件只记录当前事实与活跃 OPEN/TODO；稳定知识查 [`handbook/`](../handbook/README.md)，完成记录查 [`INDEX.md`](INDEX.md)。
+> 事实截止：2026-12-19。本文件只记录当前事实与活跃 OPEN/TODO；稳定知识查 [手册](../handbook/README.md)，完成记录查 [索引](INDEX.md)。
 
 ## 1. 当前事实
 
-- **分支**：当前 `main`；已快进合入 `ai-gijika`，本次发布后与 `origin/main` 同步。`ui-select` 与 `new-ui` 均已删除；`ai-gijika` 停在发布前提交 `46c6c95`。
-- **质量**：869 tests / 74% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.0`。
-- **最近完成**：TODO-01 完成，v5.0 已发布，可从 [Releases](https://github.com/scftuestc/Luker-Launcher/releases/tag/v5.0) 直接下载。证据见 [`DEV-20261207-02`](current.md#dev-20261207-02)。
+- **分支**：当前 `ai-gijika`，从 v5.0 基线 `98628b6` 开发，未推送。`main` 保持该发布提交。
+- **质量**：872 tests / 74% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.0`。
+- **最近完成**：第一阶段第 1 批已保护更新回滚时的本地修改。证据见 [`DEV-20261219-01`](current.md#dev-20261219-01)。
 - **待确认**：TODO-14 系统明暗跟随；v5.0 仅完成 100% 截图复核，125%/150% 实机验收留待发布后补做。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。日志立绘当前不启用，资产与渲染代码保留。
 - **工作区**：`UI Design/` 由 `.gitignore` 忽略；`launcher_config.json` 不得用于测试。验收 exe 仅保留在本地，不作为发布产物。
-- **下一条日志**：`DEV-20261207-03`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261219-02`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 
@@ -25,6 +25,7 @@ OPEN-01 随 v5.0 发布关闭；证据见 [`DEV-20261207-02`](current.md#dev-202
 | ID | 关联 | 优先级 | 任务与验收 | 依赖 | 状态 |
 |---|---|---|---|---|---|
 | TODO-14 | — | P3 | 系统明暗跟随按需评估；Pillow 真阴影已由 Material 改造承接 | 产品确认 | 部分承接 |
+| TODO-39 | — | P1 | 更新安全：回滚保护、过期目标复核、外部实例阻断 | ADR-07 | 回滚保护完成，待目标与进程复核 |
 
 已完成 TODO-01 证据见 [`DEV-20261207-02`](current.md#dev-20261207-02)，其余已完成 TODO 查 [`archive/08` 的证据表](archive/08-ui-select-and-packaging-2026-12-06.md#completed-todos)。
 

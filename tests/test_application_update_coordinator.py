@@ -659,6 +659,16 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.manager.events, ["stop"])
         self.assertIn("未自动启动", self.window.progress[-1].message)
 
+    def test_unknown_checkout_state_blocks_automatic_restart(self):
+        coordinator = self.make_coordinator(
+            result=UpdateResult(False, False, "工作区已变化", manual_recovery=True)
+        )
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+
+        self.assertEqual(self.manager.events, ["stop"])
+        self.assertIn("未自动启动", self.window.progress[-1].message)
+
     def test_update_failure_before_code_change_restarts_old_version(self):
         coordinator = self.make_coordinator(
             result=UpdateResult(False, False, "fetch failed", False)

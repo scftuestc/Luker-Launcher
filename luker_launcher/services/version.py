@@ -56,6 +56,10 @@ class VersionError(Exception):
     """可转换为界面提示的版本检查/更新错误。"""
 
 
+class _UnsafeRecovery(VersionError):
+    """无法确定可安全继续写入或重启，保留工作区等待人工检查。"""
+
+
 @dataclass(frozen=True)
 class CommitInfo:
     sha: str
@@ -132,6 +136,7 @@ class UpdateResult:
     code_changed: bool = False
     # None 表示没有执行依赖恢复。
     dependencies_restored: bool | None = None
+    manual_recovery: bool = False
 
 
 @dataclass(frozen=True)
@@ -625,7 +630,7 @@ def check_luker_versions(
     )
 
 
-def _terminate_process_tree(pid: int) -> None:
+def _terminate_process_tree(pid: int) -> bool:
     """超时后强制结束 npm 及其 Node 子进程，避免残留进程继续改 node_modules。"""
     taskkill = shutil.which("taskkill")
     if taskkill is not None:
@@ -641,7 +646,7 @@ def _terminate_process_tree(pid: int) -> None:
                 check=False,
             )
             if result.returncode == 0:
-                return
+                return True
         except (OSError, subprocess.TimeoutExpired):
             logger.debug("taskkill 终止 npm 进程树失败", exc_info=True)
 
@@ -654,9 +659,11 @@ def _terminate_process_tree(pid: int) -> None:
                 child.kill()
         with contextlib.suppress(psutil.Error):
             parent.kill()
-        psutil.wait_procs([*children, parent], timeout=5)
+        _, alive = psutil.wait_procs([*children, parent], timeout=5)
+        return not alive
     except psutil.Error:
         logger.debug("psutil 终止 npm 进程树失败", exc_info=True)
+        return False
 
 
 def _run_npm_process(
@@ -683,21 +690,24 @@ def _run_npm_process(
 
     try:
         stdout, stderr = process.communicate(timeout=NPM_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        _terminate_process_tree(process.pid)
+    except (subprocess.TimeoutExpired, OSError) as error:
+        stopped = _terminate_process_tree(process.pid)
         try:
             process.communicate(timeout=5)
         except (OSError, subprocess.TimeoutExpired):
+            stopped = False
             with contextlib.suppress(OSError):
                 process.kill()
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                 process.communicate(timeout=5)
-        raise VersionError(
-            f"npm install 超时（{NPM_TIMEOUT // 60} 分钟），已终止 npm 及其子进程"
-        ) from None
-    except OSError as error:
-        _terminate_process_tree(process.pid)
-        raise VersionError(f"执行 npm 失败：{error}") from error
+        reason = (
+            f"npm 超时（{NPM_TIMEOUT // 60} 分钟）"
+            if isinstance(error, subprocess.TimeoutExpired)
+            else f"执行 npm 失败：{error}"
+        )
+        if not stopped:
+            raise _UnsafeRecovery(f"{reason}，无法确认 npm 及其子进程已退出") from error
+        raise VersionError(f"{reason}，已终止 npm 及其子进程") from error
 
     return subprocess.CompletedProcess(
         command,
@@ -742,21 +752,28 @@ def _run_npm(repo: Path) -> None:
         _run_storage_install(repo, npm, env)
 
 
-def _rollback(repo: Path, old_head: str, old_branch: str | None) -> bool:
-    try:
-        if old_branch:
-            try:
-                _git_output(repo, "checkout", old_branch)
-            except VersionError:
-                _git_output(repo, "checkout", "--detach", old_head)
-        else:
-            _git_output(repo, "checkout", "--detach", old_head)
-        # 切回同一提交时 checkout 可能保留工作树改动，detached HEAD 也需清理。
-        _git_output(repo, "reset", "--hard", old_head)
-        return True
-    except VersionError:
-        logger.exception("回滚 Luker 版本失败")
-        return False
+def _verify_checkout(repo: Path, head: str, branch: str) -> None:
+    """一次读取 HEAD、分支和已跟踪文件状态，拒绝在基线变化后继续写入。"""
+    status = _git_output(repo, "status", "--porcelain=v2", "--branch", "--untracked-files=no")
+    lines = status.splitlines()
+    if any(not line.startswith("# ") for line in lines):
+        raise VersionError("检测到未提交的修改，已保留工作区")
+    expected = "(detached)" if branch == "HEAD" else branch
+    if f"# branch.oid {head}" not in lines or f"# branch.head {expected}" not in lines:
+        raise VersionError("当前提交或分支已变化，请重新检查更新")
+
+
+def _rollback(repo: Path, original: LocalVersion, target_sha: str) -> None:
+    """只有干净的目标提交可以回退。保留外部修改，绝不强制移动分支。"""
+    _verify_checkout(repo, target_sha, "HEAD")
+    if original.branch == "HEAD":
+        _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", original.head)
+    else:
+        ref = f"refs/heads/{original.branch}"
+        if _git_output(repo, "rev-parse", "--verify", ref) != original.head:
+            raise VersionError("原分支已移动，已保留工作区")
+        _git_output(repo, "switch", "--no-overwrite-ignore", "--no-guess", original.branch)
+    _verify_checkout(repo, original.head, original.branch)
 
 
 def apply_luker_update(
@@ -790,10 +807,6 @@ def apply_luker_update(
 
     repo = Path(repo_path)
     try:
-        old_head = _git_output(repo, "rev-parse", "HEAD")
-        branch = _git_output(repo, "rev-parse", "--abbrev-ref", "HEAD")
-        old_branch = branch if branch != "HEAD" else None
-
         stage("fetching", "正在获取远程版本...")
         _git_output(
             repo,
@@ -808,38 +821,67 @@ def apply_luker_update(
     except VersionError as error:
         return UpdateResult(False, False, str(error))
 
-    install_attempted = False
+    stage("switching", f"正在切换到 {target.label}...")
     try:
-        stage("switching", f"正在切换到 {target.label}...")
-        _git_output(repo, "checkout", "--detach", target.sha)
-
-        stage("installing", "正在安装依赖（可能需要几分钟）...")
-        install_attempted = True
-        _run_npm(repo)
+        _verify_checkout(repo, local.head, local.branch)
     except VersionError as error:
-        # checkout 报错时工作树也可能已改变，仍需回滚。
-        rolled_back = _rollback(repo, old_head, old_branch)
-        dependencies_restored: bool | None = None
-        if rolled_back:
-            suffix = "；已回滚到原版本"
-            if install_attempted:
-                try:
-                    _run_npm(repo)
-                    dependencies_restored = True
-                    suffix += "，原版本依赖已恢复"
-                except VersionError:
-                    dependencies_restored = False
-                    suffix += "（原版本依赖恢复失败）"
-                    logger.exception("回滚后恢复 Luker 依赖失败")
-        else:
-            suffix = "；自动回滚失败，请手动处理"
+        return UpdateResult(False, False, str(error), manual_recovery=True)
+
+    try:
+        _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", target.sha)
+    except VersionError as error:
+        # checkout 拒绝切换时不应写回任何文件。部分切换或工作区有改动时禁止重启。
+        try:
+            _verify_checkout(repo, local.head, local.branch)
+        except VersionError as state_error:
+            return UpdateResult(
+                False, False, f"{error}；{state_error}，请手动检查", manual_recovery=True
+            )
+        return UpdateResult(False, False, str(error))
+
+    try:
+        _verify_checkout(repo, target.sha, "HEAD")
+    except VersionError as error:
+        return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
+
+    stage("installing", "正在安装依赖（可能需要几分钟）...")
+    try:
+        _run_npm(repo)
+    except _UnsafeRecovery as error:
+        return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
+    except VersionError as error:
+        try:
+            _rollback(repo, local, target.sha)
+        except VersionError as rollback_error:
+            return UpdateResult(
+                False,
+                False,
+                f"{error}；自动回滚失败：{rollback_error}，请手动检查",
+                code_changed=True,
+            )
+        try:
+            _run_npm(repo)
+            _verify_checkout(repo, local.head, local.branch)
+        except VersionError as recovery_error:
+            logger.exception("回滚后恢复 Luker 依赖失败")
+            return UpdateResult(
+                False,
+                True,
+                f"{error}；已回滚到原版本，原版本依赖恢复失败：{recovery_error}",
+                code_changed=True,
+                dependencies_restored=False,
+            )
         return UpdateResult(
             False,
-            rolled_back,
-            f"{error}{suffix}",
+            True,
+            f"{error}；已回滚到原版本，原版本依赖已恢复",
             code_changed=True,
-            dependencies_restored=dependencies_restored,
+            dependencies_restored=True,
         )
 
+    try:
+        _verify_checkout(repo, target.sha, "HEAD")
+    except VersionError as error:
+        return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
     stage("done", f"已更新到 {target.label}")
     return UpdateResult(True, False, f"已更新到 {target.label}", code_changed=True)
