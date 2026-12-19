@@ -441,6 +441,13 @@ class ReadLocalVersionTests(unittest.TestCase):
 
 
 class CheckVersionsTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(
+            patch.object(
+                version, "_check_fast_forward", return_value=version._BranchBase(None, False)
+            )
+        )
+
     def test_invalid_release_tag_only_blocks_release_channel(self):
         for tag in ("latest", "v1.2.3-x.", "V1.2.3", "v1.2.3+build", "v2.0.0/other"):
             with (

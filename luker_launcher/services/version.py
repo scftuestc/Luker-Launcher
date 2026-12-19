@@ -109,12 +109,21 @@ class LocalVersion:
 
 
 @dataclass(frozen=True)
+class _BranchBase:
+    """当前分支可能是分离头，另外记录本地默认分支是否存在及其跟踪状态。"""
+
+    head: str | None
+    tracked: bool
+
+
+@dataclass(frozen=True)
 class VersionCheck:
     repo_path: str
     local: LocalVersion
     release: TargetInfo | None
     commit: TargetInfo | None
     error: str | None = None
+    branch_base: _BranchBase | None = None
 
 
 @dataclass(frozen=True)
@@ -132,6 +141,7 @@ class UpdatePlan:
 
     original: LocalVersion
     target: UpdateTarget
+    branch_base: _BranchBase | None = None
 
 
 @dataclass(frozen=True)
@@ -569,7 +579,10 @@ def _commit_target(
     git_error: str | None,
 ) -> TargetInfo:
     short = remote.latest_commit.short_sha
-    if relation == "up_to_date":
+    if relation == "up_to_date" and local.branch == "HEAD":
+        status = f"当前已是最新提交 {short}，可切回默认分支 {remote.default_branch}"
+        base_actionable = True
+    elif relation == "up_to_date":
         status = f"已是最新提交 {short}"
         base_actionable = False
     elif relation == "behind":
@@ -591,7 +604,7 @@ def _commit_target(
 
     return TargetInfo(
         kind="commit",
-        label=f"最新提交 {short}",
+        label=f"默认分支 {remote.default_branch} 的最新提交 {short}",
         tag=None,
         branch=remote.default_branch,
         published_at="",
@@ -603,6 +616,46 @@ def _commit_target(
         downgrade=False,
         status=status,
     )
+
+
+def _branch_base(repo: Path, name: str, target_sha: str) -> _BranchBase:
+    """一次读取两个精确引用，避免将同名前缀的子分支误当默认分支。"""
+    local_ref = f"refs/heads/{name}"
+    origin_ref = f"refs/remotes/origin/{name}"
+    rows = _git_output(
+        repo,
+        "for-each-ref",
+        "--format=%(refname)%00%(objectname)%00%(upstream)%00%(worktreepath)%00%(symref)",
+        local_ref,
+        origin_ref,
+    )
+    base = _BranchBase(None, False)
+    remote_head = None
+    for row in rows.splitlines():
+        ref, head, upstream, worktree, symbolic = row.split("\0")
+        if ref == origin_ref:
+            remote_head = head
+        elif ref == local_ref:
+            if symbolic or (upstream and upstream != origin_ref):
+                raise VersionError(f"默认分支 {name} 指向其他引用或上游，已保留原状")
+            if worktree and not same_path(worktree, str(repo)):
+                raise VersionError(f"默认分支 {name} 正由其他工作树使用")
+            base = _BranchBase(head, bool(upstream))
+    if remote_head != target_sha:
+        raise VersionError(f"远端跟踪分支 origin/{name} 与目标不一致，请重新检查更新")
+    return base
+
+
+def _check_fast_forward(repo: Path, local: LocalVersion, target_sha: str) -> _BranchBase:
+    base = _branch_base(repo, local.default_branch, target_sha)
+    # 已比较当前 HEAD 与目标。分离头下的本地默认分支可能停在另一个提交。
+    if (
+        base.head
+        and base.head not in (local.head, target_sha)
+        and not _is_ancestor(repo, base.head, target_sha)
+    ):
+        raise VersionError(f"本地 {local.default_branch} 有额外提交或已分叉，无法快进")
+    return base
 
 
 def check_luker_versions(
@@ -659,6 +712,13 @@ def check_luker_versions(
     commit_relation, commit_ahead, commit_behind = _relation(
         path, local.head, remote.latest_commit.sha
     )
+    commit = _commit_target(local, remote, commit_relation, commit_ahead, commit_behind, git_error)
+    base = None
+    if commit.actionable:
+        try:
+            base = _check_fast_forward(path, local, remote.latest_commit.sha)
+        except VersionError as error:
+            commit = replace(commit, actionable=False, status=str(error))
 
     return VersionCheck(
         repo_path=local.repo_path,
@@ -672,15 +732,9 @@ def check_luker_versions(
             git_error,
             branch_relation=commit_relation,
         ),
-        commit=_commit_target(
-            local,
-            remote,
-            commit_relation,
-            commit_ahead,
-            commit_behind,
-            git_error,
-        ),
+        commit=commit,
         error=git_error,
+        branch_base=base,
     )
 
 
@@ -912,7 +966,8 @@ def prepare_luker_update(
 
     repo = Path(local.repo_path)
     _verify_remote_target(repo, target)
-    if local.head == target.sha:
+    reattach = target.kind == "commit" and local.branch == "HEAD"
+    if local.head == target.sha and not reattach:
         raise VersionError(stale)
     downgrade = target.kind == "release" and selected.downgrade
     if downgrade:
@@ -925,8 +980,50 @@ def prepare_luker_update(
     before, after = (target.sha, local.head) if downgrade else (local.head, target.sha)
     if not _is_ancestor(repo, before, after):
         raise VersionError(stale)
+    base = None
+    if target.kind == "commit":
+        base = _check_fast_forward(repo, local, target.sha)
+        if base != check.branch_base:
+            raise VersionError("本地默认分支已变化，请重新检查更新")
     _verify_checkout(repo, local.head, local.branch)
-    return UpdatePlan(local, target)
+    return UpdatePlan(local, target, base)
+
+
+def _verify_branch_base(repo: Path, plan: UpdatePlan) -> _BranchBase:
+    name = plan.original.default_branch
+    if plan.target.branch != name or _default_branch(repo) != name:
+        raise VersionError("默认分支已变化，请重新检查更新")
+    base = _branch_base(repo, name, plan.target.sha)
+    if base != plan.branch_base:
+        raise VersionError("本地默认分支已变化，已保留现场")
+    return base
+
+
+def _attach_branch(repo: Path, plan: UpdatePlan, ensure_idle: Callable[[], None]) -> None:
+    """依赖安装成功后再移动默认分支，安装失败时无需回退任何分支指针。"""
+    name = plan.original.default_branch
+    sha = plan.target.sha
+    _verify_checkout(repo, sha, "HEAD")
+    base = _verify_branch_base(repo, plan)
+    ensure_idle()
+    switch = ("switch", "--no-overwrite-ignore", "--no-guess")
+    if base.head is None:
+        _git_output(repo, *switch, "--no-track", "-c", name, sha)
+    else:
+        _git_output(repo, *switch, name)
+        if base.head != sha:
+            _verify_checkout(repo, base.head, name)
+            ensure_idle()
+            _git_output(repo, "merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", sha)
+    _verify_checkout(repo, sha, name)
+    if not base.tracked:
+        # 仅补齐缺失的上游，绝不替换用户指定的其他跟踪关系。
+        if _branch_base(repo, name, sha) != _BranchBase(sha, False):
+            raise VersionError("默认分支或上游已变化，已保留现场")
+        ensure_idle()
+        _git_output(repo, "branch", f"--set-upstream-to=refs/remotes/origin/{name}", name)
+    if _branch_base(repo, name, sha) != _BranchBase(sha, True) or _default_branch(repo) != name:
+        raise VersionError("默认分支跟踪状态异常，请手动检查")
 
 
 def apply_luker_update(
@@ -938,6 +1035,7 @@ def apply_luker_update(
     """停服后只执行已准备的固定提交，不再联网选择版本。"""
     local, target = plan.original, plan.target
     repo = Path(local.repo_path)
+    code_changed = local.head != target.sha
     if not is_valid_commit_sha(target.sha):
         return UpdateResult(False, False, "更新目标提交号格式无效", manual_recovery=True)
 
@@ -967,12 +1065,17 @@ def apply_luker_update(
     try:
         _verify_checkout(repo, local.head, local.branch)
         ensure_idle()
-        ref = _verify_tag(repo, target) if target.kind == "release" else target.sha
+        if target.kind == "release":
+            ref = _verify_tag(repo, target)
+        else:
+            _verify_branch_base(repo, plan)
+            ref = target.sha
     except VersionError as error:
         return UpdateResult(False, False, str(error), manual_recovery=True)
 
     try:
-        _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", ref)
+        if code_changed:
+            _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", ref)
     except VersionError as error:
         # checkout 拒绝切换时不应写回任何文件。部分切换或工作区有改动时禁止重启。
         try:
@@ -983,9 +1086,10 @@ def apply_luker_update(
             )
         return UpdateResult(False, False, str(error))
 
-    stage("installing", "正在安装依赖（可能需要几分钟）...")
     try:
-        install(target.sha, "HEAD")
+        if code_changed:
+            stage("installing", "正在安装依赖（可能需要几分钟）...")
+            install(target.sha, "HEAD")
     except _UnsafeRecovery as error:
         return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
     except VersionError as error:
@@ -1017,5 +1121,17 @@ def apply_luker_update(
             dependencies_restored=True,
         )
 
+    if target.kind == "commit":
+        stage("switching", f"正在接回默认分支 {target.branch}...")
+        try:
+            _attach_branch(repo, plan, ensure_idle)
+        except VersionError as error:
+            return UpdateResult(
+                False,
+                False,
+                f"接回默认分支失败：{error}，请手动检查",
+                code_changed=code_changed,
+                manual_recovery=True,
+            )
     stage("done", f"已更新到 {target.label}")
-    return UpdateResult(True, False, f"已更新到 {target.label}", code_changed=True)
+    return UpdateResult(True, False, f"已更新到 {target.label}", code_changed=code_changed)

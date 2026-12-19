@@ -1290,7 +1290,12 @@ class SettingsWindow(ctk.CTkToplevel):
         if self._on_apply_luker_update is None:
             return
 
-        if target.downgrade:
+        if target.kind == "commit" and target.relation == "up_to_date":
+            text = (
+                f"将提交 {target.commit.short_sha} 切回默认分支 {target.branch}，无需重装依赖。\n"
+                "如果 Luker 正在运行，会先停止并在切换后重启。\n是否继续？"
+            )
+        elif target.downgrade:
             text = (
                 f"当前已包含 {target.label}，领先 {target.ahead} 个提交。\n"
                 f"更新会回退代码到 {target.label}，并重新安装依赖。\n"

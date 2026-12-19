@@ -474,6 +474,20 @@ class UpdateUiTests(unittest.TestCase):
         self.assertTrue(window._update_busy)
         self.assertEqual(window._update_progress.stage, "preparing")
 
+    def test_reattach_confirmation_describes_same_commit_without_install(self):
+        window = object.__new__(SettingsWindow)
+        window._version_checking = window._update_busy = False
+        window._version_check = make_check(
+            commit=make_target("commit", "up_to_date", actionable=True)
+        )
+        window._update_channel_var = SimpleNamespace(get=lambda: "commit")
+        window._on_apply_luker_update = lambda _target: self.fail("已取消")
+        with patch.object(settings_window.messagebox, "askyesno", return_value=False) as ask:
+            window._on_apply_update()
+        message = ask.call_args.args[1]
+        self.assertIn("默认分支 release", message)
+        self.assertIn("无需重装依赖", message)
+
     def test_apply_update_cancel_does_not_call_backend(self):
         window = object.__new__(SettingsWindow)
         window._destroyed = False
