@@ -37,6 +37,8 @@ class FakeManager:
         start_result: bool = True,
     ) -> None:
         self.luker_path = Path(path)
+        self.server_port = 8000
+        self.running_pid = 123 if running else None
         self.is_running = running
         self.stop_result = stop_result
         self.start_result = start_result
@@ -533,7 +535,8 @@ class UpdateExecutionTests(unittest.TestCase):
             self.reads.append(path)
             return self.local
 
-        def apply_update(plan, on_stage=None):
+        def apply_update(plan, *, ensure_idle, on_stage=None):
+            ensure_idle()
             self.applies.append((str(Path(plan.original.repo_path)), plan.target))
             if on_stage is not None:
                 on_stage("installing", "installing")
@@ -555,6 +558,12 @@ class UpdateExecutionTests(unittest.TestCase):
             "C:/Luker", local_version(), *remote_targets()
         )
         self.remote = self.enterContext(patch.object(version, "_verify_remote_target"))
+        self.external = self.enterContext(
+            patch(
+                "luker_launcher.application.update_coordinator.external_instance_error",
+                return_value=None,
+            )
+        )
         self.enterContext(patch.object(version, "_is_ancestor", return_value=True))
         self.enterContext(patch.object(version, "_verify_checkout"))
         return self.coordinator
@@ -591,6 +600,66 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.applies, [])
         self.remote.assert_not_called()
         self.assertIn("重新检查", self.window.progress[-1].message)
+
+    def test_unmanaged_server_prevents_update_before_git_or_stop(self):
+        coordinator = self.make_coordinator(running=False)
+        self.external.return_value = "请先停止外部 Luker"
+        coordinator.apply_update_target(TARGET)
+        self.external.assert_not_called()
+        self.run_worker()
+        self.external.assert_called_once_with(self.manager.luker_path, 8000, None)
+        self.assertEqual(self.reads, [])
+        self.assertEqual(self.manager.events, [])
+        self.assertEqual(self.applies, [])
+        self.assertIn("外部 Luker", self.window.progress[-1].message)
+        self.assertFalse(coordinator.updating)
+        self.assertFalse(self.process.busy)
+
+    def test_external_instance_during_fetch_preserves_managed_process(self):
+        coordinator = self.make_coordinator()
+        self.external.side_effect = [None, "端口占用"]
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, [])
+        self.assertEqual(self.applies, [])
+        self.assertEqual([call.args[2] for call in self.external.call_args_list], [123, 123])
+
+    def test_old_pid_not_exempt_after_stop(self):
+        coordinator = self.make_coordinator()
+        self.external.side_effect = [None, None, "外部实例"]
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, ["stop"])
+        self.assertEqual(self.applies, [])
+        self.assertIsNone(self.external.call_args.args[2])
+        self.assertIn("外部实例", self.window.progress[-1].message)
+
+    def test_recheck_before_restart_including_recovery(self):
+        for result in (
+            UpdateResult(True, False, "done"),
+            UpdateResult(False, True, "restored", True),
+        ):
+            with self.subTest(result=result):
+                coordinator = self.make_coordinator(result=result)
+                self.external.side_effect = [None, None, None, "外部实例"]
+                coordinator.apply_update_target(TARGET)
+                self.run_worker()
+                self.assertEqual(self.manager.events, ["stop"])
+                self.assertEqual(len(self.applies), 1)
+                self.assertIn("外部实例", self.window.progress[-1].message)
+
+    def test_changed_path_during_install_prevents_restart(self):
+        coordinator = self.make_coordinator()
+
+        def switch_path(*args, **kwargs):
+            coordinator.path_changed()
+            return self.result
+
+        coordinator.apply_update = switch_path
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, ["stop"])
+        self.assertIn("路径已更改", self.window.progress[-1].message)
 
     def test_head_or_branch_change_invalidates_choice_before_stopping(self):
         for local in (local_version(head="d" * 40), local_version(branch="other")):

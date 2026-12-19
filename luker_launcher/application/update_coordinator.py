@@ -9,6 +9,7 @@ from luker_launcher.application.process_coordinator import ProcessCoordinator
 from luker_launcher.application.protocols import LogSink, SettingsView, UiPoster
 from luker_launcher.application.status_coordinator import StatusCoordinator
 from luker_launcher.application.task_runner import TaskRunner
+from luker_launcher.process.instances import external_instance_error
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.services.version import (
     LocalVersion,
@@ -244,21 +245,31 @@ class UpdateCoordinator:
         self.version_check_seq += 1
         seq = self.version_check_seq
 
+        def ensure_idle(*, allow_managed: bool = False) -> None:
+            if seq != self.version_check_seq:
+                raise VersionError("Luker 路径已更改，请手动检查运行状态并重新检查更新")
+            error = external_instance_error(
+                active_manager.luker_path,
+                active_manager.server_port,
+                active_manager.running_pid if allow_managed else None,
+            )
+            if error:
+                raise VersionError(error)
+
         def worker() -> None:
             try:
                 self.post_update_progress(
                     window,
                     UpdateProgress("checking", "正在检查更新条件...", "info", True),
                 )
+                ensure_idle(allow_managed=was_running)
                 local = self.read_local(str(active_manager.luker_path))
                 self.post_update_progress(
                     window, UpdateProgress("fetching", "正在核对远程版本...", "info", True)
                 )
                 plan = prepare_luker_update(local, checked, target)
-                if seq != self.version_check_seq:
-                    raise VersionError("Luker 路径已更改，请重新检查更新")
-
                 if was_running:
+                    ensure_idle(allow_managed=True)
                     self.log("[启动器] 正在停止 Luker 以更新版本...")
                     self.post_update_progress(
                         window,
@@ -281,9 +292,7 @@ class UpdateCoordinator:
                     )
                     self.log(f"[启动器] {message}")
 
-                if seq != self.version_check_seq:
-                    raise VersionError("Luker 路径已更改，已取消更新，请手动检查运行状态")
-                result = self.apply_update(plan, on_stage=on_stage)
+                result = self.apply_update(plan, on_stage=on_stage, ensure_idle=ensure_idle)
 
                 if result.success:
                     if not was_running:
@@ -295,6 +304,7 @@ class UpdateCoordinator:
                         )
                         return
 
+                    ensure_idle()
                     self.post_update_progress(
                         window,
                         UpdateProgress("restarting", "正在重启 Luker...", "info", True),
@@ -328,6 +338,7 @@ class UpdateCoordinator:
                         )
                         return
 
+                    ensure_idle()
                     self.post_update_progress(
                         window,
                         UpdateProgress("restarting", "正在恢复原版本...", "warning", True),

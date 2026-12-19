@@ -56,6 +56,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 - 只有显式点击才访问 GitHub/`git fetch`；dirty、缺 npm、路径不匹配或 Git 失败均阻止更新。
 - 新检查会清除旧结果。停服前按路径、HEAD、分支和可用目标复核缓存，抓取指定的远端标签或分支，核实完整 40 位 SHA 和祖先关系。只有经确认的发行版可以回退。
+- 更新 worker 检查目标端口和同目录 Node 实例。停服前只排除仍存活的受管 PID，切换、安装、SQLite 补装、回滚和重启时不排除任何 PID。检测到外部实例时保留现场，不代杀进程。
 - `UpdatePlan` 固定原版本和目标。停服后不再抓取远端版本，切换前后核对 HEAD、分支和已跟踪改动。checkout 被拒绝时不回写文件，切换及回滚均保护忽略文件。
 - 安装失败后仅在目标提交仍干净、原分支未移动且 npm 已退出时回滚，核对原提交后再恢复依赖。禁止强制重置。状态不明或恢复失败时不自动重启。
 - npm 参数与 `Start.bat` 一致且仅给 npm 设置 `NODE_ENV=production`；原生模块缺失时执行相同 `storage:install-sqlite` 条件步骤。

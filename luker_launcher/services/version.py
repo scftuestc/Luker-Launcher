@@ -744,7 +744,7 @@ def _run_storage_install(
         )
 
 
-def _run_npm(repo: Path) -> None:
+def _run_npm(repo: Path, *, before_storage: Callable[[], None]) -> None:
     npm = _npm_executable()
     if npm is None:
         raise VersionError("未找到 npm，无法安装依赖")
@@ -757,6 +757,7 @@ def _run_npm(repo: Path) -> None:
         detail = _cut(result.stderr or result.stdout)
         raise VersionError(f"npm install 失败：{detail}" if detail else "npm install 失败")
     if _needs_storage_install(repo):
+        before_storage()
         _run_storage_install(repo, npm, env)
 
 
@@ -771,17 +772,20 @@ def _verify_checkout(repo: Path, head: str, branch: str) -> None:
         raise VersionError("当前提交或分支已变化，请重新检查更新")
 
 
-def _rollback(repo: Path, original: LocalVersion, target_sha: str) -> None:
+def _rollback(
+    repo: Path, original: LocalVersion, target_sha: str, ensure_idle: Callable[[], None]
+) -> None:
     """只有干净的目标提交可以回退。保留外部修改，绝不强制移动分支。"""
     _verify_checkout(repo, target_sha, "HEAD")
-    if original.branch == "HEAD":
-        _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", original.head)
-    else:
+    if original.branch != "HEAD":
         ref = f"refs/heads/{original.branch}"
         if _git_output(repo, "rev-parse", "--verify", ref) != original.head:
             raise VersionError("原分支已移动，已保留工作区")
+    ensure_idle()
+    if original.branch == "HEAD":
+        _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", original.head)
+    else:
         _git_output(repo, "switch", "--no-overwrite-ignore", "--no-guess", original.branch)
-    _verify_checkout(repo, original.head, original.branch)
 
 
 def _verify_remote_target(repo: Path, target: UpdateTarget) -> None:
@@ -844,6 +848,8 @@ def prepare_luker_update(
 
 def apply_luker_update(
     plan: UpdatePlan,
+    *,
+    ensure_idle: Callable[[], None],
     on_stage: Callable[[str, str], None] | None = None,
 ) -> UpdateResult:
     """停服后只执行已准备的固定提交，不再联网选择版本。"""
@@ -859,9 +865,23 @@ def apply_luker_update(
             except Exception:
                 logger.debug("版本更新阶段回调失败", exc_info=True)
 
+    def install(head: str, branch: str) -> None:
+        def verify() -> None:
+            try:
+                _verify_checkout(repo, head, branch)
+                ensure_idle()
+            except VersionError as error:
+                # 外部实例或并发改动不能按普通安装失败处理，否则回滚还会写入。
+                raise _UnsafeRecovery(str(error)) from error
+
+        verify()
+        _run_npm(repo, before_storage=verify)
+        verify()
+
     stage("switching", f"正在切换到 {target.label}...")
     try:
         _verify_checkout(repo, local.head, local.branch)
+        ensure_idle()
     except VersionError as error:
         return UpdateResult(False, False, str(error), manual_recovery=True)
 
@@ -877,19 +897,14 @@ def apply_luker_update(
             )
         return UpdateResult(False, False, str(error))
 
-    try:
-        _verify_checkout(repo, target.sha, "HEAD")
-    except VersionError as error:
-        return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
-
     stage("installing", "正在安装依赖（可能需要几分钟）...")
     try:
-        _run_npm(repo)
+        install(target.sha, "HEAD")
     except _UnsafeRecovery as error:
         return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
     except VersionError as error:
         try:
-            _rollback(repo, local, target.sha)
+            _rollback(repo, local, target.sha, ensure_idle)
         except VersionError as rollback_error:
             return UpdateResult(
                 False,
@@ -898,8 +913,7 @@ def apply_luker_update(
                 code_changed=True,
             )
         try:
-            _run_npm(repo)
-            _verify_checkout(repo, local.head, local.branch)
+            install(local.head, local.branch)
         except VersionError as recovery_error:
             logger.exception("回滚后恢复 Luker 依赖失败")
             return UpdateResult(
@@ -917,9 +931,5 @@ def apply_luker_update(
             dependencies_restored=True,
         )
 
-    try:
-        _verify_checkout(repo, target.sha, "HEAD")
-    except VersionError as error:
-        return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
     stage("done", f"已更新到 {target.label}")
     return UpdateResult(True, False, f"已更新到 {target.label}", code_changed=True)

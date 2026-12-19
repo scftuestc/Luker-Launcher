@@ -51,8 +51,12 @@ class _ProcessManagerBase:
 
     @property
     def is_running(self) -> bool:
+        return self.running_pid is not None
+
+    @property
+    def running_pid(self) -> int | None:
         process = self.process
-        return process is not None and process.poll() is None
+        return process.pid if process is not None and process.poll() is None else None
 
     def add_log_callback(self, callback: Callable[[str], None]) -> None:
         self._log_callbacks.append(callback)

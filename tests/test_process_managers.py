@@ -35,6 +35,14 @@ class ProcessManagerTests(unittest.TestCase):
         manager = LukerProcessManager(str(missing))
         self.assertIn("server.js", manager._startup_error())
 
+    def test_only_live_process_provides_pid_for_update(self):
+        manager = LukerProcessManager(str(self.luker_dir))
+        self.assertIsNone(manager.running_pid)
+        manager.process = Mock(pid=987)
+        manager.process.poll.side_effect = [None, 1]
+        self.assertEqual(manager.running_pid, 987)
+        self.assertIsNone(manager.running_pid)
+
     def test_occupied_port_blocks_start(self):
         logs = []
         with socket.socket() as listener:

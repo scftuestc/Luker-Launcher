@@ -5,7 +5,7 @@ import unittest
 import urllib.error
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from luker_launcher.services import version
 from luker_launcher.services.version import (
@@ -599,6 +599,7 @@ class ApplyUpdateTests(unittest.TestCase):
         self.calls = []
         self.stages = []
         self.npm = self.enterContext(patch.object(version, "_run_npm"))
+        self.ensure_idle = Mock()
         self.original = local_version()
         self.remote_sha = self.TARGET.sha
         self.ancestor = self.enterContext(patch.object(version, "_is_ancestor", return_value=True))
@@ -635,7 +636,9 @@ class ApplyUpdateTests(unittest.TestCase):
 
     def apply(self):
         return version.apply_luker_update(
-            self.prepare(), on_stage=lambda stage, _message: self.stages.append(stage)
+            self.prepare(),
+            ensure_idle=self.ensure_idle,
+            on_stage=lambda stage, _message: self.stages.append(stage),
         )
 
     def test_successful_update(self):
@@ -752,7 +755,7 @@ class ApplyUpdateTests(unittest.TestCase):
         self.npm.assert_called_once()
 
     def test_edits_during_npm_prevent_rollback_and_reinstall(self):
-        def edit(_repo):
+        def edit(_repo, **_kwargs):
             self.dirty = True
             raise VersionError("npm failed")
 
@@ -769,6 +772,42 @@ class ApplyUpdateTests(unittest.TestCase):
         self.assertTrue(result.code_changed)
         self.assertFalse(result.rolled_back)
         self.assertIn("npm still running", result.message)
+        self.npm.assert_called_once()
+
+    def test_external_process_before_checkout_prevents_all_writes(self):
+        self.ensure_idle.side_effect = VersionError("外部实例")
+        result = self.apply()
+        self.assertTrue(result.manual_recovery)
+        self.assertFalse(any(call[0] == "checkout" for call in self.calls))
+        self.npm.assert_not_called()
+
+    def test_external_process_after_checkout_prevents_install_and_rollback(self):
+        self.ensure_idle.side_effect = [None, VersionError("外部实例")]
+        result = self.apply()
+        self.assertTrue(result.code_changed)
+        self.assertFalse(result.rolled_back)
+        self.assertEqual(self.head, self.TARGET.sha)
+        self.npm.assert_not_called()
+
+    def test_external_process_on_npm_failure_prevents_rollback(self):
+        self.ensure_idle.side_effect = [None, None, VersionError("外部实例")]
+        self.npm.side_effect = VersionError("npm failed")
+        result = self.apply()
+        self.assertIn("外部实例", result.message)
+        self.assertFalse(result.rolled_back)
+        self.assertEqual(self.head, self.TARGET.sha)
+        self.npm.assert_called_once()
+
+    def test_dirty_before_sqlite_install_blocks_further_writes(self):
+        def install(_repo, *, before_storage):
+            self.dirty = True
+            before_storage()
+            self.fail("不应执行 SQLite 补装")
+
+        self.npm.side_effect = install
+        result = self.apply()
+        self.assertIn("未提交", result.message)
+        self.assertFalse(result.rolled_back)
         self.npm.assert_called_once()
 
     def test_invalid_target_sha_is_rejected_before_git(self):
@@ -822,7 +861,7 @@ class ApplyUpdateTests(unittest.TestCase):
     def test_post_stop_branch_change_cancels_before_checkout(self):
         plan = self.prepare()
         self.branch = "other"
-        result = version.apply_luker_update(plan)
+        result = version.apply_luker_update(plan, ensure_idle=self.ensure_idle)
         self.assertTrue(result.manual_recovery)
         self.assertFalse(any(call[0] == "checkout" for call in self.calls))
         self.npm.assert_not_called()
@@ -856,6 +895,18 @@ class FakeNpmProcess:
 
 
 class RunNpmTests(unittest.TestCase):
+    def test_storage_install_rechecks_exclusive_access(self):
+        guard = Mock(side_effect=VersionError("外部实例"))
+        with (
+            patch.object(version, "_npm_executable", return_value="npm.cmd"),
+            patch.object(version, "_needs_storage_install", return_value=True),
+            patch.object(version, "_run_npm_process", return_value=completed()) as run,
+            self.assertRaisesRegex(VersionError, "外部实例"),
+        ):
+            version._run_npm(Path("C:/Luker"), before_storage=guard)
+        run.assert_called_once()
+        guard.assert_called_once()
+
     def test_install_args_match_release_start_bat(self):
         self.assertEqual(
             version.NPM_INSTALL_ARGS,
@@ -879,7 +930,7 @@ class RunNpmTests(unittest.TestCase):
             patch.object(version, "_needs_storage_install", return_value=False),
             patch.object(version.subprocess, "Popen", return_value=process) as popen,
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
         command = popen.call_args.args[0]
         self.assertEqual(command[0], npm)
@@ -897,7 +948,7 @@ class RunNpmTests(unittest.TestCase):
             patch.object(version, "_needs_storage_install", return_value=False),
             patch.object(version.subprocess, "Popen", return_value=process) as popen,
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
         env = popen.call_args.kwargs["env"]
         self.assertEqual(env["NODE_ENV"], "production")
@@ -910,7 +961,7 @@ class RunNpmTests(unittest.TestCase):
             patch.object(version.subprocess, "Popen", return_value=process),
             self.assertRaisesRegex(VersionError, "npm install 失败"),
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
     def test_needs_storage_install_checks_native_module_path(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -931,7 +982,7 @@ class RunNpmTests(unittest.TestCase):
                 side_effect=[completed(), completed()],
             ) as run,
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
         self.assertEqual(run.call_count, 2)
         self.assertEqual(run.call_args_list[0].args[0][1], "install")
@@ -947,7 +998,7 @@ class RunNpmTests(unittest.TestCase):
             patch.object(version, "_needs_storage_install", return_value=False),
             patch.object(version, "_run_npm_process", return_value=completed()) as run,
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
         run.assert_called_once()
 
@@ -965,7 +1016,7 @@ class RunNpmTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(VersionError, "SQLite 存储扩展安装失败"),
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
     def test_timeout_kills_process_tree(self):
         process = FakeNpmProcess(timeout_once=True)
@@ -975,7 +1026,7 @@ class RunNpmTests(unittest.TestCase):
             patch.object(version, "_terminate_process_tree") as terminate,
             self.assertRaisesRegex(VersionError, "超时"),
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
         terminate.assert_called_once_with(process.pid)
         self.assertEqual(process.communicate_calls, 2)
@@ -1001,7 +1052,7 @@ class RunNpmTests(unittest.TestCase):
             patch.object(version, "_npm_executable", return_value=None),
             self.assertRaisesRegex(VersionError, "未找到 npm"),
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
     def test_popen_missing_raises(self):
         with (
@@ -1013,7 +1064,7 @@ class RunNpmTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(VersionError, "未找到 npm"),
         ):
-            version._run_npm(Path("C:/Luker"))
+            version._run_npm(Path("C:/Luker"), before_storage=Mock())
 
 
 class NpmTerminationTests(unittest.TestCase):
