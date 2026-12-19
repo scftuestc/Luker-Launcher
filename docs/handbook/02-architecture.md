@@ -57,6 +57,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **版本检查/更新**
 
 - 只有显式点击才访问 GitHub/`git fetch`；dirty、缺 npm、路径不匹配或 Git 失败均阻止更新。
+- 渠道准入沿用 Luker 的 `gitManageable` 规则。默认分支从 `origin/HEAD` 读取，缺失时按 `release` 处理，并与 GitHub 默认分支核对。自定义分支、没有有效版本标签的分离头以及无法确认属于默认分支历史的提交均禁止自动切换。
 - 新检查会清除旧结果。停服前按路径、HEAD、分支和可用目标复核缓存，抓取指定的远端标签或分支，核实完整 40 位 SHA 和祖先关系。只有经确认的发行版可以回退。
 - 更新 worker 检查目标端口和同目录 Node 实例。停服前只排除仍存活的受管 PID，切换、安装、SQLite 补装、回滚和重启时不排除任何 PID。检测到外部实例时保留现场，不代杀进程。
 - `UpdatePlan` 固定原版本和目标。停服后不再抓取远端版本，切换前后核对 HEAD、分支和已跟踪改动。checkout 被拒绝时不回写文件，切换及回滚均保护忽略文件。

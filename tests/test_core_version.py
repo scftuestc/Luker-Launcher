@@ -351,6 +351,7 @@ class ReadLocalVersionTests(unittest.TestCase):
 
     def test_reads_valid_repository(self):
         outputs = {
+            ("symbolic-ref", "--short", "refs/remotes/origin/HEAD"): "origin/release",
             ("rev-parse", "HEAD"): "a" * 40,
             ("rev-parse", "--short", "HEAD"): "aaaaaaa",
             ("describe", "--tags", "--always", "--dirty"): "v2.8.0-75-gaaaaaaa",
@@ -373,6 +374,7 @@ class ReadLocalVersionTests(unittest.TestCase):
         self.assertTrue(local.is_git_repo)
         self.assertEqual(local.describe, "v2.8.0-75-gaaaaaaa")
         self.assertEqual(local.branch, "release")
+        self.assertEqual(local.default_branch, "release")
         self.assertEqual(local.head, "a" * 40)
         self.assertEqual(local.date, "2026-10-26")
         self.assertEqual(local.subject, "local subject")
@@ -381,6 +383,7 @@ class ReadLocalVersionTests(unittest.TestCase):
 
     def test_dirty_and_current_tag(self):
         outputs = {
+            ("symbolic-ref", "--short", "refs/remotes/origin/HEAD"): "origin/stable",
             ("rev-parse", "HEAD"): "a" * 40,
             ("rev-parse", "--short", "HEAD"): "aaaaaaa",
             ("describe", "--tags", "--always", "--dirty"): "v2.8.0-dirty",
@@ -403,6 +406,7 @@ class ReadLocalVersionTests(unittest.TestCase):
 
         self.assertTrue(local.dirty)
         self.assertEqual(local.current_tag, "v2.8.0")
+        self.assertEqual(local.default_branch, "stable")
         self.assertEqual(local.branch, "HEAD")
 
     def test_missing_path(self):
@@ -437,6 +441,55 @@ class ReadLocalVersionTests(unittest.TestCase):
 
 
 class CheckVersionsTests(unittest.TestCase):
+    def test_missing_origin_head_uses_luker_fallback(self):
+        with patch.object(version, "_git_output", side_effect=VersionError("missing")):
+            self.assertEqual(version._default_branch(Path("repo")), "release")
+
+    def test_only_default_branch_or_tagged_detached_head_is_manageable(self):
+        for local, reason in (
+            (local_version(branch="custom", current_tag="v2.9.0"), "自定义分支"),
+            (local_version(default_branch="stable"), "origin/HEAD"),
+            (local_version(branch="HEAD"), "版本标签"),
+            (local_version(branch="HEAD", current_tag="snapshot, v3.1"), "版本标签"),
+        ):
+            with (
+                self.subTest(local=local),
+                patch.object(version, "read_local_version", return_value=local),
+                patch.object(version, "_git_output", return_value=local.current_tag or ""),
+                patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+                patch.object(version, "_relation", return_value=("behind", 0, 2)),
+            ):
+                check = version.check_luker_versions(local.repo_path)
+                for target in (check.release, check.commit):
+                    self.assertFalse(target.actionable)
+                    self.assertIn(reason, target.status)
+
+    def test_fetch_can_supply_missing_version_tag_on_detached_head(self):
+        local = local_version(branch="HEAD")
+        with (
+            patch.object(version, "read_local_version", return_value=local),
+            patch.object(version, "_git_output", side_effect=["", "note\nv2.7.0-rc.1"]),
+            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(version, "_relation", return_value=("behind", 0, 2)),
+        ):
+            check = version.check_luker_versions(local.repo_path)
+        self.assertTrue(check.release.actionable)
+        self.assertTrue(check.commit.actionable)
+
+    def test_local_commits_block_even_an_explicit_release_downgrade(self):
+        for relation in ("ahead", "diverged", "unknown"):
+            with (
+                self.subTest(relation=relation),
+                patch.object(version, "read_local_version", return_value=local_version()),
+                patch.object(version, "_git_output", return_value=""),
+                patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+                patch.object(version, "_relation", side_effect=[("ahead", 3, 0), (relation, 1, 0)]),
+            ):
+                check = version.check_luker_versions("C:/Luker")
+                self.assertFalse(check.commit.actionable)
+                self.assertFalse(check.release.actionable)
+                self.assertIn("默认分支历史", check.release.status)
+
     def test_release_ahead_and_commit_behind(self):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
@@ -624,7 +677,13 @@ class ApplyUpdateTests(unittest.TestCase):
     def prepare(self, target=None, *, downgrade=False, actionable=True):
         remote = remote_versions()
         release = version._release_target(
-            self.original, remote, "ahead" if downgrade else "behind", 1, 1, None
+            self.original,
+            remote,
+            "ahead" if downgrade else "behind",
+            1,
+            1,
+            None,
+            branch_relation="behind",
         )
         check = version.VersionCheck(
             self.original.repo_path,
@@ -729,7 +788,7 @@ class ApplyUpdateTests(unittest.TestCase):
     def test_detached_head_restored_without_moving_a_branch(self):
         self.branch = "(detached)"
         self.npm.side_effect = [VersionError("npm failed"), None]
-        self.original = local_version(branch="HEAD")
+        self.original = local_version(branch="HEAD", current_tag="v2.7.0")
         result = self.apply()
         self.assertTrue(result.rolled_back)
         self.assertEqual((self.head, self.branch), (self.OLD_HEAD, "(detached)"))
@@ -853,10 +912,29 @@ class ApplyUpdateTests(unittest.TestCase):
         )
 
     def test_explicit_release_downgrade_verifies_reverse_ancestry(self):
-        self.prepare(downgrade=True)
-        self.ancestor.assert_called_once_with(
-            Path(self.original.repo_path), self.TARGET.sha, self.OLD_HEAD
+        with patch.object(version, "_verify_remote_target") as verify:
+            self.prepare(downgrade=True)
+        self.assertEqual(verify.call_args.args[1].branch, "release")
+        self.assertEqual(
+            [args.args[1:] for args in self.ancestor.call_args_list],
+            [(self.OLD_HEAD, "c" * 40), (self.TARGET.sha, self.OLD_HEAD)],
         )
+
+    def test_downgrade_refuses_private_commit_after_check(self):
+        self.ancestor.return_value = False
+        with (
+            patch.object(version, "_verify_remote_target"),
+            self.assertRaisesRegex(VersionError, "重新检查"),
+        ):
+            self.prepare(downgrade=True)
+        self.npm.assert_not_called()
+
+    def test_prepare_rechecks_channel_even_if_actionable_was_cached(self):
+        for branch in ("HEAD", "custom"):
+            self.original = local_version(branch=branch)
+            with self.subTest(branch=branch), self.assertRaisesRegex(VersionError, "默认分支"):
+                self.prepare()
+        self.assertEqual(self.calls, [])
 
     def test_post_stop_branch_change_cancels_before_checkout(self):
         plan = self.prepare()

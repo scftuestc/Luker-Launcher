@@ -23,6 +23,9 @@ import psutil
 logger = logging.getLogger(__name__)
 
 LUKER_REPO = "funnycups/Luker"
+DEFAULT_BRANCH = "release"
+# 与 Luker src/util.js 的 gitManageable 判定一致。
+VERSION_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
 API_ROOT = f"https://api.github.com/repos/{LUKER_REPO}"
 USER_AGENT = "Luker-Launcher"
 GITHUB_TIMEOUT = 8
@@ -100,6 +103,7 @@ class LocalVersion:
     dirty: bool = False
     path_matches: bool = True
     error: str | None = None
+    default_branch: str = DEFAULT_BRANCH
 
 
 @dataclass(frozen=True)
@@ -345,7 +349,7 @@ def _github_json_list(path: str) -> list[Any]:
 
 def _fetch_remote_versions() -> _RemoteVersions:
     repo_data = _github_json("")
-    default_branch = repo_data.get("default_branch") or "release"
+    default_branch = repo_data.get("default_branch") or DEFAULT_BRANCH
     if not isinstance(default_branch, str):
         raise VersionError("GitHub 仓库信息缺少默认分支")
 
@@ -404,6 +408,15 @@ def _npm_executable() -> str | None:
     return shutil.which("npm") or shutil.which("npm.cmd")
 
 
+def _default_branch(repo: Path) -> str:
+    """沿用 Luker 对 origin/HEAD 缺失的处理，不改写本地远端配置。"""
+    try:
+        ref = _git_output(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    except VersionError:
+        return DEFAULT_BRANCH
+    return ref.removeprefix("origin/") or DEFAULT_BRANCH
+
+
 def read_local_version(
     repo_path: str | None,
     running_path: str | None = None,
@@ -455,12 +468,32 @@ def read_local_version(
         date=date,
         subject=subject,
         current_tag=", ".join(tags) if tags else None,
+        default_branch=_default_branch(path),
         dirty=bool(status.strip()),
     )
 
 
-def _blockers(local: LocalVersion, git_error: str | None, relation: Relation) -> list[str]:
+def _channel_error(local: LocalVersion, default_branch: str) -> str | None:
+    if not default_branch or default_branch == "HEAD" or default_branch.startswith("-"):
+        return "默认分支名称无效，请重新检查更新"
+    if local.default_branch != default_branch:
+        return f"本地默认分支与 GitHub 不一致，请核对 origin/HEAD 和 {default_branch}"
+    if local.branch == default_branch:
+        return None
+    if local.branch != "HEAD":
+        return f"当前为自定义分支 {local.branch}，请先切回默认分支 {default_branch}"
+    # Git 引用名不含空格，逐个判断同一提交上的多个标签。
+    if not any(VERSION_TAG.fullmatch(tag) for tag in (local.current_tag or "").split(", ")):
+        return f"当前分离的 HEAD 没有有效版本标签，请先切回默认分支 {default_branch}"
+    return None
+
+
+def _blockers(
+    local: LocalVersion, default_branch: str, git_error: str | None, relation: Relation
+) -> list[str]:
     blockers: list[str] = []
+    if reason := _channel_error(local, default_branch):
+        blockers.append(reason)
     if local.dirty:
         blockers.append("工作区有未提交的修改")
     if not local.npm_available:
@@ -481,6 +514,8 @@ def _release_target(
     ahead: int,
     behind: int,
     git_error: str | None,
+    *,
+    branch_relation: Relation,
 ) -> TargetInfo:
     tag = remote.release_tag
     if relation == "up_to_date":
@@ -499,7 +534,9 @@ def _release_target(
         status = f"无法比较本地与最新发行版 {tag}"
         base_actionable = False
 
-    blockers = _blockers(local, git_error, relation)
+    blockers = _blockers(local, remote.default_branch, git_error, relation)
+    if branch_relation in ("ahead", "diverged", "unknown") and not git_error:
+        blockers.append("当前提交未确认属于远端默认分支历史，已禁用发行版切换")
     if blockers:
         status = f"{status}；{'；'.join(blockers)}"
 
@@ -544,7 +581,7 @@ def _commit_target(
         status = "无法比较本地与最新提交"
         base_actionable = False
 
-    blockers = _blockers(local, git_error, relation)
+    blockers = _blockers(local, remote.default_branch, git_error, relation)
     if blockers:
         status = f"{status}；{'；'.join(blockers)}"
 
@@ -591,6 +628,10 @@ def check_luker_versions(
             timeout=GIT_FETCH_TIMEOUT,
             network=True,
         )
+        if local.branch == "HEAD":
+            # 本次 fetch 可能刚好补齐了当前提交的发行版标签。
+            tags = _git_output(path, "tag", "--points-at", local.head).splitlines()
+            local = replace(local, current_tag=", ".join(tags) or None)
     except VersionError as error:
         git_error = str(error)
 
@@ -625,6 +666,7 @@ def check_luker_versions(
             release_ahead,
             release_behind,
             git_error,
+            branch_relation=commit_relation,
         ),
         commit=_commit_target(
             local,
@@ -834,11 +876,26 @@ def prepare_luker_update(
     ):
         raise VersionError(stale)
 
+    tip = check.commit
+    if tip is None or not tip.branch or not is_valid_commit_sha(tip.commit.sha):
+        raise VersionError(stale)
+    if reason := _channel_error(local, tip.branch):
+        raise VersionError(reason)
+    if tip.relation not in ("behind", "up_to_date"):
+        raise VersionError("当前提交未确认属于远端默认分支历史，请重新检查更新")
+
     repo = Path(local.repo_path)
     _verify_remote_target(repo, target)
     if local.head == target.sha:
         raise VersionError(stale)
     downgrade = target.kind == "release" and selected.downgrade
+    if downgrade:
+        # 领先发行版不等于本地提交。仅允许从官方默认分支历史回退。
+        _verify_remote_target(
+            repo, UpdateTarget("commit", tip.label, tip.commit.sha, branch=tip.branch)
+        )
+        if not _is_ancestor(repo, local.head, tip.commit.sha):
+            raise VersionError(stale)
     before, after = (target.sha, local.head) if downgrade else (local.head, target.sha)
     if not _is_ancestor(repo, before, after):
         raise VersionError(stale)
