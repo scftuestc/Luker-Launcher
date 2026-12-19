@@ -7,6 +7,57 @@ from luker_launcher.application.launcher import LukerLauncher
 from luker_launcher.application.lifecycle_state import LifecycleState
 
 
+class LauncherShutdownTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(
+            patch.object(launcher_app, "ensure_luker_path_configured", return_value=True)
+        )
+        app = self.launcher = LukerLauncher()
+        app.log_window = Mock()
+        app.tray_icon = Mock()
+        app._create_log_window = Mock()
+        app._create_tray_icon = Mock()
+        app._create_tray_menu = Mock()
+        app._process.ensure_manager = Mock()
+        app._process.start = Mock()
+        app._process.stop_all = Mock()
+        app._status.start = Mock()
+        app._status.stop = Mock()
+        app._schedule_auto_open_browser_if_needed = Mock()
+
+    def assert_shutdown(self):
+        app = self.launcher
+        app._process.start.assert_called_once_with()
+        self.assertTrue(app._lifecycle.exiting)
+        self.assertFalse(app._running)
+        app._process.stop_all.assert_called_once_with()
+        app._status.stop.assert_called_once_with()
+        self.assertFalse(app._ui.active)
+        app.tray_icon.stop.assert_called_once_with()
+
+    def test_unexpected_mainloop_return_stops_process(self):
+        self.launcher.run()
+
+        self.assert_shutdown()
+
+    def test_mainloop_error_stops_process_and_propagates(self):
+        self.launcher.log_window.mainloop.side_effect = tk.TclError("mainloop")
+
+        with self.assertRaisesRegex(tk.TclError, "mainloop"):
+            self.launcher.run()
+
+        self.assert_shutdown()
+
+    def test_startup_error_after_process_start_still_stops_process(self):
+        self.launcher._schedule_auto_open_browser_if_needed.side_effect = RuntimeError("startup")
+
+        with self.assertRaisesRegex(RuntimeError, "startup"):
+            self.launcher.run()
+
+        self.launcher.log_window.mainloop.assert_not_called()
+        self.assert_shutdown()
+
+
 class FakeWindow:
     def __init__(self, exists: bool = True, raises: bool = False) -> None:
         self.exists = exists

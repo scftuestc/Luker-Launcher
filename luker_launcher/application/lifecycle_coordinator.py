@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from threading import Lock
 from typing import Any, Protocol
 
 from luker_launcher.application.lifecycle_state import LifecycleState
@@ -80,6 +81,8 @@ class LifecycleCoordinator:
         self.close_dialog = close_dialog
         self.messagebox_api = messagebox_api
         self._exit_dialog_open = False
+        self._stop_lock = Lock()
+        self._services_stopped = False
         self._shutdown_done = False
 
     @property
@@ -170,28 +173,47 @@ class LifecycleCoordinator:
             except Exception:
                 logger.exception("显示系统关闭窗口对话框失败")
 
+    def _begin_exit(self) -> bool:
+        if self.lifecycle.exiting:
+            return False
+        self.lifecycle.exiting = True
+        self.set_running(False)
+        return True
+
+    @staticmethod
+    def _stop(name: str, stop: Callable[[], None]) -> None:
+        try:
+            stop()
+        except Exception:
+            logger.exception("停止%s失败", name)
+
+    def _stop_services(self) -> None:
+        # 主循环可能在退出线程完成前返回。等待正在进行的回收，或由主线程接手。
+        with self._stop_lock:
+            if self._services_stopped:
+                return
+            self._stop("就绪探测", self.status.stop)
+            self._stop("Luker 进程", self.process.stop_all)
+            self._services_stopped = True
+
     def exit(self) -> None:
         if self.is_updating():
             self.log("[警告] 正在更新 Luker，请等待完成后再退出")
             return
-        if self.lifecycle.exiting:
+        if not self._begin_exit():
             return
-        self.lifecycle.exiting = True
-        self.set_running(False)
 
         # 停止进程可能耗时数秒，放到后台，完成后再结束主循环
         def worker() -> None:
-            self.status.stop()
-            self.process.stop_all()
-            self.post_ui.post_control(self.finish_exit)
+            try:
+                self._stop_services()
+            finally:
+                if not self.post_ui.post_control(self.finish_exit):
+                    logger.debug("UI 泵已停止，由主循环返回后的清理收尾")
 
         if not self.task_runner.run(worker):
-            # 线程起不来时主线程同步停止，确保退出后不残留 Luker 进程
             logger.error("启动退出线程失败，改为同步停止 Luker")
-            try:
-                self.process.stop_all()
-            finally:
-                self.finish_exit()
+            self.finish_exit()
 
     def finish_exit(self) -> None:
         """停止托盘并结束 Tk 主循环。"""
@@ -203,14 +225,13 @@ class LifecycleCoordinator:
                 window.quit()
 
     def shutdown(self) -> None:
-        """幂等清理：正常退出和 mainloop 返回后的兜底共用同一套逻辑。"""
+        """主线程统一回收，覆盖启动失败、主循环异常和正常退出。"""
         if self._shutdown_done:
             return
         self._shutdown_done = True
-        self.set_running(False)
-
-        self.status.stop()
-        self.ui.stop()
+        self._begin_exit()
+        self._stop_services()
+        self._stop("UI 泵", self.ui.stop)
         tray = self.tray_icon_provider()
         if tray is not None:
-            tray.stop()
+            self._stop("托盘", tray.stop)

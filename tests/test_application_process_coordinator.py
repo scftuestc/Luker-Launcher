@@ -29,13 +29,11 @@ class FakeManager:
         running: bool = False,
         stop_result: bool = True,
         start_result: bool = True,
-        restart_result: bool = True,
     ) -> None:
         self.luker_path = Path(path)
         self.is_running = running
         self.stop_result = stop_result
         self.start_result = start_result
-        self.restart_result = restart_result
         self.events: list[str] = []
         self.log_callbacks: list[object] = []
         self.let_luker_open_browser = True
@@ -55,12 +53,6 @@ class FakeManager:
         if self.stop_result:
             self.is_running = False
         return self.stop_result
-
-    def restart(self) -> bool:
-        self.events.append("restart")
-        if self.restart_result:
-            self.is_running = True
-        return self.restart_result
 
 
 class FakePoster:
@@ -103,7 +95,8 @@ class FakeManagerFactory:
         self.managers = list(managers)
         self.calls: list[tuple[str, bool, int]] = []
 
-    def __call__(self, path, *, let_luker_open_browser, server_port):
+    def __call__(self, path, *, let_luker_open_browser, server_port, is_exiting):
+        self.is_exiting = is_exiting
         self.calls.append((str(path), let_luker_open_browser, server_port))
         return self.managers.pop(0)
 
@@ -229,15 +222,24 @@ class ProcessCoordinatorTests(unittest.TestCase):
         runner.workers[0]()
         self.assertEqual(manager.events, ["stop"])
 
-    def test_restart_uses_restart_for_same_path(self):
+    def test_restart_resets_readiness_only_after_old_process_exits(self):
         manager = FakeManager(running=True)
-        coordinator, _, runner, _, calls = self.make_coordinator(manager=manager)
+        coordinator, poster, runner, _, calls = self.make_coordinator(manager=manager)
 
         coordinator.restart()
 
-        self.assertEqual(calls, ["reset"])
+        self.assertEqual(calls, [])
         runner.workers[0]()
-        self.assertEqual(manager.events, ["restart"])
+        self.assertEqual(manager.events, ["stop"])
+        self.assertTrue(coordinator.busy)
+        poster.run_controls()
+        self.assertEqual(calls, ["reset"])
+        self.assertTrue(coordinator.busy)
+        runner.workers[1]()
+        self.assertEqual(manager.events, ["stop", "start"])
+        poster.run_controls()
+        self.assertEqual(calls, ["reset", "finished"])
+        self.assertFalse(coordinator.busy)
 
     def test_restart_switches_path_and_adopts_new_manager(self):
         old = FakeManager(path="C:/Old", running=True)
@@ -251,18 +253,23 @@ class ProcessCoordinatorTests(unittest.TestCase):
 
         coordinator.restart()
 
-        self.assertEqual(calls, ["reset"])
+        self.assertEqual(calls, [])
         runner.workers[0]()
 
         self.assertEqual(old.events, ["stop"])
-        self.assertEqual(new.events, ["start"])
-        self.assertEqual(factory.calls, [("C:/New", True, 8000)])
-        self.assertEqual(len(poster.controls), 2)
+        self.assertEqual(new.events, [])
+        self.assertEqual(factory.calls, [])
+        self.assertEqual(len(poster.controls), 1)
         self.assertIs(coordinator.manager, old)
 
         poster.run_controls()
         self.assertIs(coordinator.manager, new)
+        self.assertEqual(factory.calls, [("C:/New", True, 8000)])
+        self.assertEqual(new.events, [])
         self.assertIn("replaced", calls)
+        runner.workers[1]()
+        self.assertEqual(new.events, ["start"])
+        poster.run_controls()
         self.assertFalse(coordinator.busy)
 
     def test_restart_path_stop_failure_cancels_switch(self):
@@ -275,77 +282,96 @@ class ProcessCoordinatorTests(unittest.TestCase):
         coordinator.manager = old
 
         coordinator.restart()
-        self.assertEqual(calls, ["reset"])
+        self.assertEqual(calls, [])
         runner.workers[0]()
 
         self.assertEqual(old.events, ["stop"])
         self.assertEqual(factory.calls, [])
-        self.assertEqual(calls, ["reset"])
+        self.assertEqual(calls, [])
         self.assertIs(coordinator.manager, old)
         self.assertIn("旧 Luker 进程未停止", logs[-1])
         self.assertEqual(len(poster.controls), 1)
         poster.run_controls()
         self.assertFalse(coordinator.busy)
 
-    def test_restart_path_does_not_start_when_exiting_after_stop(self):
-        old = FakeManager(path="C:/Old", running=True)
-        new = FakeManager(path="C:/New")
-        factory = FakeManagerFactory(new)
-        coordinator, _, runner, _, _ = self.make_coordinator(
-            config=FakeConfig(luker_path="C:/New"),
-            factory=factory,
-        )
-        coordinator.manager = old
+    def test_exit_while_stop_completion_is_queued_cancels_restart(self):
+        for old_path in ("C:/Old", "C:/Luker"):
+            with self.subTest(old_path=old_path):
+                old = FakeManager(path=old_path, running=True)
+                factory = FakeManagerFactory()
+                coordinator, poster, runner, _, calls = self.make_coordinator(
+                    manager=old, factory=factory
+                )
+                coordinator.restart()
+                runner.workers[0]()
+                self.lifecycle.exiting = True
+                poster.run_controls()
 
+                self.assertEqual(old.events, ["stop"])
+                self.assertEqual(factory.calls, [])
+                self.assertEqual(len(runner.workers), 1)
+                self.assertNotIn("reset", calls)
+                self.assertIs(coordinator.manager, old)
+                self.assertFalse(coordinator.busy)
+
+    def test_rejected_control_does_not_start_unowned_process(self):
+        old = FakeManager(path="C:/Old", running=True)
+        factory = FakeManagerFactory()
+        coordinator, _, runner, _, _ = self.make_coordinator(
+            manager=old, poster=FakePoster(accept=False), factory=factory
+        )
         coordinator.restart()
-        self.lifecycle.exiting = True
         runner.workers[0]()
 
         self.assertEqual(old.events, ["stop"])
-        self.assertEqual(new.events, [])
-        self.assertIs(coordinator.manager, old)
-
-    def test_adopt_is_rejected_during_exit(self):
-        current = FakeManager()
-        incoming = FakeManager()
-        coordinator, _, runner, _, _ = self.make_coordinator()
-        coordinator.manager = current
-        self.lifecycle.exiting = True
-
-        coordinator.adopt_manager(incoming)
-
-        self.assertIs(coordinator.manager, current)
+        self.assertEqual(factory.calls, [])
         self.assertEqual(len(runner.workers), 1)
+        self.assertFalse(coordinator.busy)
+
+    def test_changed_path_while_stopping_cancels_restart(self):
+        old = FakeManager(path="C:/Old", running=True)
+        coordinator, poster, runner, logs, _ = self.make_coordinator(manager=old)
+        coordinator.restart()
         runner.workers[0]()
-        self.assertEqual(incoming.events, ["stop"])
+        self.config.luker_path = "C:/Another"
+        poster.run_controls()
 
-    def test_adopt_is_applied_when_not_exiting(self):
-        incoming = FakeManager()
-        coordinator, _, _, _, calls = self.make_coordinator()
+        self.assertIn("路径已再次更改", logs[-1])
+        self.assertIs(coordinator.manager, old)
+        self.assertEqual(len(runner.workers), 1)
+        self.assertFalse(coordinator.busy)
 
-        coordinator.adopt_manager(incoming)
+    def test_exit_after_adoption_stops_new_manager_and_cancels_queued_start(self):
+        old = FakeManager(path="C:/Old", running=True)
+        new = FakeManager(path="C:/Luker")
+        factory = FakeManagerFactory(new)
+        coordinator, poster, runner, _, _ = self.make_coordinator(manager=old, factory=factory)
+        coordinator.restart()
+        runner.workers[0]()
+        poster.run_controls()
+        self.assertIs(coordinator.manager, new)
+        self.assertFalse(factory.is_exiting())
 
-        self.assertIs(coordinator.manager, incoming)
-        self.assertEqual(calls, ["replaced"])
-
-    def test_stop_all_rechecks_new_instances(self):
-        first = FakeManager()
-        second = FakeManager()
-        coordinator, _, _, _, _ = self.make_coordinator()
-        coordinator.manager = first
-        original_stop = first.stop
-
-        def stop_first() -> bool:
-            result = original_stop()
-            coordinator.manager = second
-            return result
-
-        first.stop = stop_first
-
+        self.lifecycle.exiting = True
         coordinator.stop_all()
+        self.assertTrue(factory.is_exiting())
+        runner.workers[1]()
+        poster.run_controls()
 
-        self.assertEqual(first.events, ["stop"])
-        self.assertEqual(second.events, ["stop"])
+        self.assertEqual(old.events, ["stop"])
+        self.assertEqual(new.events, ["stop"])
+        self.assertFalse(coordinator.busy)
+
+    def test_start_queued_before_exit_never_runs(self):
+        manager = FakeManager()
+        coordinator, poster, runner, _, _ = self.make_coordinator(manager=manager)
+        coordinator.start()
+        self.lifecycle.exiting = True
+        coordinator.stop_all()
+        runner.workers[0]()
+        poster.run_controls()
+        self.assertEqual(manager.events, ["stop"])
+        self.assertFalse(coordinator.busy)
 
     def test_action_failure_is_logged_and_finishes(self):
         manager = FakeManager()

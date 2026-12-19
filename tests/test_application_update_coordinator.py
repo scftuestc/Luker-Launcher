@@ -574,6 +574,13 @@ class UpdateExecutionTests(unittest.TestCase):
 
     def test_update_stops_applies_and_restarts(self):
         coordinator = self.make_coordinator()
+        reset = self.status.reset
+
+        def reset_after_stop():
+            self.assertEqual(self.manager.events, ["stop"])
+            reset()
+
+        self.status.reset = reset_after_stop
 
         self.assertTrue(coordinator.apply_update_target(TARGET))
 
@@ -734,6 +741,7 @@ class UpdateExecutionTests(unittest.TestCase):
 
         self.assertEqual(self.manager.events, ["stop"])
         self.assertEqual(self.applies, [])
+        self.assertEqual(self.status.reset_calls, 0)
         self.assertEqual(self.window.progress[-1].level, "error")
         self.assertIn("未能完全停止", self.window.progress[-1].message)
         self.assertFalse(coordinator.updating)

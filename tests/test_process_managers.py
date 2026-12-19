@@ -101,13 +101,13 @@ class ProcessManagerTests(unittest.TestCase):
         self.assertTrue(manager.stop())
         self.assertTrue(process.stdout.closed)
 
-    def test_blocked_reader_cannot_block_stop_or_allow_restart(self):
+    def test_blocked_reader_cannot_block_stop_or_allow_new_start(self):
         manager = LukerProcessManager(str(self.luker_dir))
         process = manager.process = Mock()
         process.poll.return_value = 0
         reader = manager._log_thread = Mock()
         reader.is_alive.return_value = True
-        self.assertFalse(manager.restart())
+        self.assertFalse(manager.start())
         reader.join.assert_called_once_with(timeout=1)
         process.stdout.close.assert_not_called()
         self.assertIs(manager.process, process)
@@ -151,11 +151,15 @@ class ProcessManagerTests(unittest.TestCase):
             if process.poll() is None:
                 process.kill()
 
-    def test_restart_cancelled_when_stop_fails(self):
-        manager = LukerProcessManager(str(self.luker_dir))
-        manager.stop = lambda: False
-        manager.start = lambda: True
-        self.assertFalse(manager.restart())
+    def test_exit_during_preflight_prevents_popen(self):
+        exiting = Event()
+        manager = LukerProcessManager(str(self.luker_dir), is_exiting=exiting.is_set)
+        with (
+            patch.object(manager, "_pre_start_error", side_effect=exiting.set),
+            patch.object(managers.subprocess, "Popen") as popen,
+        ):
+            self.assertFalse(manager.start())
+            popen.assert_not_called()
 
     def test_log_thread_start_failure_terminates_process(self):
         process = Mock()
@@ -259,7 +263,7 @@ class NodeShutdownTests(unittest.TestCase):
             setInterval(() => {}, 1000);
             console.log('ready');
         """)
-        self.assertFalse(self.manager.restart())
+        self.assertFalse(self.manager.stop())
         self.assertEqual(process.returncode, 1)
         self.assertIsNone(self.manager.process)
         self.assertTrue(any("退出码为 1" in line for line in self.logs))

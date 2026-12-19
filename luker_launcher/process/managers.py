@@ -3,7 +3,6 @@
 import contextlib
 import socket
 import subprocess
-import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import RLock, Thread, current_thread
@@ -25,14 +24,14 @@ class _ProcessManagerBase:
 
     name = "进程"
 
-    def __init__(self, target: Path, encoding: str = "utf-8") -> None:
+    def __init__(self, target: Path, is_exiting: Callable[[], bool]) -> None:
         self.target = target
-        self._encoding = encoding
+        self._is_exiting = is_exiting
         self.process: subprocess.Popen[str] | None = None
         self._log_thread: Thread | None = None
         self._job_thread: Thread | None = None
         self._children: set[psutil.Process] = set()  # 仅在无法加入 Job 时追踪
-        self._op_lock = RLock()  # 串行化 start/stop/restart，避免并发操作同一进程
+        self._op_lock = RLock()  # start 会先回收已结束的进程
         self._log_callbacks: list[Callable[[str], None]] = []
 
     def _tag(self, level: str) -> str:
@@ -104,6 +103,10 @@ class _ProcessManagerBase:
                 startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
                 startupinfo.wShowWindow = subprocess.SW_HIDE
 
+                # 与 stop 共用操作锁。退出先获得锁时，排队的启动只能取消；
+                # 已开始创建进程时，退出线程会等到管理器能回收它再继续。
+                if self._is_exiting():
+                    return False
                 process = subprocess.Popen(
                     self._build_command(),
                     cwd=self._startup_cwd(),
@@ -114,7 +117,7 @@ class _ProcessManagerBase:
                     bufsize=1,
                     startupinfo=startupinfo,
                     creationflags=subprocess.CREATE_NO_WINDOW,
-                    encoding=self._encoding,
+                    encoding="utf-8",
                     errors='replace',
                 )
 
@@ -239,15 +242,6 @@ class _ProcessManagerBase:
                 self._emit_log(f"[错误] 停止失败: {error}")
                 return False
 
-    def restart(self) -> bool:
-        with self._op_lock:
-            self._emit_log(f"{self._tag('信息')} 正在重启 {self.name}...")
-            if not self.stop():
-                self._emit_log(f"{self._tag('错误')} 停止失败，取消重启")
-                return False
-            time.sleep(1)
-            return self.start()
-
 
 class LukerProcessManager(_ProcessManagerBase):
     """管理 Luker（node server.js）子进程。"""
@@ -259,8 +253,10 @@ class LukerProcessManager(_ProcessManagerBase):
         luker_path: str,
         let_luker_open_browser: bool = True,
         server_port: int | None = None,
+        *,
+        is_exiting: Callable[[], bool] = lambda: False,
     ) -> None:
-        super().__init__(Path(luker_path), encoding="utf-8")
+        super().__init__(Path(luker_path), is_exiting)
         self.luker_path = self.target
         # 为 False 时向 Luker 传 --browserLaunchEnabled false，
         # 由启动器自己打开 PWA，避免弹出两个浏览器窗口

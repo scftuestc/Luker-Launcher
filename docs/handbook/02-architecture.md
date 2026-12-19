@@ -32,7 +32,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 **进程启停**
 
-- `ProcessCoordinator` 创建/复用管理器；运行中不热切换。启停/重启在后台线程。
+- `ProcessCoordinator` 在主线程创建或复用管理器，后台执行启停。重启先停旧进程，成功后经 `post_control` 回主线程核对路径、重置就绪状态并接管管理器，然后排队启动。路径再次变化、投递失败或开始退出时取消重启。
 - `LukerProcessManager` 直接运行 `node --require <shutdown.cjs> server.js`，PWA 加 `--browserLaunchEnabled false`。预加载文件由启动器提供，服务目录和应用参数保持原样。
 - 停止、重启、更新停服和退出均通过关闭专用 stdin 触发服务自己的 `SIGINT` 清理。等待上限 5 秒，超时则强制回收。非零退出或强制回收会记录警告并中止本次自动重启和更新。
 - 每次启动独占一个启用 `KILL_ON_JOB_CLOSE` 的 Job。监视线程等待主进程退出后关闭句柄，回收仍持有管道的后代。加入 Job 失败时，停止前用 psutil 记录后代身份，停止后核对回收结果。
@@ -51,8 +51,8 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **关闭/退出**
 
 - `close_behavior`：`ask/tray/exit`；更新中阻止，托盘不可用不能隐藏。
-- `exit()` 设置 `exiting`，后台停止 status/process，经 `post_control` 投递 `finish_exit`。
-- 线程创建失败时主线程同步 `stop_all()`；`shutdown()` 只清理 status/UI/tray，进程由 `exit()` 负责。
+- `exit()` 设置 `exiting`，后台停止探测和当前进程，经 `post_control` 投递 `finish_exit`。启动任务在管理器操作锁内、创建进程前复查退出标志，已进入创建步骤的进程由 `stop_all()` 等待并回收。
+- 线程创建失败、初始化异常或主循环返回时，主线程通过 `shutdown()` 接手清理或等待后台回收完成。探测与进程只停止一次，随后清理 UI 泵和托盘，各项清理独立处理异常。
 
 **版本检查/更新**
 

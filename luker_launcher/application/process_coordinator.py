@@ -56,7 +56,7 @@ class ProcessCoordinator:
     def ensure_manager(self) -> LukerProcessManager | None:
         """确保进程管理器与当前配置的 Luker 路径保持一致。"""
         path = self.config.luker_path
-        if not path:
+        if not path or self.lifecycle.exiting:
             return None
 
         manager = self.manager
@@ -79,6 +79,7 @@ class ProcessCoordinator:
             path,
             let_luker_open_browser=not self.config.use_pwa_mode,
             server_port=self.config.get_server_port(),
+            is_exiting=lambda: self.lifecycle.exiting,
         )
         manager.add_log_callback(self.log)
         return manager
@@ -93,63 +94,44 @@ class ProcessCoordinator:
         self.run_action(lambda manager: manager.stop())
 
     def restart(self) -> None:
+        """先停服，主线程确认路径并接管后再启动。"""
         if self.busy or self.lifecycle.exiting:
             return
-
-        self.on_status_reset()
-        desired_path = self.config.luker_path
-        current = self.manager
-        if desired_path and current and not same_path(str(current.luker_path), desired_path):
-            self._restart_with_path(desired_path)
+        path = self.config.luker_path
+        if not path:
+            self.log("[错误] 未配置 Luker 路径")
             return
 
-        self.run_action(lambda manager: manager.restart())
+        def resume() -> None:
+            if self.lifecycle.exiting:
+                self.finish_action()
+                return
+            current = self.config.luker_path
+            if not current or not same_path(current, path):
+                self.log("[警告] Luker 路径已再次更改，取消重启")
+                self.finish_action()
+                return
 
-    def _restart_with_path(self, path: str) -> None:
-        """路径变化时先停旧进程，再创建并启动新管理器。"""
-        old_manager = self.manager
+            # 此时旧进程已经停止，ensure_manager 可以安全地切换目录。
+            self.busy = False
+            self.start()
 
-        def worker() -> None:
-            try:
-                if old_manager is not None and not old_manager.stop():
-                    self.log("[错误] 旧 Luker 进程未停止，已取消切换路径")
-                    return
-                if self.lifecycle.exiting:
-                    return
+        def stop_before_restart(manager: LukerProcessManager) -> bool:
+            if manager.stop():
+                return True
+            self.log("[错误] 旧 Luker 进程未停止或清理失败，已取消重启")
+            return False
 
-                manager = self._create_manager(path)
-                self.post_ui.post_control(lambda: self.adopt_manager(manager))
-                # 先切换 UI 持有的管理器，再启动；退出过程中不再拉起新进程
-                if not self.lifecycle.exiting:
-                    manager.start()
-                    if self.lifecycle.exiting and manager.is_running:
-                        manager.stop()
-            except Exception:
-                logger.exception("切换 Luker 路径失败")
-                self.log("[错误] 切换 Luker 路径失败，请查看日志")
-            finally:
-                if not self.post_ui.post_control(self.finish_action):
-                    self.busy = False
+        self.log("[信息] 正在重启 Luker...")
+        self.run_action(stop_before_restart, on_success=resume)
 
-        self.start_worker(worker, context="路径切换")
-
-    def adopt_manager(self, manager: LukerProcessManager) -> None:
-        if self.lifecycle.exiting:
-            # 退出已开始，拒绝接管；新实例交给后台线程停止
-            logger.debug("退出中，拒绝接管新的进程管理器")
-
-            def stop_incoming() -> None:
-                manager.stop()
-
-            if not self.task_runner.run(stop_incoming):
-                logger.error("停止退出期间创建的进程管理器失败")
-            return
-
-        self.manager = manager
-        self.on_manager_replaced()
-
-    def run_action(self, action: Callable[[LukerProcessManager], object]) -> None:
-        """在后台线程执行进程操作，避免停止/重启时阻塞界面。"""
+    def run_action(
+        self,
+        action: Callable[[LukerProcessManager], bool],
+        *,
+        on_success: Callable[[], None] | None = None,
+    ) -> None:
+        """后台操作完成后只经主线程控制队列续接下一步。"""
         if self.busy or self.lifecycle.exiting:
             return
 
@@ -159,14 +141,18 @@ class ProcessCoordinator:
             return
 
         def worker() -> None:
+            done = self.finish_action
             try:
-                action(manager)
+                if self.lifecycle.exiting:
+                    return
+                succeeded = action(manager)
+                if succeeded and on_success is not None:
+                    done = on_success
             except Exception:
                 logger.exception("执行进程操作失败")
                 self.log("[错误] 进程操作失败，请查看日志")
             finally:
-                if not self.post_ui.post_control(self.finish_action):
-                    # UI 泵已停止（通常正在退出），没有主线程来复位忙碌标志
+                if not self.post_ui.post_control(done):
                     self.busy = False
 
         self.start_worker(worker)
@@ -194,16 +180,7 @@ class ProcessCoordinator:
         self.on_finished()
 
     def stop_all(self) -> None:
-        """停止当前所有管理器，并覆盖退出期间新接管的实例。"""
-        seen: set[int] = set()
-        for _ in range(3):
-            manager = self.manager
-            if manager is None:
-                return
-            if id(manager) in seen:
-                return
-            seen.add(id(manager))
-            try:
-                manager.stop()
-            except Exception:
-                logger.exception("停止进程失败")
+        """退出时主线程已禁止接管新实例，只需回收当前管理器。"""
+        manager = self.manager
+        if manager is not None and not manager.stop():
+            logger.warning("Luker 未能确认正常退出，请检查进程日志")

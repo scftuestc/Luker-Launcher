@@ -275,15 +275,15 @@ class UpdateCoordinator:
                         window,
                         UpdateProgress("stopping", "正在停止 Luker...", "info", True),
                     )
-                    self.status.reset()
                     if not active_manager.stop():
-                        message = "Luker 未能完全停止，已取消更新"
+                        message = "Luker 未能完全停止或退出清理失败，已取消更新"
                         self.log(f"[错误] {message}")
                         self.post_update_progress(
                             window,
                             UpdateProgress("error", message, "error", False),
                         )
                         return
+                    self.status.reset()
 
                 def on_stage(stage: str, message: str) -> None:
                     self.post_update_progress(

@@ -257,23 +257,25 @@ class LukerLauncher:
             messagebox.showinfo("Luker 启动器", "未配置 Luker 路径，程序将退出。")
             return
 
-        self._create_log_window()
-        # 启动主线程 UI 队列泵，后台线程才能安全地请求界面操作
-        self._ui.start()
-        self._process.ensure_manager()
-        self._status.start()
-        self._create_tray_menu()
-        self._create_tray_icon()
+        try:
+            self._create_log_window()
+            # 启动主线程 UI 队列泵，后台线程才能安全地请求界面操作
+            self._ui.start()
+            self._process.ensure_manager()
+            self._status.start()
+            self._create_tray_menu()
+            self._create_tray_icon()
 
-        self._running = True
-        tray_ready = self._start_tray()
-        self._start_first_run(tray_ready)
-        self._schedule_auto_open_browser_if_needed()
+            self._running = True
+            tray_ready = self._start_tray()
+            self._start_first_run(tray_ready)
+            self._schedule_auto_open_browser_if_needed()
 
-        window = self.log_window
-        if window is not None:
-            window.mainloop()
-        self._cleanup_after_mainloop()
+            window = self.log_window
+            if window is not None:
+                window.mainloop()
+        finally:
+            self._lifecycle_coordinator.shutdown()
 
     def _create_log_window(self) -> None:
         self.log_window = LogWindow(
@@ -340,7 +342,3 @@ class LukerLauncher:
 
     def _schedule_auto_open_browser_if_needed(self) -> None:
         self._browser.schedule_auto_open_if_needed()
-
-    def _cleanup_after_mainloop(self) -> None:
-        # 与正常退出共用同一套幂等清理
-        self._lifecycle_coordinator.shutdown()

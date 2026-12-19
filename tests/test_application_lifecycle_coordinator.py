@@ -1,4 +1,7 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from unittest.mock import Mock
 
 from luker_launcher.application.lifecycle_coordinator import LifecycleCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
@@ -208,8 +211,7 @@ class LifecycleCoordinatorTests(unittest.TestCase):
         self.runner.workers[0]()
         self.run_posted()
 
-        # 退出线程和随后的幂等 shutdown 各停一次就绪探测
-        self.assertEqual(self.status.stop_calls, 2)
+        self.assertEqual(self.status.stop_calls, 1)
         self.assertEqual(self.process.stop_all_calls, 1)
         self.assertEqual(self.ui.stop_calls, 1)
         self.assertEqual(self.tray.stop_calls, 1)
@@ -335,11 +337,76 @@ class LifecycleCoordinatorTests(unittest.TestCase):
 
         with self.assertLogs("luker_launcher.application.lifecycle_coordinator", level="ERROR"):
             coordinator.exit()
+        coordinator.shutdown()
 
         self.assertTrue(self.lifecycle.exiting)
         self.assertEqual(self.process.stop_all_calls, 1)
         self.assertTrue(self.window.quit_called)
         self.assertEqual(self.status.stop_calls, 1)
+
+    def test_cleanup_failures_do_not_skip_other_stops_or_exit_callback(self):
+        coordinator = self.make_coordinator()
+        self.status.stop = Mock(side_effect=RuntimeError("status"))
+        self.process.stop_all = Mock(side_effect=RuntimeError("process"))
+        self.ui.stop = Mock(side_effect=RuntimeError("ui"))
+        self.tray.stop = Mock(side_effect=RuntimeError("tray"))
+
+        with self.assertLogs("luker_launcher.application.lifecycle_coordinator", level="ERROR"):
+            coordinator.exit()
+            self.runner.workers[0]()
+            self.assertEqual(self.poster.control_posted, [coordinator.finish_exit])
+            self.assertFalse(self.window.quit_called)
+            self.run_posted()
+            coordinator.shutdown()
+
+        self.status.stop.assert_called_once_with()
+        self.process.stop_all.assert_called_once_with()
+        self.ui.stop.assert_called_once_with()
+        self.tray.stop.assert_called_once_with()
+        self.assertTrue(self.window.quit_called)
+
+    def test_shutdown_waits_for_in_progress_stop_before_cleaning_up_ui(self):
+        coordinator = self.make_coordinator()
+        stopping = Event()
+        release = Event()
+
+        def stop_all():
+            stopping.set()
+            release.wait(timeout=5)
+
+        self.process.stop_all = Mock(side_effect=stop_all)
+        coordinator.exit()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            worker = pool.submit(self.runner.workers[0])
+            self.assertTrue(stopping.wait(timeout=2))
+            fallback = pool.submit(coordinator.shutdown)
+            try:
+                with self.assertRaises(TimeoutError):
+                    fallback.result(timeout=0.1)
+                self.assertEqual(self.ui.stop_calls, 0)
+            finally:
+                release.set()
+            worker.result(timeout=2)
+            fallback.result(timeout=2)
+
+        self.process.stop_all.assert_called_once_with()
+        self.assertEqual(self.status.stop_calls, 1)
+        self.assertEqual(self.ui.stop_calls, 1)
+        self.assertEqual(self.tray.stop_calls, 1)
+
+    def test_shutdown_before_worker_starts_takes_over_without_worker_touching_window(self):
+        coordinator = self.make_coordinator()
+        self.poster.post_control = Mock(return_value=False)
+
+        coordinator.exit()
+        coordinator.shutdown()
+        self.assertEqual(self.process.stop_all_calls, 1)
+        self.runner.workers[0]()
+
+        self.assertEqual(self.status.stop_calls, 1)
+        self.assertEqual(self.process.stop_all_calls, 1)
+        self.assertEqual(self.tray.stop_calls, 1)
+        self.assertFalse(self.window.quit_called)
 
     def test_exit_is_ignored_when_already_exiting(self):
         coordinator = self.make_coordinator()
@@ -355,6 +422,8 @@ class LifecycleCoordinatorTests(unittest.TestCase):
         coordinator.shutdown()
         coordinator.shutdown()
 
+        self.assertTrue(self.lifecycle.exiting)
+        self.assertEqual(self.process.stop_all_calls, 1)
         self.assertEqual(self.status.stop_calls, 1)
         self.assertEqual(self.ui.stop_calls, 1)
         self.assertEqual(self.tray.stop_calls, 1)
