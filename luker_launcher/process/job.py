@@ -8,6 +8,7 @@ import ctypes
 import logging
 import subprocess
 from ctypes import wintypes
+from threading import Thread
 
 logger = logging.getLogger(__name__)
 
@@ -70,16 +71,9 @@ _kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
 _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 _kernel32.CloseHandle.restype = wintypes.BOOL
 
-_job_handle: int | None = None
 
-
-def _get_job_handle() -> int | None:
-    """懒创建全局 Job Object；句柄随启动器进程生命周期存在。"""
-    global _job_handle
-
-    if _job_handle is not None:
-        return _job_handle
-
+def _create_job() -> int | None:
+    """每次启动独占一个 Job，关闭时只回收本次运行的后代。"""
     handle = _kernel32.CreateJobObjectW(None, None)
     if not handle:
         logger.warning("创建 Job Object 失败: %s", ctypes.get_last_error())
@@ -97,16 +91,10 @@ def _get_job_handle() -> int | None:
         _kernel32.CloseHandle(handle)
         return None
 
-    _job_handle = handle
-    return _job_handle
+    return handle
 
 
-def assign_to_job(process: subprocess.Popen[str]) -> bool:
-    """把 Popen 子进程加入 Job；失败时返回 False，调用方可继续运行。"""
-    job = _get_job_handle()
-    if not job:
-        return False
-
+def _assign(job: int, process: subprocess.Popen[str]) -> bool:
     process_handle = _kernel32.OpenProcess(
         PROCESS_SET_QUOTA | PROCESS_TERMINATE,
         False,
@@ -131,3 +119,27 @@ def assign_to_job(process: subprocess.Popen[str]) -> bool:
         return True
     finally:
         _kernel32.CloseHandle(process_handle)
+
+
+def assign_to_job(process: subprocess.Popen[str]) -> Thread | None:
+    """让 Job 跟随主进程的寿命，即使后代持有 stdout 导致读线程收不到 EOF。"""
+    job = _create_job()
+    if job is None:
+        return None
+
+    def watch(handle: int) -> None:
+        try:
+            process.wait()
+        finally:
+            _kernel32.CloseHandle(handle)
+
+    try:
+        if not _assign(job, process):
+            return None
+        watcher = Thread(target=watch, args=(job,), daemon=True, name="LukerJob")
+        watcher.start()
+        job = None  # 句柄所有权已交给监视线程
+        return watcher
+    finally:
+        if job is not None:
+            _kernel32.CloseHandle(job)

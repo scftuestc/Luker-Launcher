@@ -1,77 +1,66 @@
 import unittest
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from threading import Event
+from unittest.mock import Mock, call, patch
 
 from luker_launcher.process import job
 
 
 class JobObjectTests(unittest.TestCase):
     def setUp(self):
-        job._job_handle = None
         self.kernel32 = Mock()
-        self.patcher = patch.object(job, "_kernel32", self.kernel32)
-        self.patcher.start()
-        self.addCleanup(self.patcher.stop)
-        self.addCleanup(setattr, job, "_job_handle", None)
-        self.last_error_patcher = patch.object(job.ctypes, "get_last_error", return_value=5)
-        self.last_error_patcher.start()
-        self.addCleanup(self.last_error_patcher.stop)
+        self.kernel32.CreateJobObjectW.return_value = 123
+        self.kernel32.OpenProcess.return_value = 456
+        self.enterContext(patch.object(job, "_kernel32", self.kernel32))
+        self.enterContext(patch.object(job.ctypes, "get_last_error", return_value=5))
+        self.process = Mock(pid=4242)
 
     def test_create_failure_returns_none(self):
         self.kernel32.CreateJobObjectW.return_value = 0
-
-        self.assertIsNone(job._get_job_handle())
-
-    def test_set_information_failure_closes_handle_and_does_not_cache(self):
-        self.kernel32.CreateJobObjectW.return_value = 123
-        self.kernel32.SetInformationJobObject.return_value = 0
-
-        self.assertIsNone(job._get_job_handle())
-
-        self.kernel32.CloseHandle.assert_called_once_with(123)
-        self.assertIsNone(job._job_handle)
-
-    def test_successful_handle_is_cached(self):
-        self.kernel32.CreateJobObjectW.return_value = 123
-        self.kernel32.SetInformationJobObject.return_value = 1
-
-        self.assertEqual(job._get_job_handle(), 123)
-        self.assertEqual(job._get_job_handle(), 123)
-        self.kernel32.CreateJobObjectW.assert_called_once_with(None, None)
-        self.assertEqual(job._job_handle, 123)
-
-    def test_assign_without_job_returns_false(self):
-        process = SimpleNamespace(pid=4242)
-        with patch.object(job, "_get_job_handle", return_value=None):
-            self.assertFalse(job.assign_to_job(process))
-
+        self.assertIsNone(job.assign_to_job(self.process))
         self.kernel32.OpenProcess.assert_not_called()
 
-    def test_open_process_failure_returns_false(self):
+    def test_set_information_failure_closes_handle(self):
+        self.kernel32.SetInformationJobObject.return_value = 0
+        self.assertIsNone(job.assign_to_job(self.process))
+        self.kernel32.CloseHandle.assert_called_once_with(123)
+
+    def test_open_process_failure_closes_job(self):
         self.kernel32.OpenProcess.return_value = 0
+        self.assertIsNone(job.assign_to_job(self.process))
+        self.kernel32.CloseHandle.assert_called_once_with(123)
 
-        self.assertFalse(job.assign_to_job(SimpleNamespace(pid=4242)))
-
-    def test_assign_failure_closes_process_handle(self):
-        self.kernel32.OpenProcess.return_value = 456
+    def test_assign_failure_closes_both_handles(self):
         self.kernel32.AssignProcessToJobObject.return_value = 0
+        self.assertIsNone(job.assign_to_job(self.process))
+        self.assertEqual(self.kernel32.CloseHandle.call_args_list, [call(456), call(123)])
 
-        self.assertFalse(job.assign_to_job(SimpleNamespace(pid=4242)))
+    def test_watcher_start_failure_closes_job(self):
+        with (
+            patch.object(job.Thread, "start", side_effect=RuntimeError),
+            self.assertRaises(RuntimeError),
+        ):
+            job.assign_to_job(self.process)
+        self.assertEqual(self.kernel32.CloseHandle.call_args_list, [call(456), call(123)])
 
-        self.kernel32.CloseHandle.assert_called_once_with(456)
-
-    def test_assign_success_closes_process_handle(self):
-        self.kernel32.OpenProcess.return_value = 456
-        self.kernel32.AssignProcessToJobObject.return_value = 1
-
-        self.assertTrue(job.assign_to_job(SimpleNamespace(pid=4242)))
-
-        self.kernel32.OpenProcess.assert_called_once_with(
-            job.PROCESS_SET_QUOTA | job.PROCESS_TERMINATE,
-            False,
-            4242,
-        )
-        self.kernel32.CloseHandle.assert_called_once_with(456)
+    def test_each_process_owns_job_until_exit(self):
+        first_exit = Event()
+        self.process.wait.side_effect = lambda: first_exit.wait(5)
+        self.kernel32.CreateJobObjectW.side_effect = [123, 789]
+        first = job.assign_to_job(self.process)
+        try:
+            self.kernel32.OpenProcess.assert_called_once_with(
+                job.PROCESS_SET_QUOTA | job.PROCESS_TERMINATE, False, 4242
+            )
+            second = job.assign_to_job(Mock(pid=4243))
+            second.join(2)
+            self.assertFalse(second.is_alive())
+            self.assertEqual(
+                self.kernel32.CloseHandle.call_args_list, [call(456), call(456), call(789)]
+            )
+        finally:
+            first_exit.set()
+            first.join(2)
+        self.kernel32.CloseHandle.assert_called_with(123)
 
 
 if __name__ == "__main__":

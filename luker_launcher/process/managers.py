@@ -26,7 +26,8 @@ class _ProcessManagerBase:
         self._encoding = encoding
         self.process: subprocess.Popen[str] | None = None
         self._log_thread: Thread | None = None
-        self._running = False
+        self._job_thread: Thread | None = None
+        self._children: set[psutil.Process] = set()  # 仅在无法加入 Job 时追踪
         self._op_lock = RLock()  # 串行化 start/stop/restart，避免并发操作同一进程
         self._log_callbacks: list[Callable[[str], None]] = []
 
@@ -67,16 +68,13 @@ class _ProcessManagerBase:
                 callback(line)
 
     def _read_output(self, process: subprocess.Popen[str]) -> None:
-        """持续读取指定进程的输出，直到进程退出或收到停止请求。"""
+        """排空退出日志，读线程独占 stdout，避免跨线程 close 卡在 readline。"""
         stdout = process.stdout
         if stdout is None:
             return
 
         try:
-            while self._running:
-                line = stdout.readline(MAX_LOG_CHUNK)
-                if not line:
-                    break
+            while line := stdout.readline(MAX_LOG_CHUNK):
                 self._emit_log(line.rstrip('\n\r'))
         except (OSError, ValueError) as e:
             self._emit_log(f"{self._tag('错误')} 读取输出失败: {e}")
@@ -84,41 +82,19 @@ class _ProcessManagerBase:
             with contextlib.suppress(OSError):
                 stdout.close()
 
-    def _close_process_pipes(self, process: subprocess.Popen[str]) -> None:
-        for stream in (process.stdin, process.stdout):
-            if stream is not None:
-                with contextlib.suppress(OSError, ValueError):
-                    stream.close()
-
-    def _join_log_thread(self) -> None:
-        thread = self._log_thread
-        if thread and thread.is_alive() and thread is not current_thread():
-            thread.join(timeout=1)
-        self._log_thread = None
-
-    def _cleanup_failed_start(self, process: subprocess.Popen[str]) -> None:
-        """启动阶段失败时回收已创建的进程，避免留下没有日志读取线程的子进程。"""
-        with contextlib.suppress(Exception):
-            process.terminate()
-        with contextlib.suppress(Exception):
-            process.wait(timeout=3)
-        if process.poll() is None:
-            with contextlib.suppress(Exception):
-                process.kill()
-        self._close_process_pipes(process)
-
     def start(self) -> bool:
         with self._op_lock:
             if self.is_running:
                 self._emit_log(f"{self._tag('信息')} {self.name} 已经在运行中")
                 return True
+            if self.process is not None and not self.stop():
+                return False
 
             error = self._startup_error() or self._pre_start_error()
             if error:
                 self._emit_log(f"{self._tag('错误')} {error}")
                 return False
 
-            process: subprocess.Popen[str] | None = None
             try:
                 startupinfo = subprocess.STARTUPINFO()
                 startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
@@ -139,157 +115,100 @@ class _ProcessManagerBase:
                 )
 
                 # 强制结束启动器时由 Job Object 兜底清理子进程
-                if not assign_to_job(process):
+                self.process = process
+                self._job_thread = assign_to_job(process)
+                if self._job_thread is None:
                     self._emit_log(
                         f"{self._tag('警告')} 无法将子进程加入 Job Object，"
                         f"强制退出时可能留下孤儿进程"
                     )
 
-                self.process = process
-                self._running = True
-                self._log_thread = Thread(
+                reader = Thread(
                     target=self._read_output,
                     args=(process,),
                     daemon=True,
                     name=f"{type(self).__name__}LogReader",
                 )
-                self._log_thread.start()
+                reader.start()
+                self._log_thread = reader
 
                 self._emit_log(f"{self._tag('信息')} {self.name} 启动中...")
                 return True
 
             except Exception as e:
-                if process is not None:
-                    self._cleanup_failed_start(process)
-                self.process = None
-                self._running = False
-                self._log_thread = None
                 self._emit_log(f"{self._tag('错误')} 启动失败: {e}")
+                if self.process is not None:
+                    self.stop()
                 return False
 
-    def _kill_process_tree(self, pid: int) -> bool:
-        """先终止子进程树，再终止父进程；返回是否确认全部退出。"""
+    def _snapshot_children(self, pid: int) -> bool:
+        """没有 Job 时必须在父进程退出前取得后代身份。"""
         try:
-            parent = psutil.Process(pid)
+            self._children.update(psutil.Process(pid).children(recursive=True))
         except psutil.NoSuchProcess:
-            return True
-        except Exception as e:
-            self._emit_log(f"{self._tag('警告')} 无法访问进程树: {e}")
+            pass
+        except (psutil.Error, OSError) as error:
+            self._emit_log(f"[警告] 枚举子进程失败: {error}")
             return False
+        return True
 
-        tree_ok = True
-        try:
-            children = parent.children(recursive=True)
-        except psutil.NoSuchProcess:
-            children = []
-        except Exception as e:
-            self._emit_log(f"{self._tag('警告')} 枚举子进程失败: {e}")
-            children = []
-            tree_ok = False
-
-        for child in children:
-            try:
-                child.terminate()
-            except psutil.NoSuchProcess:
-                pass
-            except Exception as e:
-                self._emit_log(f"{self._tag('警告')} 终止子进程失败: {e}")
-                tree_ok = False
-
-        try:
-            _, alive = psutil.wait_procs(children, timeout=3)
-        except Exception as e:
-            self._emit_log(f"{self._tag('警告')} 等待子进程退出失败: {e}")
-            alive = []
-            tree_ok = False
-
-        for child in alive:
+    def _reap_children(self) -> bool:
+        for child in self._children:
             try:
                 child.kill()
             except psutil.NoSuchProcess:
                 pass
-            except Exception as e:
-                self._emit_log(f"{self._tag('警告')} 强制结束子进程失败: {e}")
-                tree_ok = False
+            except (psutil.Error, OSError) as error:
+                self._emit_log(f"[警告] 终止子进程失败: {error}")
+        if self._children:
+            _, alive = psutil.wait_procs(self._children, timeout=2)
+            self._children = set(alive)
+        return not self._children
 
-        if alive:
-            _, still_alive = psutil.wait_procs(alive, timeout=2)
-            if still_alive:
-                self._emit_log(f"{self._tag('警告')} 仍有 {len(still_alive)} 个子进程未退出")
-                tree_ok = False
-
-        try:
-            parent.terminate()
-            parent.wait(timeout=3)
-        except psutil.TimeoutExpired:
-            try:
-                parent.kill()
-                parent.wait(timeout=3)
-            except psutil.TimeoutExpired:
-                self._emit_log(f"{self._tag('警告')} 父进程未能退出")
-                tree_ok = False
-            except psutil.NoSuchProcess:
-                pass
-        except psutil.NoSuchProcess:
-            pass
-        except Exception as e:
-            self._emit_log(f"{self._tag('警告')} 终止父进程失败: {e}")
-            tree_ok = False
-
-        return tree_ok
+    def _finish_stop(self, process: subprocess.Popen[str]) -> bool:
+        if process.stdin is not None:
+            with contextlib.suppress(OSError):
+                process.stdin.close()
+        if self._log_thread is None and process.stdout is not None:
+            # 日志线程未能启动，管道仍由调用方负责。
+            process.stdout.close()
+        for thread in (self._job_thread, self._log_thread):
+            if thread is not None:
+                if thread is not current_thread():
+                    thread.join(timeout=1)
+                if thread.is_alive():
+                    self._emit_log(f"[警告] 等待 {thread.name} 结束超时")
+                    return False
+        self._job_thread = self._log_thread = None
+        self.process = None
+        return True
 
     def stop(self) -> bool:
+        """仅在主进程、后代和日志线程均回收后允许重启。"""
         with self._op_lock:
             process = self.process
-            if process is None or process.poll() is not None:
-                self._running = False
-                self.process = None
-                if process is not None:
-                    self._close_process_pipes(process)
-                self._join_log_thread()
-                self._emit_log(f"{self._tag('信息')} {self.name} 未在运行")
+            if process is None:
+                self._emit_log(f"[信息] {self.name} 未在运行")
                 return True
-
             try:
-                self._running = False
-                self._emit_log(
-                    f"{self._tag('信息')} 正在停止 {self.name} 进程 (PID: {process.pid})..."
-                )
-                tree_ok = self._kill_process_tree(process.pid)
-
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    try:
-                        process.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
-                        tree_ok = False
-
-                # 关闭管道可唤醒仍阻塞在 readline 的读取线程
-                self._close_process_pipes(process)
-                self._join_log_thread()
-
+                tree_ok = True
                 if process.poll() is None:
-                    # 父进程仍存活时保留引用，用户可以再次尝试停止
-                    tree_ok = False
-                    self._emit_log(f"{self._tag('警告')} {self.name} 父进程仍未退出")
-                else:
-                    self.process = None
+                    self._emit_log(f"[信息] 正在停止 {self.name} 进程 (PID: {process.pid})...")
+                    if self._job_thread is None:
+                        tree_ok = self._snapshot_children(process.pid)
+                    process.kill()
+                    process.wait(timeout=3)
 
-                if tree_ok:
-                    self._emit_log(f"{self._tag('信息')} {self.name} 已停止")
-                    return True
-
-                self._emit_log(f"{self._tag('警告')} {self.name} 停止后仍有子进程可能存活")
-                return False
-
-            except Exception as e:
-                self._emit_log(f"{self._tag('错误')} 停止失败: {e}")
-                self._close_process_pipes(process)
-                self._join_log_thread()
-                if process.poll() is not None:
-                    self.process = None
+                if not self._reap_children() or not tree_ok:
+                    self._emit_log(f"[警告] 无法确认 {self.name} 子进程已全部退出")
+                    return False
+                if not self._finish_stop(process):
+                    return False
+                self._emit_log(f"[信息] {self.name} 已停止")
+                return True
+            except (OSError, psutil.Error, subprocess.TimeoutExpired) as error:
+                # 保留本次运行的引用，允许重试。
+                self._emit_log(f"[错误] 停止失败: {error}")
                 return False
 
     def restart(self) -> bool:

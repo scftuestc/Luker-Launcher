@@ -4,7 +4,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
 from unittest.mock import Mock, patch
+
+import psutil
 
 from luker_launcher.process import managers
 from luker_launcher.process.managers import LukerProcessManager
@@ -57,22 +60,78 @@ class ProcessManagerTests(unittest.TestCase):
         self.assertTrue(any("端口" in line for line in logs))
         self.assertFalse(manager.is_running)
 
-    def test_kill_process_tree_terminates_process(self):
+    def test_job_reaps_descendant_inheriting_stdout_on_natural_exit(self):
         manager = LukerProcessManager(str(self.luker_dir))
-        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
-        try:
-            self.assertTrue(manager._kill_process_tree(process.pid))
-            process.wait(timeout=5)
-            self.assertIsNotNone(process.poll())
-        finally:
-            if process.poll() is None:
-                process.kill()
+        # 等待父进程收到输入，确保创建子进程前已加入 Job。
+        script = (
+            "import subprocess,sys; input(); "
+            "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(15)']); "
+            "print(p.pid,flush=True); input()"
+        )
+        ready = Event()
+        descendants = []
+
+        def on_log(line):
+            if line.isdecimal():
+                descendants.append(psutil.Process(int(line)))
+                ready.set()
+
+        manager.add_log_callback(on_log)
+        with patch.object(manager, "_build_command", return_value=[sys.executable, "-c", script]):
+            self.assertTrue(manager.start())
+        self.addCleanup(manager.stop)
+        self.assertIsNotNone(manager._job_thread)
+        process = manager.process
+        process.stdin.write("spawn\n")
+        self.assertTrue(ready.wait(5))
+        process.stdin.write("exit\n")
+        self.assertEqual(process.wait(5), 0)
+        descendants[0].wait(3)
+        self.assertTrue(manager.stop())
+        self.assertTrue(process.stdout.closed)
+
+    def test_blocked_reader_cannot_block_stop_or_allow_restart(self):
+        manager = LukerProcessManager(str(self.luker_dir))
+        process = manager.process = Mock()
+        process.poll.return_value = 0
+        reader = manager._log_thread = Mock()
+        reader.is_alive.return_value = True
+        self.assertFalse(manager.restart())
+        reader.join.assert_called_once_with(timeout=1)
+        process.stdout.close.assert_not_called()
+        self.assertIs(manager.process, process)
+        reader.is_alive.return_value = False
+        self.assertTrue(manager.stop())
+
+    def test_unconfirmed_parent_exit_keeps_reference_for_retry(self):
+        manager = LukerProcessManager(str(self.luker_dir))
+        process = manager.process = Mock()
+        manager._job_thread = Mock()
+        process.poll.return_value = None
+        process.wait.side_effect = subprocess.TimeoutExpired("node", 3)
+        self.assertFalse(manager.stop())
+        self.assertIs(manager.process, process)
+        process.kill.assert_called_once()
+
+    def test_fallback_keeps_surviving_child_for_retry(self):
+        manager = LukerProcessManager(str(self.luker_dir))
+        process = manager.process = Mock()
+        process.poll.side_effect = [None, 0]
+        child = Mock()
+        with (
+            patch.object(managers.psutil, "Process") as parent,
+            patch.object(managers.psutil, "wait_procs", side_effect=[([], [child]), ([child], [])]),
+        ):
+            parent.return_value.children.return_value = [child]
+            self.assertFalse(manager.stop())
+            self.assertTrue(manager.stop())
+        self.assertEqual(child.kill.call_count, 2)
+        self.assertIsNone(manager.process)
 
     def test_stop_terminates_running_process(self):
         manager = LukerProcessManager(str(self.luker_dir))
         process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
         manager.process = process
-        manager._running = True
         try:
             self.assertTrue(manager.stop())
             self.assertIsNone(manager.process)
@@ -107,11 +166,12 @@ class ProcessManagerTests(unittest.TestCase):
         with (
             patch.object(managers.subprocess, "Popen", return_value=process),
             patch.object(managers, "Thread", BrokenThread),
-            patch.object(managers, "assign_to_job", return_value=True),
+            patch.object(managers, "assign_to_job", return_value=None),
+            patch.object(managers.psutil, "Process") as parent,
         ):
+            parent.return_value.children.return_value = []
             self.assertFalse(manager.start())
 
-        process.terminate.assert_called_once_with()
         process.kill.assert_called_once_with()
         self.assertIsNone(manager.process)
         self.assertFalse(manager.is_running)
