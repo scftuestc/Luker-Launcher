@@ -31,8 +31,8 @@
 |---|---|---|
 | 日志级别 / 有界历史 | `log/classify.py` / `log/store.py` | `LogStore` 3000 条/8 MB；单调 ID 与淘汰通知 |
 | 队列 / 重放 / 控制器 | `log/pipeline.py` | 队列按条数和字节限制容量。重放只分批绘制当前页，实时日志排在同一队列中 |
-| 有界显示窗口 | `log/window.py` | Text 300 条/128 KiB；分页、历史阅读与稳定 ID；不依赖 UI |
-| Text 渲染 / 搜索 | `ui/log_view/display.py` / `search.py` | 头尾同步、按 ID 定位；预览匹配、增量搜索、当前页高亮 |
+| 有界显示窗口 | `log/window.py` | 按 300 条和 128 KiB 预览预算分页。`LogMatch` 保存稳定 ID、预览字符偏移和命中长度 |
+| Text 渲染 / 搜索 | `ui/log_view/display.py` / `search.py` | 按当前文本块换算 Tk 位置，增量更新匹配项，换页时恢复当前命中和可见高亮 |
 | Luker 子进程 | `process/managers.py` / `LukerProcessManager` | 不自行 `Popen` node |
 | 正常退出 | `process/shutdown.cjs` / `LukerProcessManager.stop()` | 仅主入口在注册 `SIGINT` 后消费专用管道的 EOF。由 `launcher.spec` 携带脚本 |
 | 更新前外部实例检查 | `process/instances.py` / `external_instance_error()` | 后台只读检查 TCP 监听和同目录 `node server.js`。端口覆盖按 `LUKER_PORT`、`SILLYTAVERN_PORT`、配置端口的顺序处理 |

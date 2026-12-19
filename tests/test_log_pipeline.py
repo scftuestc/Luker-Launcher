@@ -136,7 +136,7 @@ class LogControllerReplayTests(unittest.TestCase):
                 fixture.scheduled.pop(0)[1]()
             self.assertEqual(controller.display.total, 3)
             self.assertEqual(controller.display.ids, [1, 2, 3])
-            self.assertEqual(controller.find_text("match"), [(1, 0), (2, 0), (3, 0)])
+            self.assertEqual(controller.find_text("match"), [(1, 0, 5), (2, 0, 5), (3, 0, 5)])
 
     def test_full_history_replays_only_the_last_page(self):
         fixture = make_controller(viewable=False)
@@ -269,7 +269,7 @@ class LogControllerReplayTests(unittest.TestCase):
         controller.on_show()
         while fixture.scheduled:
             fixture.scheduled.pop(0)[1]()
-        self.assertEqual(controller.find_text("same"), [(i, 0) for i in range(7001, 10001)])
+        self.assertEqual(controller.find_text("same"), [(i, 0, 4) for i in range(7001, 10001)])
         self.assertEqual(fixture.reruns, [[]])
         seed(fixture, "same")
         self.assertEqual(fixture.adjusted, [[7001]])
@@ -428,7 +428,7 @@ class LiveSearchRefreshTests(unittest.TestCase):
         fixture.controller.on_show()
         fixture.scheduled.pop(0)[1]()
         self.assertEqual(fixture.reruns, [[]])
-        self.assertEqual(fixture.controller.find_text("match"), [(1, 0)])
+        self.assertEqual(fixture.controller.find_text("match"), [(1, 0, 5)])
 
     def test_cancelled_or_empty_query_discards_pending_ids(self):
         fixture = make_controller(query=True)

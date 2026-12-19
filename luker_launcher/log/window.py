@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from luker_launcher.log.store import LogEntry
 
 MAX_DISPLAY_ENTRIES = 300
 MAX_DISPLAY_BYTES = 128 * 1024
 PREVIEW_CHARS = 512
-PREVIEW_SUFFIX = ' … [此条日志过长，已折叠；请查看原文]'
 EARLIER_PAGE = 60
 
 
@@ -45,6 +45,14 @@ def preview_entry(entry: LogEntry) -> WindowEntry:
     )
 
 
+class LogMatch(NamedTuple):
+    """在原始预览中的字符范围，不使用大小写折叠后的偏移。"""
+
+    entry_id: int
+    column: int
+    length: int
+
+
 class LogDisplayWindow:
     """按存储的插入顺序索引历史预览，ids 只记录当前页。"""
 
@@ -76,17 +84,16 @@ class LogDisplayWindow:
         if removed:
             for entry_id in removed:
                 self._entries.pop(entry_id, None)
-            self.ids = [entry_id for entry_id in self.ids if entry_id not in removed]
+            if not self.following:
+                self.ids = [entry_id for entry_id in self.ids if entry_id not in removed]
         # 一条大日志可能挤掉同批中先写入的记录。
         for entry in entries:
-            if entry.id in removed:
-                continue
-            self._entries[entry.id] = preview_entry(entry)
-            if self.following:
-                self.ids.append(entry.id)
+            if entry.id not in removed:
+                self._entries[entry.id] = preview_entry(entry)
         if self.following:
-            self._trim(at_end=True)
-        self._update_pending()
+            self.show_latest()
+        else:
+            self._update_pending()
 
     def replay(self, entries: Sequence[LogEntry]) -> None:
         """从历史快照重建索引，绘制当前页时不再追加历史。"""
@@ -100,51 +107,74 @@ class LogDisplayWindow:
     def show_latest(self) -> None:
         self.following = True
         self.pending = 0
-        self.ids = list(self._entries)[-self._max_entries :]
-        self._trim(at_end=True)
+        self.ids = []
+        remaining = self._max_bytes
+        for entry_id in reversed(self._entries):
+            remaining -= self._entries[entry_id].display_bytes
+            if remaining < 0 or len(self.ids) >= self._max_entries:
+                break
+            self.ids.append(entry_id)
+        self.ids.reverse()
 
     def pause_follow(self) -> None:
         self.following = False
         self._update_pending()
 
     def load_earlier(self) -> bool:
-        """以旧首条为锚点加载前文，UI 负责恢复其视口位置。"""
+        """向前翻页，容量允许时保留旧首条作为视口锚点。"""
         if not self.has_earlier:
             return False
-        history = list(self._entries)
-        first = history.index(self.ids[0])
-        self.following = False
-        self.ids = history[max(0, first - EARLIER_PAGE) :]
-        self._trim(at_end=False)
-        self._update_pending()
-        return True
+        return self._select_page(self.ids[0], earlier=True)
 
     def center(self, entry_id: int) -> bool:
+        """先为定位目标保留容量，再填入前后文。"""
         if entry_id not in self._entries:
             return False
+        return self._select_page(entry_id, earlier=False)
+
+    def _select_page(self, entry_id: int, *, earlier: bool) -> bool:
         history = list(self._entries)
         target = history.index(entry_id)
+        remaining = self._max_bytes - self._entries[entry_id].display_bytes
+        if remaining < 0 or self._max_entries < 1:
+            return False
+
+        # 搜索时给后文留出约一半空间，翻页时优先显示前文。
+        before = min(EARLIER_PAGE, self._max_entries - 1) if earlier else self._max_entries // 2
+        budget = remaining if earlier else min(remaining, self._max_bytes // 2)
+        start = target
+        while start > 0 and target - start < before:
+            size = self._entries[history[start - 1]].display_bytes
+            if size > budget:
+                break
+            start -= 1
+            budget -= size
+            remaining -= size
+
+        if earlier and start == target:
+            # 两条不能共存时至少前进一条，避免在同一页反复加载。
+            return self.center(history[target - 1])
+
+        end = target + 1
+        while end < len(history) and end - start < self._max_entries:
+            size = self._entries[history[end]].display_bytes
+            if size > remaining:
+                break
+            remaining -= size
+            end += 1
+        self.ids = history[start:end]
         self.following = False
-        self.pending = 0
-        self.ids = history[max(0, target - self._max_entries // 2) :]
-        self._trim(at_end=False)
+        self.pending = len(history) - end if earlier else 0
         return True
 
     def contains(self, entry_id: int) -> bool:
         return entry_id in self._entries
 
-    def search(self, query: str) -> list[tuple[int, int]]:
-        """查询变化时扫描有界历史；每条日志只保留预览中的首个命中。"""
-        folded = query.casefold()
-        if not folded:
-            return []
-        return [
-            result
-            for entry_id in self._entries
-            if (result := self._match(entry_id, folded)) is not None
-        ]
+    def search(self, query: str) -> list[LogMatch]:
+        """查询变化时扫描有界历史，每条预览只保留首个命中。"""
+        return self.matches(self._entries, query)
 
-    def matches(self, entry_ids: Sequence[int], query: str) -> list[tuple[int, int]]:
+    def matches(self, entry_ids: Iterable[int], query: str) -> list[LogMatch]:
         """实时日志只检查新增 ID，不重新扫描历史或 Text。"""
         folded = query.casefold()
         if not folded:
@@ -155,19 +185,23 @@ class LogDisplayWindow:
             if (result := self._match(entry_id, folded)) is not None
         ]
 
-    def _match(self, entry_id: int, query: str) -> tuple[int, int] | None:
+    def _match(self, entry_id: int, query: str) -> LogMatch | None:
         entry = self._entries.get(entry_id)
         if entry is None:
             return None
-        column = entry.preview.casefold().find(query)
-        return (entry_id, column) if column >= 0 else None
-
-    def text_position(self, entry_id: int, column: int = 0) -> tuple[str, str] | None:
-        """每次窗口变化后按当前 ID 重新计算，不缓存 Text 行号。"""
-        if entry_id not in self.ids:
+        preview = entry.preview
+        folded = preview.casefold()
+        start = folded.find(query)
+        if start < 0:
             return None
-        line = self.ids.index(entry_id) + 1
-        return f'{line}.{column + 11}', f'{line}.end'
+        if len(folded) == len(preview):
+            return LogMatch(entry_id, start, len(query))
+
+        # 例如 ß 折叠为 ss。仅在长度变化时映射回原文的起止字符。
+        offsets = [i for i, char in enumerate(preview) for _ in char.casefold()]
+        column = offsets[start]
+        length = offsets[start + len(query) - 1] - column + 1
+        return LogMatch(entry_id, column, length)
 
     def last_folded(self) -> WindowEntry | None:
         return next(
@@ -185,32 +219,8 @@ class LogDisplayWindow:
         self.following = True
         self.pending = 0
 
-    def _trim(self, *, at_end: bool) -> None:
-        if at_end:
-            self.ids = self.ids[-self._max_entries :]
-            size = 0
-            first = len(self.ids)
-            for index in range(len(self.ids) - 1, -1, -1):
-                size += self._entries[self.ids[index]].display_bytes
-                if size > self._max_bytes:
-                    break
-                first = index
-            self.ids = self.ids[first:]
-            return
-        self.ids = self.ids[: self._max_entries]
-        size = 0
-        end = len(self.ids)
-        for index, entry_id in enumerate(self.ids):
-            size += self._entries[entry_id].display_bytes
-            if size > self._max_bytes:
-                end = index + 1
-                break
-        self.ids = self.ids[:end]
-
     def _update_pending(self) -> None:
-        if self.following:
-            self.pending = 0
-        elif not self.ids:
+        if not self.ids:
             self.pending = self.total
         else:
             self.pending = self.total - list(self._entries).index(self.ids[-1]) - 1

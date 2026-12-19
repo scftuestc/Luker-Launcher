@@ -3,13 +3,14 @@ import tkinter as tk
 import unittest
 
 from luker_launcher.log.store import LogEntry
-from luker_launcher.log.window import fold_long_log_text, preview_entry
+from luker_launcher.log.window import LogDisplayWindow, fold_long_log_text, preview_entry
 from luker_launcher.ui.log_view.display import (
     LogDisplay,
     configure_log_tags,
     get_tag_for_line,
     measure_log_indent,
 )
+from luker_launcher.ui.log_view.search import LogSearch
 
 
 class FakeTextbox:
@@ -102,6 +103,7 @@ class LogDisplayTests(unittest.TestCase):
         self.display.append([self.entry(1, text)], auto_scroll=False, count=1)
         self.assertNotIn(text, self.text.get('1.0', 'end'))
         self.assertIn('已折叠', self.text.get('1.0', 'end'))
+        self.display.append([self.entry(2, 'short')], auto_scroll=False, count=2)
         self.assertEqual(self.display.last_folded_entry.text, text)
         self.assertEqual(tuple(map(str, self.text.tag_ranges('long_log'))), ('1.0', '1.721'))
 
@@ -143,7 +145,69 @@ class LogDisplayTests(unittest.TestCase):
         self.timestamp += datetime.timedelta(minutes=1)
         self.display.append([self.entry(3, 'third')], auto_scroll=False, count=3)
         self.assertEqual(self.display.entry_lines, [1, 1, 3])
-        self.assertEqual(self.display.text_position(3), ('3.11', '3.end'))
+        position = self.display.text_position(3)
+        self.assertEqual(position, ('5.11', '5.end'))
+        self.assertEqual(self.text.get(*position), 'third')
+
+    def test_prefix_removal_preserves_body_positions_and_next_separator(self):
+        first = self.entry(1, 'old')
+        self.timestamp += datetime.timedelta(minutes=1)
+        second = self.entry(2, 'middle\ncontinued')
+        self.display.append([first, second], auto_scroll=False, count=2)
+        self.assertEqual(self.display.text_position(2), ('4.11', '4.end'))
+        self.timestamp += datetime.timedelta(minutes=1)
+        third = self.entry(3, 'new')
+        self.display.apply_window([second, third], auto_scroll=False, count=3)
+        self.assertIsNone(self.display.text_position(1))
+        self.assertEqual(self.display.entry_lines, [2, 3])
+        self.assertEqual(self.display.text_position(2), ('1.11', '1.end'))
+        self.assertEqual(self.display.text_position(3), ('5.11', '5.end'))
+        self.assertEqual(self.text.get(*self.display.text_position(3)), 'new')
+        incremental = self.text.get('1.0', 'end')
+        self.display.render([second, third], count=3)
+        self.assertEqual(self.text.get('1.0', 'end'), incremental)
+
+    def test_cross_page_search_selects_original_text_after_separator_and_emoji(self):
+        window = LogDisplayWindow(max_entries=3)
+        later = self.timestamp + datetime.timedelta(minutes=1)
+        window.replay(
+            [
+                LogEntry(self.timestamp, 'first', 1),
+                LogEntry(later, 'line 1\n🙂 Straße target', 2),
+                *(LogEntry(later, 'other', i) for i in range(3, 7)),
+            ]
+        )
+        self.display.render(window.page(), count=window.total)
+        self.assertIsNone(self.display.text_position(2))
+
+        def locate(entry_id, column):
+            self.assertTrue(window.center(entry_id))
+            self.display.render(window.page(), count=window.total)
+            search.refresh_visible()
+            return self.display.text_position(entry_id, column)
+
+        colors = dict.fromkeys(
+            ('card', 'text', 'accent', 'on_accent', 'warning', 'text_muted'), '#222222'
+        )
+        search = LogSearch(
+            lambda: self.text,
+            FakeLabel(),
+            tk.Frame(self.root),
+            lambda: colors,
+            find_entries=window.search,
+            locate=locate,
+            get_position=self.display.text_position,
+        )
+        for query, expected in [
+            ('target', 'target'),
+            ('SS', 'ß'),
+            ('🙂', '🙂'),
+            ('STRASSE', 'Straße'),
+        ]:
+            with self.subTest(query=query):
+                search.perform(query)
+                for tag in ('search_highlight', 'search_current'):
+                    self.assertEqual(self.text.get(*self.text.tag_ranges(tag)), expected)
 
     def test_reset_clears_full_log_reference_and_line_mapping(self):
         self.display.append([self.entry(1, '中文🙂' * 300)], auto_scroll=False, count=1)

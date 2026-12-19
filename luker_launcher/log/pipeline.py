@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from threading import Lock
 
 from luker_launcher.log.store import MAX_LOG_BYTES, LogEntry, LogStore
-from luker_launcher.log.window import LogDisplayWindow, WindowEntry
+from luker_launcher.log.window import LogDisplayWindow, LogMatch, WindowEntry
 
 # 每条队列每轮最多处理的日志行数
 MAX_LOG_LINES_PER_CYCLE = 10
@@ -118,14 +118,14 @@ class LogController:
         """最近一条错误；供错误横幅使用。"""
         return self._store.last_error()
 
-    def find_text(self, query: str) -> list[tuple[int, int]]:
+    def find_text(self, query: str) -> list[LogMatch]:
         return self.display.search(query)
 
     def original(self, entry_id: int) -> LogEntry | None:
         """原文只在当前有界存储中存在；淘汰后不保留 UI 引用。"""
         return next((entry for entry in self._store.snapshot() if entry.id == entry_id), None)
 
-    def matches(self, entry_ids: Sequence[int], query: str) -> list[tuple[int, int]]:
+    def matches(self, entry_ids: Sequence[int], query: str) -> list[LogMatch]:
         return self.display.matches(entry_ids, query)
 
     def load_earlier(self) -> bool:

@@ -68,8 +68,14 @@ class LogDisplay:
         self.entry_ids: list[int] = []
         self.entry_lines: list[int] = []
         self._entries: dict[int, WindowEntry] = {}
-        self.display_bytes = 0
-        self.last_folded_entry: WindowEntry | None = None
+
+    @property
+    def display_bytes(self) -> int:
+        return sum(entry.display_bytes for entry in self._entries.values())
+
+    @property
+    def last_folded_entry(self) -> WindowEntry | None:
+        return next((entry for entry in reversed(self._entries.values()) if entry.folded), None)
 
     def reset(self) -> None:
         """清空窗口的临时 Text 状态，不分配或复用日志 ID。"""
@@ -77,8 +83,7 @@ class LogDisplay:
         self.entry_ids.clear()
         self.entry_lines.clear()
         self._entries.clear()
-        self.display_bytes = 0
-        self._update_state([], 0)
+        self._update_count(0)
         tb = self._get_textbox()
         tb.configure(state="normal")
         tb.delete("1.0", "end")
@@ -93,7 +98,7 @@ class LogDisplay:
     ) -> None:
         """只向末尾追加尚未显示的日志；调用方负责旧头部裁剪。"""
         if not entries:
-            self._update_state([], count)
+            self._update_count(count)
             return
         tb = self._get_textbox()
         tb.configure(state="normal")
@@ -105,11 +110,10 @@ class LogDisplay:
             self.entry_ids.append(entry.id)
             self._entries[entry.id] = entry
             self.entry_lines.append(int(tb.index('end-1c').split('.')[0]) - before)
-            self.display_bytes += entry.display_bytes
         tb.configure(state="disabled")
         if auto_scroll:
             tb.see("end")
-        self._update_state(entries, count)
+        self._update_count(count)
 
     def apply_window(
         self,
@@ -117,13 +121,8 @@ class LogDisplay:
         *,
         count: int,
         auto_scroll: bool,
-        anchor_id: int | None = None,
-        at_end: bool = False,
     ) -> None:
-        """保留共同前缀，只删除旧头部并追加新尾部；不连续时替换有界窗口。"""
-        if anchor_id is not None or at_end:
-            self.render(entries, count=count, anchor_id=anchor_id, at_end=at_end)
-            return
+        """保留重叠区，只删除旧头部并追加新尾部，不连续时替换有界窗口。"""
         if self.entry_ids:
             target_ids = [entry.id for entry in entries]
             removed = (
@@ -141,30 +140,34 @@ class LogDisplay:
 
     def _remove_prefix(self, count: int) -> None:
         """按完整日志块删除头部，一次 Tk 调用处理整批布局。"""
-        removed_lines = sum(self.entry_lines[:count])
+        # 新首条不再需要与已删除日志之间的分隔线。
+        first = self._entries[self.entry_ids[count]]
+        body_lines = first.preview.count('\n') + 1
+        removed_lines = sum(self.entry_lines[:count]) + self.entry_lines[count] - body_lines
+        self.entry_lines[count] = body_lines
         tb = self._get_textbox()
         tb.configure(state='normal')
         if removed_lines:
             tb.delete('1.0', f'{removed_lines + 1}.0')
         tb.configure(state='disabled')
-        self.display_bytes -= sum(
-            entry.display_bytes
-            for entry_id in self.entry_ids[:count]
-            if (entry := self._entries.get(entry_id)) is not None
-        )
         for entry_id in self.entry_ids[:count]:
             self._entries.pop(entry_id, None)
         del self.entry_ids[:count]
         del self.entry_lines[:count]
-        self.last_timestamp = None
 
     def text_position(self, entry_id: int, column: int = 0) -> tuple[str, str] | None:
         """Text 行号即时计算，包含时间分隔线，不跨窗口缓存。"""
-        if entry_id not in self.entry_ids:
+        entry = self._entries.get(entry_id)
+        if entry is None:
             return None
         index = self.entry_ids.index(entry_id)
-        line = sum(self.entry_lines[:index]) + 1
-        return f'{line}.{column + 11}', f'{line}.end'
+        # 从当前块的最后一行倒推正文首行，跳过当前条之前的分隔线。
+        line = sum(self.entry_lines[: index + 1]) - entry.preview.count('\n')
+        start = f'{line}.11'
+        if column:
+            # Tk 的列号与 Python 字符偏移不同，由 Text 处理换行和非 BMP 字符。
+            start = self._get_textbox().index(f'{start}+{column}c')
+        return start, f'{start.split(".")[0]}.end'
 
     def render(
         self,
@@ -202,12 +205,8 @@ class LogDisplay:
         if entry.folded:
             tb.tag_add('long_log', f'{body_start} linestart', f'{body_start} lineend')
 
-    def _update_state(self, entries: list[WindowEntry], count: int) -> None:
+    def _update_count(self, count: int) -> None:
         self.count = count
-        self.last_folded_entry = next((entry for entry in reversed(entries) if entry.folded), None)
-        self._update_count_label()
-
-    def _update_count_label(self) -> None:
         self._count_label.configure(text=f"{self.count} 条日志")
 
 

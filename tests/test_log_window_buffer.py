@@ -90,9 +90,9 @@ class DisplayWindowTests(unittest.TestCase):
     def test_search_is_casefolded_and_incremental(self):
         self.add(3)
         self.add(1, 'Needle')
-        self.assertEqual(self.window.search('needle'), [(4, 0)])
+        self.assertEqual(self.window.search('needle'), [(4, 0, 6)])
         new = self.add(1, 'NEEDLE')
-        self.assertEqual(self.window.matches([new[0].id], 'needle'), [(5, 0)])
+        self.assertEqual(self.window.matches([new[0].id], 'needle'), [(5, 0, 6)])
         self.assertEqual(self.window.matches([1, 2, 3], 'needle'), [])
 
     def test_last_folded_is_from_current_window(self):
@@ -106,13 +106,54 @@ class DisplayWindowTests(unittest.TestCase):
         self.assertIsNotNone(folded)
         self.assertEqual(folded.id, 401)
 
-    def test_text_position_is_recalculated_after_window_change(self):
-        self.add(300)
-        target = self.window.ids[5]
-        self.assertEqual(self.window.text_position(target), ('6.11', '6.end'))
-        self.add(2)
-        self.assertEqual(self.window.text_position(target), ('4.11', '4.end'))
-        self.assertIsNone(self.window.text_position(1))
+    def test_casefold_expansion_preserves_original_offsets_and_lengths(self):
+        self.add(1, 'Straße target')
+        self.assertEqual(self.window.search('target'), [(1, 7, 6)])
+        self.assertEqual(self.window.search('SS'), [(1, 4, 1)])
+        self.assertEqual(self.window.matches([1], 'STRASSE'), [(1, 0, 6)])
+
+    def test_center_keeps_target_inside_default_utf8_budget(self):
+        entries = [self.store.append('🙂' * 512) for _ in range(600)]
+        self.window.replay(entries)
+        self.assertEqual(self.window.display_bytes, MAX_DISPLAY_BYTES)
+        self.assertTrue(self.window.center(300))
+        self.assertIn(300, self.window.ids)
+        self.assertEqual(self.window.display_bytes, MAX_DISPLAY_BYTES)
+        anchor = self.window.ids[0]
+        self.assertTrue(self.window.load_earlier())
+        self.assertIn(anchor, self.window.ids)
+        self.assertLess(self.window.ids[0], anchor)
+        self.assertLessEqual(self.window.display_bytes, MAX_DISPLAY_BYTES)
+
+    def test_small_pages_keep_anchor_without_adding_overflow_entry(self):
+        self.window = LogDisplayWindow(max_bytes=6)
+        self.window.replay([self.store.append('中') for _ in range(8)])
+        self.assertTrue(self.window.center(5))
+        self.assertEqual(self.window.ids, [4, 5])
+        for first in (3, 2, 1):
+            self.assertTrue(self.window.load_earlier())
+            self.assertEqual(self.window.ids, [first, first + 1])
+            self.assertEqual(self.window.display_bytes, 6)
+        self.assertFalse(self.window.load_earlier())
+
+    def test_page_with_room_for_one_row_still_moves_back(self):
+        for limits in (dict(max_bytes=3), dict(max_entries=1)):
+            with self.subTest(limits=limits):
+                window = LogDisplayWindow(**limits)
+                store = LogStore()
+                window.replay([store.append('中') for _ in range(3)])
+                for target in (2, 1):
+                    self.assertTrue(window.load_earlier())
+                    self.assertEqual(window.ids, [target])
+                self.assertFalse(window.load_earlier())
+
+    def test_missing_or_oversized_target_preserves_current_page(self):
+        window = LogDisplayWindow(max_bytes=3)
+        window.replay([self.store.append('🙂'), self.store.append('abc')])
+        self.assertFalse(window.center(1))
+        self.assertFalse(window.center(99))
+        self.assertEqual(window.ids, [2])
+        self.assertTrue(window.following)
 
     def test_short_log_preview_is_unchanged(self):
         self.assertEqual(fold_long_log_text('中文 short'), ('中文 short', 8, False))
@@ -125,7 +166,7 @@ class DisplayWindowTests(unittest.TestCase):
         self.add(3, 'new')
         self.assertEqual(self.window.ids, [])
         self.assertEqual(self.window.pending, 2)
-        self.assertEqual(self.window.search('new'), [(4, 0), (5, 0)])
+        self.assertEqual(self.window.search('new'), [(4, 0, 3), (5, 0, 3)])
         self.window.show_latest()
         self.assertEqual(self.window.ids, [4, 5])
 

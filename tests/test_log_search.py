@@ -107,7 +107,7 @@ class LogSearchFixture:
         self.located.append(entry_id)
         if not self.window.center(entry_id):
             return None
-        return self.get_position(entry_id, 0)
+        return self.get_position(entry_id, column)
 
     def get_position(self, entry_id: int, column: int = 0):
         if entry_id not in self.window.ids:
@@ -125,7 +125,7 @@ class SearchIdTests(unittest.TestCase):
     def test_full_history_search_locates_entry_outside_current_text(self):
         fixture = LogSearchFixture(600)
         fixture.search.perform('line 0')
-        self.assertEqual(fixture.search.results, [(1, 0)])
+        self.assertEqual(fixture.search.results, [(1, 0, 6)])
         self.assertIn(1, fixture.window.ids)
         self.assertEqual(fixture.located, [1])
         self.assertEqual(fixture.text.seen, [('1.5',)])
@@ -139,7 +139,7 @@ class SearchIdTests(unittest.TestCase):
         new_id = fixture.add('line new')
         fixture.search.append([new_id])
         self.assertEqual(fixture.search.current_index, 1)
-        self.assertEqual(fixture.search.results, [(1, 0), (2, 0), (new_id, 0)])
+        self.assertEqual(fixture.search.results, [(1, 0, 4), (2, 0, 4), (new_id, 0, 4)])
         self.assertEqual(fixture.text.seen, [])
         self.assertEqual(fixture.label.text, '2/3')
 
@@ -155,10 +155,34 @@ class SearchIdTests(unittest.TestCase):
         fixture.search.perform('line')
         fixture.search.next()
         fixture.search.evict([1, 2])
-        self.assertEqual(fixture.search.results, [(3, 0), (4, 0)])
+        self.assertEqual(fixture.search.results, [(3, 0, 4), (4, 0, 4)])
         self.assertEqual(fixture.search.query, 'line')
         self.assertEqual(fixture.label.text, '1/2')
         self.assertIsNone(fixture.locate(9999))
+
+    def test_repaint_restores_current_tag_without_scrolling(self):
+        fixture = LogSearchFixture(3)
+        fixture.search.perform('line')
+        fixture.search.next()
+        fixture.text.added.clear()
+        fixture.text.seen.clear()
+        fixture.search.refresh_visible()
+        self.assertIn(('search_current', '2.5', '2.5+4c'), fixture.text.added)
+        self.assertEqual(fixture.text.seen, [])
+
+    def test_incremental_search_tags_only_new_matches_and_current(self):
+        fixture = LogSearchFixture(3)
+        fixture.search.perform('line', preserve_current=True)
+        self.assertTrue(fixture.window.following)
+        fixture.text.added.clear()
+        new_id = fixture.add('line 4')
+        fixture.search.append([new_id])
+        self.assertEqual(
+            [tag[0] for tag in fixture.text.added], ['search_highlight', 'search_current']
+        )
+        fixture.text.added.clear()
+        fixture.search.evict([1])
+        self.assertEqual([tag[0] for tag in fixture.text.added], ['search_current'])
 
     def test_navigation_wraps_and_uses_stable_ids(self):
         fixture = LogSearchFixture(400)

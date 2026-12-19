@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 
 import customtkinter as ctk
 
+from luker_launcher.log.window import LogMatch
 from luker_launcher.theme import mix_color
 from luker_launcher.ui.buttons import ButtonRole, apply_button_style, button_colors, make_button
 from luker_launcher.ui.icons import toolbar_icon
@@ -40,8 +41,8 @@ class LogSearch:
         nav_frame: ctk.CTkFrame,
         get_colors: Callable[[], dict[str, str]],
         on_state_change: Callable[[bool], None] | None = None,
-        find_entries: Callable[[str], list[tuple[int, int]]] | None = None,
-        match_entries: Callable[[Sequence[int], str], list[tuple[int, int]]] | None = None,
+        find_entries: Callable[[str], list[LogMatch]] | None = None,
+        match_entries: Callable[[Sequence[int], str], list[LogMatch]] | None = None,
         locate: Callable[[int, int], tuple[str, str] | None] | None = None,
         get_position: Callable[[int, int], tuple[str, str] | None] | None = None,
     ) -> None:
@@ -55,7 +56,7 @@ class LogSearch:
         self._locate = locate or (lambda _entry_id, _column: None)
         self._get_position = get_position or (lambda _entry_id, _column: None)
         self.query = ""
-        self.results: list[tuple[int, int]] = []
+        self.results: list[LogMatch] = []
         self.current_index = -1
         self.truncated = False
         self._count_text = ""
@@ -83,6 +84,7 @@ class LogSearch:
         previous = self.results[self.current_index] if self.results else None
         self.results = self._find_entries(search_text)[:MAX_SEARCH_RESULTS]
         self.truncated = len(self.results) >= MAX_SEARCH_RESULTS
+        self.current_index = -1
         self.refresh_visible()
         self._select_previous(previous, preserve_current)
 
@@ -91,12 +93,15 @@ class LogSearch:
         if not self.query or not entry_ids:
             return
         previous = self.results[self.current_index] if self.results else None
-        existing = {entry_id for entry_id, _column in self.results}
-        for result in self._match_entries(entry_ids, self.query):
-            if result[0] not in existing:
-                self.results.append(result)
-                existing.add(result[0])
-        self.refresh_visible()
+        existing = {match.entry_id for match in self.results}
+        for match in self._match_entries(entry_ids, self.query):
+            if len(self.results) >= MAX_SEARCH_RESULTS:
+                self.truncated = True
+                break
+            if match.entry_id not in existing:
+                self.results.append(match)
+                existing.add(match.entry_id)
+                self._highlight(match)
         self._select_previous(previous, preserve_current=True)
 
     def evict(self, entry_ids: Sequence[int]) -> None:
@@ -105,20 +110,30 @@ class LogSearch:
             return
         removed = set(entry_ids)
         previous = self.results[self.current_index] if self.current_index >= 0 else None
-        self.results = [result for result in self.results if result[0] not in removed]
-        self.refresh_visible()
+        # Text 删除头部时已同步移除对应标签，保留其余可见高亮。
+        self.results = [match for match in self.results if match.entry_id not in removed]
+        if not self.results:
+            self._clear_highlights()
         self._select_previous(previous, preserve_current=True)
 
     def refresh_visible(self) -> None:
         """换页或定位后重新计算可见高亮，不复用旧 Text 行号。"""
-        tb = self._get_textbox()
         self._clear_highlights()
         self._configure_highlight_tags()
-        for entry_id, column in self.results:
-            position = self._get_position(entry_id, column)
-            if position is not None:
-                start, _end = position
-                tb.tag_add('search_highlight', start, f'{start}+{len(self.query)}c')
+        for index, match in enumerate(self.results):
+            self._highlight(match, current=index == self.current_index)
+
+    def _highlight(self, match: LogMatch, *, current: bool = False) -> None:
+        position = self._get_position(match.entry_id, match.column)
+        if position is None:
+            return
+        start, _end = position
+        tb = self._get_textbox()
+        end = f'{start}+{match.length}c'
+        tb.tag_add('search_highlight', start, end)
+        if current:
+            tb.tag_add('search_current', start, end)
+            tb.tag_raise('search_current')
 
     def count_text(self, index: int) -> str:
         suffix = "+" if self.truncated else ""
@@ -139,7 +154,7 @@ class LogSearch:
         self.current_index = (self.current_index - 1) % len(self.results)
         self.highlight_current()
 
-    def _select_previous(self, previous: tuple[int, int] | None, preserve_current: bool) -> None:
+    def _select_previous(self, previous: LogMatch | None, preserve_current: bool) -> None:
         if not self.results:
             self.current_index = -1
             self._update_count("0/0", warning=True)
@@ -147,17 +162,16 @@ class LogSearch:
             return
         self.current_index = 0
         if preserve_current and previous is not None:
-            previous_ids = [
-                index for index, result in enumerate(self.results) if result[0] == previous[0]
-            ]
-            if previous_ids:
-                self.current_index = previous_ids[0]
+            self.current_index = next(
+                (i for i, match in enumerate(self.results) if match.entry_id == previous.entry_id),
+                0,
+            )
         self._show_current(scroll=not preserve_current)
 
     def _show_current(self, *, scroll: bool) -> None:
         if not self.results or self.current_index < 0:
             return
-        entry_id, column = self.results[self.current_index]
+        entry_id, column, length = self.results[self.current_index]
         if scroll:
             position = self._locate(entry_id, column)
         else:
@@ -169,7 +183,7 @@ class LogSearch:
         tb = self._get_textbox()
         start, _end = position
         tb.tag_remove('search_current', "1.0", "end")
-        tb.tag_add('search_current', start, f'{start}+{len(self.query)}c')
+        tb.tag_add('search_current', start, f'{start}+{length}c')
         tb.tag_raise('search_current')
         if scroll:
             tb.see(start)
@@ -219,8 +233,8 @@ class SearchBar:
         get_colors: Callable[[], dict[str, str]],
         get_textbox: Callable[[], tk.Text],
         get_scaling: Callable[[], float] | None = None,
-        find_entries: Callable[[str], list[tuple[int, int]]] | None = None,
-        match_entries: Callable[[Sequence[int], str], list[tuple[int, int]]] | None = None,
+        find_entries: Callable[[str], list[LogMatch]] | None = None,
+        match_entries: Callable[[Sequence[int], str], list[LogMatch]] | None = None,
         locate: Callable[[int, int], tuple[str, str] | None] | None = None,
         get_position: Callable[[int, int], tuple[str, str] | None] | None = None,
     ) -> None:
