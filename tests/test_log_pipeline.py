@@ -253,6 +253,41 @@ class LogControllerReplayTests(unittest.TestCase):
         self.assertFalse(fixture.controller.display.contains(old_id))
         self.assertEqual(fixture.controller.display.total, 1)
 
+    def test_hidden_batches_discard_evictions_and_restore_only_retained_ids(self):
+        fixture = make_controller(viewable=False, query=True)
+        controller = fixture.controller
+        for _ in range(1000):
+            seed(fixture, *(["same"] * 10))
+        self.assertEqual(len(controller._store), 3000)
+        self.assertEqual(controller._evicted, [])
+        self.assertEqual(controller._pending_search, [])
+        self.assertTrue(controller.needs_rebuild)
+        self.assertEqual(fixture.adjusted, [])
+        self.assertEqual(fixture.batches, [])
+        self.assertEqual(fixture.scheduled, [])
+        fixture.state.viewable = True
+        controller.on_show()
+        while fixture.scheduled:
+            fixture.scheduled.pop(0)[1]()
+        self.assertEqual(controller.find_text("same"), [(i, 0) for i in range(7001, 10001)])
+        self.assertEqual(fixture.reruns, [[]])
+        seed(fixture, "same")
+        self.assertEqual(fixture.adjusted, [[7001]])
+
+    def test_byte_eviction_filters_both_pending_and_same_batch_search_ids(self):
+        fixture = make_controller(query=True)
+        controller = fixture.controller
+        controller._store = pipeline.LogStore(max_bytes=6, on_evict=controller._on_evict)
+        seed(fixture, "a")
+        seed(fixture, "b", "中文")
+        self.assertEqual(fixture.adjusted, [[1, 2]])
+        self.assertEqual(controller.display.total, 1)
+        self.assertEqual(controller.display.ids, [3])
+        self.assertEqual(controller.find_text("b"), [])
+        self.assertEqual(controller.display.page()[0].text, "中文")
+        fixture.scheduled.pop(0)[1]()
+        self.assertEqual(fixture.reruns, [[3]])
+
     def test_clear_empties_store_and_queue(self):
         fixture = make_controller(viewable=False)
         seed(fixture, "a")
@@ -382,6 +417,33 @@ class LiveSearchRefreshTests(unittest.TestCase):
         fixture.controller.drain_once()
 
         self.assertEqual(fixture.scheduled, [])
+
+    def test_hide_with_search_pending_refreshes_once_without_new_input(self):
+        fixture = make_controller(query=True)
+        seed(fixture, "match")
+        fixture.controller.on_hide()
+        self.assertEqual(fixture.cancelled, ["job-1"])
+        self.assertEqual(fixture.controller._pending_search, [])
+        fixture.scheduled.clear()
+        fixture.controller.on_show()
+        fixture.scheduled.pop(0)[1]()
+        self.assertEqual(fixture.reruns, [[]])
+        self.assertEqual(fixture.controller.find_text("match"), [(1, 0)])
+
+    def test_cancelled_or_empty_query_discards_pending_ids(self):
+        fixture = make_controller(query=True)
+        seed(fixture, "first")
+        fixture.state.query = False
+        fixture.scheduled.pop(0)[1]()
+        self.assertEqual(fixture.controller._pending_search, [])
+        fixture.state.query = True
+        seed(fixture, "second")
+        fixture.controller.clear()
+        self.assertEqual(fixture.controller._pending_search, [])
+        fixture.scheduled.clear()
+        seed(fixture, "third")
+        fixture.scheduled.pop(0)[1]()
+        self.assertEqual(fixture.reruns, [[3]])
 
     def test_stop_cancels_live_search_refresh(self):
         fixture = make_controller(viewable=True, query=True)

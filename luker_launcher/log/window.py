@@ -46,7 +46,7 @@ def preview_entry(entry: LogEntry) -> WindowEntry:
 
 
 class LogDisplayWindow:
-    """只保存当前渲染 ID；历史 ID 用于分页，不复制完整日志文本。"""
+    """按存储的插入顺序索引历史预览，ids 只记录当前页。"""
 
     def __init__(
         self, max_entries: int = MAX_DISPLAY_ENTRIES, max_bytes: int = MAX_DISPLAY_BYTES
@@ -54,18 +54,17 @@ class LogDisplayWindow:
         self._max_entries = max_entries
         self._max_bytes = max_bytes
         self._entries: dict[int, WindowEntry] = {}
-        self._history_ids: list[int] = []
         self.ids: list[int] = []
         self.following = True
         self.pending = 0
 
     @property
     def total(self) -> int:
-        return len(self._history_ids)
+        return len(self._entries)
 
     @property
     def has_earlier(self) -> bool:
-        return bool(self.ids and self._history_ids and self.ids[0] != self._history_ids[0])
+        return bool(self.ids and self.ids[0] != next(iter(self._entries)))
 
     @property
     def display_bytes(self) -> int:
@@ -73,22 +72,25 @@ class LogDisplayWindow:
 
     def append(self, entries: Sequence[LogEntry], evicted: Sequence[int]) -> None:
         """应用 LogStore 的淘汰通知，再追加新记录；容量不在这里重算。"""
-        for entry_id in evicted:
-            self._entries.pop(entry_id, None)
-        self._history_ids = [entry_id for entry_id in self._history_ids if entry_id not in evicted]
-        self.ids = [entry_id for entry_id in self.ids if entry_id not in evicted]
+        removed = set(evicted)
+        if removed:
+            for entry_id in removed:
+                self._entries.pop(entry_id, None)
+            self.ids = [entry_id for entry_id in self.ids if entry_id not in removed]
+        # 一条大日志可能挤掉同批中先写入的记录。
         for entry in entries:
+            if entry.id in removed:
+                continue
             self._entries[entry.id] = preview_entry(entry)
-            self._history_ids.append(entry.id)
+            if self.following:
+                self.ids.append(entry.id)
         if self.following:
-            self.ids.extend(entry.id for entry in entries)
             self._trim(at_end=True)
         self._update_pending()
 
     def replay(self, entries: Sequence[LogEntry]) -> None:
         """从历史快照重建索引，绘制当前页时不再追加历史。"""
         self._entries = {entry.id: preview_entry(entry) for entry in entries}
-        self._history_ids = list(self._entries)
         self.show_latest()
 
     def page(self, limit: int | None = None) -> list[WindowEntry]:
@@ -98,7 +100,7 @@ class LogDisplayWindow:
     def show_latest(self) -> None:
         self.following = True
         self.pending = 0
-        self.ids = self._history_ids[-self._max_entries :]
+        self.ids = list(self._entries)[-self._max_entries :]
         self._trim(at_end=True)
 
     def pause_follow(self) -> None:
@@ -109,9 +111,10 @@ class LogDisplayWindow:
         """以旧首条为锚点加载前文，UI 负责恢复其视口位置。"""
         if not self.has_earlier:
             return False
-        first = self._history_ids.index(self.ids[0])
+        history = list(self._entries)
+        first = history.index(self.ids[0])
         self.following = False
-        self.ids = self._history_ids[max(0, first - EARLIER_PAGE) :]
+        self.ids = history[max(0, first - EARLIER_PAGE) :]
         self._trim(at_end=False)
         self._update_pending()
         return True
@@ -119,18 +122,16 @@ class LogDisplayWindow:
     def center(self, entry_id: int) -> bool:
         if entry_id not in self._entries:
             return False
-        target = self._history_ids.index(entry_id)
+        history = list(self._entries)
+        target = history.index(entry_id)
         self.following = False
         self.pending = 0
-        self.ids = self._history_ids[max(0, target - self._max_entries // 2) :]
+        self.ids = history[max(0, target - self._max_entries // 2) :]
         self._trim(at_end=False)
         return True
 
     def contains(self, entry_id: int) -> bool:
         return entry_id in self._entries
-
-    def get(self, entry_id: int) -> WindowEntry | None:
-        return self._entries.get(entry_id)
 
     def search(self, query: str) -> list[tuple[int, int]]:
         """查询变化时扫描有界历史；每条日志只保留预览中的首个命中。"""
@@ -139,7 +140,7 @@ class LogDisplayWindow:
             return []
         return [
             result
-            for entry_id in self._history_ids
+            for entry_id in self._entries
             if (result := self._match(entry_id, folded)) is not None
         ]
 
@@ -180,7 +181,6 @@ class LogDisplayWindow:
 
     def reset(self) -> None:
         self._entries.clear()
-        self._history_ids.clear()
         self.ids.clear()
         self.following = True
         self.pending = 0
@@ -208,8 +208,9 @@ class LogDisplayWindow:
         self.ids = self.ids[:end]
 
     def _update_pending(self) -> None:
-        if self.following or not self.ids:
+        if self.following:
             self.pending = 0
-            return
-        last = self._history_ids.index(self.ids[-1])
-        self.pending = self.total - last - 1
+        elif not self.ids:
+            self.pending = self.total
+        else:
+            self.pending = self.total - list(self._entries).index(self.ids[-1]) - 1

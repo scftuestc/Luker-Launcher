@@ -138,7 +138,7 @@ class LogController:
         return self.display.center(entry_id)
 
     def _on_evict(self, entry_id: int) -> None:
-        """保留 ID 淘汰记录，由下一次可见刷新一次性同步 Text 与搜索。"""
+        """只收集本轮日志泵的淘汰记录。"""
         self._evicted.append(entry_id)
 
     def start(self) -> None:
@@ -152,7 +152,6 @@ class LogController:
         """停止日志泵并取消当前重放。"""
         self._started = False
         self._cancel_search_refresh()
-        self._pending_search = []
         self._cancel_replay()
         self._notify_replay(False)
         if self._pump_job is not None:
@@ -227,9 +226,9 @@ class LogController:
 
     def on_hide(self) -> None:
         """窗口隐藏时中断重放，下次显示再重建。"""
-        self._cancel_search_refresh()
-        if self.replaying:
+        if self.replaying or self._search_job is not None:
             self._needs_rebuild = True
+        self._cancel_search_refresh()
         self._cancel_replay()
         self._notify_replay(False)
 
@@ -262,22 +261,21 @@ class LogController:
         if not entries:
             return
 
-        if self._viewable():
-            self._insert_entries(entries)
-        else:
-            # 隐藏时只存不渲染，显示时分批补上
+        evicted, self._evicted = self._evicted, []
+        if not self._viewable():
+            # 恢复时以存储快照为准，隐藏期间无需保留淘汰通知。
             self._needs_rebuild = True
+            return
 
-    def _insert_entries(self, entries: Sequence[LogEntry]) -> None:
-        evicted = self._evicted
-        self._evicted = []
         self.display.append(entries, evicted=evicted)
         self._apply_window(self.display.page())
         if evicted:
             self._adjust_search(evicted)
+            self._pending_search = [i for i in self._pending_search if self.display.contains(i)]
         if self._has_query():
-            self._pending_search.extend(entry.id for entry in entries)
-            self._schedule_search_refresh()
+            self._pending_search.extend(e.id for e in entries if self.display.contains(e.id))
+            if self._pending_search:
+                self._schedule_search_refresh()
 
     def _schedule_search_refresh(self) -> None:
         """合并实时日志触发的增量搜索，避免每批日志都全量扫描。"""
@@ -287,13 +285,12 @@ class LogController:
 
     def _run_search_refresh(self) -> None:
         self._search_job = None
-        if self.replaying or not self._has_query():
-            return
-        pending = self._pending_search
-        self._pending_search = []
-        self._on_search_rerun(pending)
+        pending, self._pending_search = self._pending_search, []
+        if pending and self._has_query():
+            self._on_search_rerun(pending)
 
     def _cancel_search_refresh(self) -> None:
+        self._pending_search.clear()
         if self._search_job is None:
             return
         self._cancel(self._search_job)

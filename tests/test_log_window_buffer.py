@@ -118,6 +118,17 @@ class DisplayWindowTests(unittest.TestCase):
         self.assertEqual(fold_long_log_text('中文 short'), ('中文 short', 8, False))
         self.assertEqual(MAX_DISPLAY_BYTES, 128 * 1024)
 
+    def test_paused_page_can_return_to_latest_after_complete_eviction(self):
+        self.store = LogStore(max_entries=2, on_evict=self.evicted.append)
+        self.add(2)
+        self.window.pause_follow()
+        self.add(3, 'new')
+        self.assertEqual(self.window.ids, [])
+        self.assertEqual(self.window.pending, 2)
+        self.assertEqual(self.window.search('new'), [(4, 0), (5, 0)])
+        self.window.show_latest()
+        self.assertEqual(self.window.ids, [4, 5])
+
 
 if __name__ == '__main__':
     unittest.main()
