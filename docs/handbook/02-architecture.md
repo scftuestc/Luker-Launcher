@@ -33,7 +33,8 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **进程启停**
 
 - `ProcessCoordinator` 创建/复用管理器；运行中不热切换。启停/重启在后台线程。
-- `LukerProcessManager` 使用 `node server.js`；PWA 加 `--browserLaunchEnabled false`，进程加入 Job Object。
+- `LukerProcessManager` 直接运行 `node --require <shutdown.cjs> server.js`，PWA 加 `--browserLaunchEnabled false`。预加载文件由启动器提供，服务目录和应用参数保持原样。
+- 停止、重启、更新停服和退出均通过关闭专用 stdin 触发服务自己的 `SIGINT` 清理。等待上限 5 秒，超时则强制回收。非零退出或强制回收会记录警告并中止本次自动重启和更新。
 - 每次启动独占一个启用 `KILL_ON_JOB_CLOSE` 的 Job。监视线程等待主进程退出后关闭句柄，回收仍持有管道的后代。加入 Job 失败时，停止前用 psutil 记录后代身份，停止后核对回收结果。
 - 读线程持续排空日志并独占 stdout 的关闭。停止时限时等待监视线程和读线程，未确认回收时保留引用并取消重启。
 

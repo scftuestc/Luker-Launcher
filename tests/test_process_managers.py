@@ -1,3 +1,4 @@
+import shutil
 import socket
 import subprocess
 import sys
@@ -24,13 +25,23 @@ class ProcessManagerTests(unittest.TestCase):
 
     def test_luker_command_allows_browser_launch(self):
         manager = LukerProcessManager(str(self.luker_dir), let_luker_open_browser=True)
-        self.assertEqual(manager._build_command(), ["node", "server.js"])
+        self.assertEqual(
+            manager._build_command(),
+            ["node", "--require", str(managers.SHUTDOWN_HOOK), "server.js"],
+        )
 
     def test_luker_command_disables_browser_launch(self):
         manager = LukerProcessManager(str(self.luker_dir), let_luker_open_browser=False)
         self.assertEqual(
             manager._build_command(),
-            ["node", "server.js", "--browserLaunchEnabled", "false"],
+            [
+                "node",
+                "--require",
+                str(managers.SHUTDOWN_HOOK),
+                "server.js",
+                "--browserLaunchEnabled",
+                "false",
+            ],
         )
 
     def test_luker_requires_server_js(self):
@@ -176,6 +187,94 @@ class ProcessManagerTests(unittest.TestCase):
         self.assertIsNone(manager.process)
         self.assertFalse(manager.is_running)
         self.assertTrue(any("启动失败" in line for line in logs))
+
+
+@unittest.skipUnless(shutil.which("node"), "需要本机 Node 运行假服务")
+class NodeShutdownTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="launcher node ")
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.manager = LukerProcessManager(temp.name, let_luker_open_browser=False)
+        self.addCleanup(self.manager.stop)
+        self.logs = []
+        self.ready = Event()
+
+        def record(line):
+            self.logs.append(line)
+            if line == "ready":
+                self.ready.set()
+
+        self.manager.add_log_callback(record)
+
+    def launch(self, source, *, wait=True):
+        (self.root / "server.js").write_text(source, encoding="utf-8")
+        self.assertTrue(self.manager.start(), self.logs)
+        if wait:
+            self.assertTrue(self.ready.wait(5), self.logs)
+        return self.manager.process
+
+    def test_stop_waits_for_async_flush_and_drains_output(self):
+        process = self.launch("""
+            const fs = require('node:fs');
+            process.on('SIGINT', async () => {
+                await new Promise(resolve => setTimeout(resolve, 50));
+                fs.writeFileSync('flushed', process.argv.slice(2).join(' '));
+                const output = 'x'.repeat(256 * 1024) + '\\nflushed\\n';
+                process.stdout.write(output, () => process.exit());
+            });
+            setInterval(() => {}, 1000);
+            console.log('ready');
+        """)
+        self.assertTrue(self.manager.stop(), self.logs[-1])
+        self.assertEqual(process.returncode, 0)
+        self.assertEqual((self.root / "flushed").read_text(), "--browserLaunchEnabled false")
+        self.assertIn("flushed", self.logs)
+        self.assertTrue(process.stdout.closed)
+
+    def test_early_stop_is_delivered_when_handler_is_installed(self):
+        self.launch(
+            """
+            setTimeout(() => {
+                process.on('SIGINT', () => {
+                    require('node:fs').writeFileSync('early', 'ok');
+                    process.exit();
+                });
+                setInterval(() => {}, 1000);
+            }, 100);
+        """,
+            wait=False,
+        )
+        self.assertTrue(self.manager.stop(), self.logs)
+        self.assertTrue((self.root / "early").exists())
+
+    def test_pipe_does_not_keep_server_alive(self):
+        process = self.launch("process.on('SIGINT', () => {});", wait=False)
+        self.assertEqual(process.wait(timeout=5), 0)
+        self.assertTrue(self.manager.stop())
+
+    def test_nonzero_exit_does_not_authorize_restart(self):
+        process = self.launch("""
+            process.on('SIGINT', () => process.exit(1));
+            setInterval(() => {}, 1000);
+            console.log('ready');
+        """)
+        self.assertFalse(self.manager.restart())
+        self.assertEqual(process.returncode, 1)
+        self.assertIsNone(self.manager.process)
+        self.assertTrue(any("退出码为 1" in line for line in self.logs))
+
+    def test_unresponsive_service_is_forced_down_and_reported(self):
+        process = self.launch("""
+            process.on('SIGINT', () => {});
+            setInterval(() => {}, 1000);
+            console.log('ready');
+        """)
+        with patch.object(managers, "GRACEFUL_TIMEOUT", 0.15):
+            self.assertFalse(self.manager.stop())
+        self.assertIsNotNone(process.poll())
+        self.assertIsNone(self.manager.process)
+        self.assertTrue(any("强制结束" in line for line in self.logs))
 
 
 if __name__ == "__main__":

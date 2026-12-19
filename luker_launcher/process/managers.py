@@ -10,7 +10,11 @@ from threading import RLock, Thread, current_thread
 
 import psutil
 
+from luker_launcher.paths import resource_path
 from luker_launcher.process.job import assign_to_job
+
+GRACEFUL_TIMEOUT = 5
+SHUTDOWN_HOOK = resource_path("luker_launcher/process/shutdown.cjs")
 
 # 单次读取上限，避免子进程输出超长行时无限占用内存
 MAX_LOG_CHUNK = 64 * 1024
@@ -165,6 +169,27 @@ class _ProcessManagerBase:
             self._children = set(alive)
         return not self._children
 
+    def _stop_parent(self, process: subprocess.Popen[str]) -> bool:
+        """常规停止通过 EOF 触发服务清理。启动中途失败、尚无读线程时直接回收。"""
+        pipe = process.stdin if self._log_thread is not None else None
+        if pipe is not None:
+            try:
+                pipe.close()
+                code = process.wait(timeout=GRACEFUL_TIMEOUT)
+                if code:
+                    self._emit_log(f"[警告] {self.name} 退出码为 {code}，请检查清理日志")
+                return code == 0
+            except subprocess.TimeoutExpired:
+                self._emit_log(f"[警告] {self.name} 正常退出超时，将强制结束进程")
+            except OSError as error:
+                self._emit_log(f"[警告] 请求正常退出失败，将强制结束进程: {error}")
+            if self._job_thread is None:
+                self._snapshot_children(process.pid)  # 补查等待期间新建的后代
+
+        process.kill()
+        process.wait(timeout=3)
+        return pipe is None
+
     def _finish_stop(self, process: subprocess.Popen[str]) -> bool:
         if process.stdin is not None:
             with contextlib.suppress(OSError):
@@ -192,17 +217,20 @@ class _ProcessManagerBase:
                 return True
             try:
                 tree_ok = True
+                cleanup_ok = True
                 if process.poll() is None:
                     self._emit_log(f"[信息] 正在停止 {self.name} 进程 (PID: {process.pid})...")
                     if self._job_thread is None:
                         tree_ok = self._snapshot_children(process.pid)
-                    process.kill()
-                    process.wait(timeout=3)
+                    cleanup_ok = self._stop_parent(process)
 
                 if not self._reap_children() or not tree_ok:
                     self._emit_log(f"[警告] 无法确认 {self.name} 子进程已全部退出")
                     return False
                 if not self._finish_stop(process):
+                    return False
+                if not cleanup_ok:
+                    self._emit_log(f"[警告] {self.name} 已停止，未确认正常清理")
                     return False
                 self._emit_log(f"[信息] {self.name} 已停止")
                 return True
@@ -260,9 +288,8 @@ class LukerProcessManager(_ProcessManagerBase):
             return False
 
     def _build_command(self) -> Sequence[str]:
-        # 直接使用 node server.js，而不是通过 Start.bat，
-        # 这样可以传递 --browserLaunchEnabled 参数来控制是否自动打开浏览器
-        cmd = ["node", "server.js"]
+        # 预加载参数置于入口之前，保持服务端 argv 和浏览器选项不变。
+        cmd = ["node", "--require", str(SHUTDOWN_HOOK), "server.js"]
         if not self.let_luker_open_browser:
             cmd.extend(["--browserLaunchEnabled", "false"])
         return cmd

@@ -44,6 +44,7 @@ class PackagingTests(unittest.TestCase):
         datas = ast.literal_eval(datas_nodes[0].value)
         for source, target in (
             ("icon.ico", "."),
+            ("luker_launcher/process/shutdown.cjs", "luker_launcher/process"),
             ("luker_launcher/assets/deepseek/card.png", "luker_launcher/assets/deepseek"),
             ("luker_launcher/assets/deepseek/character.png", "luker_launcher/assets/deepseek"),
             ("luker_launcher/assets/deepseek/icon.png", "luker_launcher/assets/deepseek"),

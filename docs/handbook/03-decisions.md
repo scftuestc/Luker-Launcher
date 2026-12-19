@@ -27,6 +27,7 @@
 | <a id="adr-14"></a>ADR-14 | 主题颜色与元数据分离 | 渐变只处理颜色，避免把 name/icon 当颜色 | 不要整个 `PRESET_THEMES` 传给渐变 | `theme.py` / `get_theme_colors()` |
 | <a id="adr-15"></a>ADR-15 | 版本/打包一起验证，发布需确认 | 发布前必须同步 `APP_VERSION` 与 `version_info.txt` 并验证构建；未确认不得 bump、构建或打标签 | 不要未经确认 bump/构建/打标签 | `config.APP_VERSION` |
 | <a id="adr-16"></a>ADR-16 | Material 采用海拔设计语言：浅色不透明主题用 Pillow 双层阴影，深色/毛玻璃主题用表面色阶；4 套主题、窗口尺寸与原地换色不变 | CTk 无 `box-shadow`；Pillow 已在依赖内；阴影层不能与整窗透明/毛玻璃混用；主题切换只换颜色，不能换几何 | 不要给深色/毛玻璃主题叠加黑色阴影；不要把 Material 做成第 5 套独立组件语言；不要新增 FAB 或打包 Roboto | `ui/elevation.py`、`ui/tokens.py`、`theme.theme_elevation_mode()` |
+| <a id="adr-17"></a>ADR-17 | Windows 隐藏启动时用私有 stdin 的 EOF 通知服务正常退出，超时由进程管理器与独立 Job 回收 | Luker 和 SillyTavern 的异步清理监听 `SIGINT`，直接终止进程会跳过清理 | 不修改服务源码、添加监听端口或向共享控制台广播信号 | `process/shutdown.cjs`、`process/managers.py`、`process/job.py` |
 
 **补充说明**：
 
@@ -34,7 +35,7 @@
 - ADR-10 的“修复成本高”是根据回滚结果 `[推断]`；事实是悬停放大已回滚。
 - ADR-16 部分取代 `02-architecture.md` 中“不为阴影引入整窗透明或图片重绘”的旧约束：允许在不透明浅色主题上绘制卡片阴影图，仍禁止整窗透明。
 
-> 新 ADR 追加到表末；下一条 `ADR-17`。模板：`| ADR-17 | 决策 | 原因/后果 | 不要做 | 证据 |`；被取代时新增 ADR 并写“取代 ADR-xx”。
+> 新 ADR 追加到表末；下一条 `ADR-18`。模板：`| ADR-18 | 决策 | 原因/后果 | 不要做 | 证据 |`；被取代时新增 ADR 并写“取代 ADR-xx”。
 
 ---
 
