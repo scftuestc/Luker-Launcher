@@ -16,8 +16,10 @@ from luker_launcher.services.version import (
     UpdateResult,
     UpdateTarget,
     VersionCheck,
+    VersionError,
     apply_luker_update,
     check_luker_versions,
+    prepare_luker_update,
     read_local_version,
     same_path,
 )
@@ -97,6 +99,7 @@ class UpdateCoordinator:
             str(manager.luker_path) if manager is not None and manager.is_running else None
         )
         self.checking = True
+        self.version_check_cache = None
         self.version_check_seq += 1
         seq = self.version_check_seq
         self.log("[启动器] 正在检查 Luker 版本...")
@@ -136,8 +139,9 @@ class UpdateCoordinator:
         current_path = self.config.luker_path
         if not current_path or not same_path(result.repo_path, current_path):
             return
-        if result.release is not None or result.commit is not None:
-            self.version_check_cache = result
+        self.version_check_cache = (
+            result if not result.error and (result.release or result.commit) else None
+        )
         window = self.settings_provider()
         if window is not None and window.is_alive():
             window.set_version_check(result)
@@ -234,9 +238,11 @@ class UpdateCoordinator:
 
         active_manager = manager
         was_running = manager.is_running
+        checked = self.current_check()
         self.updating = True
         self.version_check_cache = None
         self.version_check_seq += 1
+        seq = self.version_check_seq
 
         def worker() -> None:
             try:
@@ -245,30 +251,12 @@ class UpdateCoordinator:
                     UpdateProgress("checking", "正在检查更新条件...", "info", True),
                 )
                 local = self.read_local(str(active_manager.luker_path))
-                if local.error:
-                    message = local.error
-                    self.log(f"[错误] {message}")
-                    self.post_update_progress(
-                        window,
-                        UpdateProgress("error", message, "error", False),
-                    )
-                    return
-                if not local.npm_available:
-                    message = "未找到 npm，无法安装依赖"
-                    self.log(f"[错误] {message}")
-                    self.post_update_progress(
-                        window,
-                        UpdateProgress("error", message, "error", False),
-                    )
-                    return
-                if local.dirty:
-                    message = "检测到未提交的修改，已取消更新"
-                    self.log(f"[警告] {message}")
-                    self.post_update_progress(
-                        window,
-                        UpdateProgress("error", message, "warning", False),
-                    )
-                    return
+                self.post_update_progress(
+                    window, UpdateProgress("fetching", "正在核对远程版本...", "info", True)
+                )
+                plan = prepare_luker_update(local, checked, target)
+                if seq != self.version_check_seq:
+                    raise VersionError("Luker 路径已更改，请重新检查更新")
 
                 if was_running:
                     self.log("[启动器] 正在停止 Luker 以更新版本...")
@@ -293,11 +281,9 @@ class UpdateCoordinator:
                     )
                     self.log(f"[启动器] {message}")
 
-                result = self.apply_update(
-                    str(active_manager.luker_path),
-                    target,
-                    on_stage=on_stage,
-                )
+                if seq != self.version_check_seq:
+                    raise VersionError("Luker 路径已更改，已取消更新，请手动检查运行状态")
+                result = self.apply_update(plan, on_stage=on_stage)
 
                 if result.success:
                     if not was_running:
@@ -360,6 +346,11 @@ class UpdateCoordinator:
                 self.post_update_progress(
                     window,
                     UpdateProgress("error", result.message, "error", False),
+                )
+            except VersionError as error:
+                self.log(f"[错误] {error}")
+                self.post_update_progress(
+                    window, UpdateProgress("error", str(error), "error", False)
                 )
             except Exception as error:
                 logger.exception("更新 Luker 失败")

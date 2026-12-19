@@ -121,6 +121,14 @@ class UpdateTarget:
 
 
 @dataclass(frozen=True)
+class UpdatePlan:
+    """用户确认的目标和停服前复核过的工作区基线。"""
+
+    original: LocalVersion
+    target: UpdateTarget
+
+
+@dataclass(frozen=True)
 class UpdateProgress:
     stage: str
     message: str
@@ -776,15 +784,73 @@ def _rollback(repo: Path, original: LocalVersion, target_sha: str) -> None:
     _verify_checkout(repo, original.head, original.branch)
 
 
+def _verify_remote_target(repo: Path, target: UpdateTarget) -> None:
+    # 只抓取确定的远端引用，避免把已删除的本地残留标签或旧对象当成更新目标。
+    name = target.tag if target.kind == "release" else target.branch
+    if not name:
+        raise VersionError("缺少目标标签或分支，请重新检查更新")
+    ref = f"refs/tags/{name}" if target.kind == "release" else f"refs/heads/{name}"
+    _git_output(repo, "check-ref-format", ref)
+    _git_output(repo, "fetch", "--no-tags", "origin", ref, timeout=GIT_FETCH_TIMEOUT, network=True)
+    if _git_output(repo, "rev-parse", "--verify", "FETCH_HEAD^{commit}") != target.sha:
+        raise VersionError("远端目标已变化，请重新检查更新")
+
+
+def prepare_luker_update(
+    local: LocalVersion, check: VersionCheck | None, target: UpdateTarget
+) -> UpdatePlan:
+    """停服前验证缓存、目标引用和升级方向。只允许已明确提示的发行版降级。"""
+    if not is_valid_commit_sha(target.sha):
+        raise VersionError("更新目标提交号格式无效")
+    if local.error:
+        raise VersionError(local.error)
+    if not local.is_git_repo or not local.git_available:
+        raise VersionError("当前 Luker 目录无法使用 Git")
+    if not local.npm_available:
+        raise VersionError("未找到 npm，无法安装依赖")
+    if local.dirty:
+        raise VersionError("检测到未提交的修改，已取消更新")
+
+    stale = "版本或更新目标已变化，请重新检查更新"
+    if (
+        check is None
+        or check.error
+        or not same_path(check.repo_path, local.repo_path)
+        or (check.local.head, check.local.branch) != (local.head, local.branch)
+    ):
+        raise VersionError(stale)
+    selected = check.release if target.kind == "release" else check.commit
+    if (
+        selected is None
+        or not selected.actionable
+        or selected.kind != target.kind
+        or selected.commit.sha != target.sha
+        or selected.tag != target.tag
+        or selected.branch != target.branch
+    ):
+        raise VersionError(stale)
+
+    repo = Path(local.repo_path)
+    _verify_remote_target(repo, target)
+    if local.head == target.sha:
+        raise VersionError(stale)
+    downgrade = target.kind == "release" and selected.downgrade
+    before, after = (target.sha, local.head) if downgrade else (local.head, target.sha)
+    if not _is_ancestor(repo, before, after):
+        raise VersionError(stale)
+    _verify_checkout(repo, local.head, local.branch)
+    return UpdatePlan(local, target)
+
+
 def apply_luker_update(
-    repo_path: str,
-    target: UpdateTarget,
+    plan: UpdatePlan,
     on_stage: Callable[[str, str], None] | None = None,
 ) -> UpdateResult:
-    """切换 Luker 到指定提交并安装依赖；失败时尝试回滚代码。"""
-    # 提交号会直接传给 git，必须是完整哈希，避免被当作选项参数
+    """停服后只执行已准备的固定提交，不再联网选择版本。"""
+    local, target = plan.original, plan.target
+    repo = Path(local.repo_path)
     if not is_valid_commit_sha(target.sha):
-        return UpdateResult(False, False, "更新目标提交号格式无效")
+        return UpdateResult(False, False, "更新目标提交号格式无效", manual_recovery=True)
 
     def stage(name: str, message: str) -> None:
         if on_stage is not None:
@@ -792,34 +858,6 @@ def apply_luker_update(
                 on_stage(name, message)
             except Exception:
                 logger.debug("版本更新阶段回调失败", exc_info=True)
-
-    local = read_local_version(repo_path)
-    if local.error:
-        return UpdateResult(False, False, local.error)
-    if not local.is_git_repo:
-        return UpdateResult(False, False, "当前 Luker 目录不是 Git 仓库")
-    if not local.git_available:
-        return UpdateResult(False, False, "未找到 Git，请先安装 Git")
-    if not local.npm_available:
-        return UpdateResult(False, False, "未找到 npm，无法安装依赖")
-    if local.dirty:
-        return UpdateResult(False, False, "检测到未提交的修改，已取消更新")
-
-    repo = Path(repo_path)
-    try:
-        stage("fetching", "正在获取远程版本...")
-        _git_output(
-            repo,
-            "fetch",
-            "--tags",
-            "--prune",
-            "origin",
-            timeout=GIT_FETCH_TIMEOUT,
-            network=True,
-        )
-        _git_output(repo, "cat-file", "-e", f"{target.sha}^{{commit}}")
-    except VersionError as error:
-        return UpdateResult(False, False, str(error))
 
     stage("switching", f"正在切换到 {target.label}...")
     try:

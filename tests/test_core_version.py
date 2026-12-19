@@ -599,7 +599,9 @@ class ApplyUpdateTests(unittest.TestCase):
         self.calls = []
         self.stages = []
         self.npm = self.enterContext(patch.object(version, "_run_npm"))
-        self.enterContext(patch.object(version, "read_local_version", return_value=local_version()))
+        self.original = local_version()
+        self.remote_sha = self.TARGET.sha
+        self.ancestor = self.enterContext(patch.object(version, "_is_ancestor", return_value=True))
         self.enterContext(patch.object(version, "_git_output", side_effect=self.git))
 
     def git(self, _repo, *args, **_kwargs):
@@ -614,11 +616,26 @@ class ApplyUpdateTests(unittest.TestCase):
             self.head, self.branch = self.old_branch_tip, args[-1]
         if args == ("rev-parse", "--verify", "refs/heads/release"):
             return self.old_branch_tip
+        if args == ("rev-parse", "--verify", "FETCH_HEAD^{commit}"):
+            return self.remote_sha
         return ""
+
+    def prepare(self, target=None, *, downgrade=False, actionable=True):
+        remote = remote_versions()
+        release = version._release_target(
+            self.original, remote, "ahead" if downgrade else "behind", 1, 1, None
+        )
+        check = version.VersionCheck(
+            self.original.repo_path,
+            self.original,
+            replace(release, actionable=actionable),
+            version._commit_target(self.original, remote, "behind", 0, 1, None),
+        )
+        return version.prepare_luker_update(self.original, check, target or self.TARGET)
 
     def apply(self):
         return version.apply_luker_update(
-            "C:/Luker", self.TARGET, on_stage=lambda stage, _message: self.stages.append(stage)
+            self.prepare(), on_stage=lambda stage, _message: self.stages.append(stage)
         )
 
     def test_successful_update(self):
@@ -628,9 +645,9 @@ class ApplyUpdateTests(unittest.TestCase):
         self.assertIn(
             ("checkout", "--no-overwrite-ignore", "--detach", self.TARGET.sha), self.calls
         )
-        self.assertIn(("fetch", "--tags", "--prune", "origin"), self.calls)
+        self.assertIn(("fetch", "--no-tags", "origin", "refs/tags/v2.8.0"), self.calls)
         self.npm.assert_called_once()
-        self.assertEqual(self.stages, ["fetching", "switching", "installing", "done"])
+        self.assertEqual(self.stages, ["switching", "installing", "done"])
 
     def test_checkout_rejection_leaves_original_alone(self):
         def reject(repo, *args, **kwargs):
@@ -667,14 +684,16 @@ class ApplyUpdateTests(unittest.TestCase):
                 self.dirty = True
             return self.git(repo, *args, **kwargs)
 
-        with patch.object(version, "_git_output", side_effect=edit):
-            result = self.apply()
-        self.assertTrue(result.manual_recovery)
+        with (
+            patch.object(version, "_git_output", side_effect=edit),
+            self.assertRaisesRegex(VersionError, "未提交"),
+        ):
+            self.apply()
         self.assertFalse(any(call[0] == "checkout" for call in self.calls))
         self.npm.assert_not_called()
 
     def test_fetch_or_missing_commit_does_not_rollback_or_install(self):
-        for command in ("fetch", "cat-file"):
+        for command in ("fetch", "rev-parse"):
             with self.subTest(command=command):
 
                 def fail(repo, *args, _command=command, **kwargs):
@@ -682,10 +701,11 @@ class ApplyUpdateTests(unittest.TestCase):
                         raise VersionError("target unavailable")
                     return self.git(repo, *args, **kwargs)
 
-                with patch.object(version, "_git_output", side_effect=fail):
-                    result = self.apply()
-                self.assertFalse(result.success)
-                self.assertFalse(result.code_changed)
+                with (
+                    patch.object(version, "_git_output", side_effect=fail),
+                    self.assertRaisesRegex(VersionError, "target unavailable"),
+                ):
+                    self.apply()
                 self.assertFalse(
                     any(call[0] in ("checkout", "switch", "reset") for call in self.calls)
                 )
@@ -706,8 +726,8 @@ class ApplyUpdateTests(unittest.TestCase):
     def test_detached_head_restored_without_moving_a_branch(self):
         self.branch = "(detached)"
         self.npm.side_effect = [VersionError("npm failed"), None]
-        with patch.object(version, "read_local_version", return_value=local_version(branch="HEAD")):
-            result = self.apply()
+        self.original = local_version(branch="HEAD")
+        result = self.apply()
         self.assertTrue(result.rolled_back)
         self.assertEqual((self.head, self.branch), (self.OLD_HEAD, "(detached)"))
         self.assertFalse(any(call[0] in ("reset", "switch") for call in self.calls))
@@ -752,50 +772,60 @@ class ApplyUpdateTests(unittest.TestCase):
         self.npm.assert_called_once()
 
     def test_invalid_target_sha_is_rejected_before_git(self):
-        target = replace(self.TARGET, sha="--upload-pack=evil")
-
-        with (
-            patch.object(version, "read_local_version") as local,
-            patch.object(version, "_git_output") as git,
-        ):
-            result = version.apply_luker_update("C:/Luker", target)
-
-        self.assertFalse(result.success)
-        self.assertFalse(result.rolled_back)
-        self.assertIn("提交号", result.message)
-        local.assert_not_called()
-        git.assert_not_called()
+        with self.assertRaisesRegex(VersionError, "提交号"):
+            self.prepare(replace(self.TARGET, sha="--upload-pack=evil"))
+        self.assertEqual(self.calls, [])
 
     def test_dirty_worktree_is_rejected_before_git(self):
-        with (
-            patch.object(
-                version,
-                "read_local_version",
-                return_value=local_version(dirty=True),
-            ),
-            patch.object(version, "_git_output") as git,
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
-
-        self.assertFalse(result.success)
-        self.assertFalse(result.rolled_back)
-        self.assertIn("未提交", result.message)
-        git.assert_not_called()
+        self.original = local_version(dirty=True)
+        with self.assertRaisesRegex(VersionError, "未提交"):
+            self.prepare()
+        self.assertEqual(self.calls, [])
 
     def test_missing_npm_is_rejected_before_git(self):
-        with (
-            patch.object(
-                version,
-                "read_local_version",
-                return_value=local_version(npm_available=False),
-            ),
-            patch.object(version, "_git_output") as git,
-        ):
-            result = version.apply_luker_update("C:/Luker", self.TARGET)
+        self.original = local_version(npm_available=False)
+        with self.assertRaisesRegex(VersionError, "npm"):
+            self.prepare()
+        self.assertEqual(self.calls, [])
 
-        self.assertFalse(result.success)
-        self.assertIn("npm", result.message)
-        git.assert_not_called()
+    def test_stale_or_disabled_choice_is_rejected(self):
+        for target in (replace(self.TARGET, tag="other"), replace(self.TARGET, sha="c" * 40)):
+            with self.subTest(target=target), self.assertRaisesRegex(VersionError, "重新检查"):
+                self.prepare(target)
+        with self.assertRaisesRegex(VersionError, "重新检查"):
+            self.prepare(actionable=False)
+        self.assertEqual(self.calls, [])
+
+    def test_moved_release_tag_is_rejected_even_if_old_object_exists(self):
+        self.remote_sha = "c" * 40
+        with self.assertRaisesRegex(VersionError, "远端目标已变化"):
+            self.apply()
+        self.assertFalse(any(call[0] == "checkout" for call in self.calls))
+
+    def test_commit_channel_ref_and_direction_must_match(self):
+        target = UpdateTarget("commit", "tip", "c" * 40, branch="release")
+        self.remote_sha = target.sha
+        self.ancestor.return_value = False
+        with self.assertRaisesRegex(VersionError, "重新检查"):
+            self.prepare(target)
+        self.assertIn(("fetch", "--no-tags", "origin", "refs/heads/release"), self.calls)
+        self.ancestor.assert_called_once_with(
+            Path(self.original.repo_path), self.OLD_HEAD, target.sha
+        )
+
+    def test_explicit_release_downgrade_verifies_reverse_ancestry(self):
+        self.prepare(downgrade=True)
+        self.ancestor.assert_called_once_with(
+            Path(self.original.repo_path), self.TARGET.sha, self.OLD_HEAD
+        )
+
+    def test_post_stop_branch_change_cancels_before_checkout(self):
+        plan = self.prepare()
+        self.branch = "other"
+        result = version.apply_luker_update(plan)
+        self.assertTrue(result.manual_recovery)
+        self.assertFalse(any(call[0] == "checkout" for call in self.calls))
+        self.npm.assert_not_called()
 
 
 class FakeNpmProcess:

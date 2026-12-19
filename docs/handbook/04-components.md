@@ -37,7 +37,7 @@
 | 子进程兜底 / 单实例 | `process/job.py` / `single_instance.py` | `KILL_ON_JOB_CLOSE`；单实例创建失败放行 |
 | 就绪探测 | `services/readiness.py` | 2 次成功才 READY |
 | PWA / APPX | `services/browser.py` | 复用校验和回退顺序 |
-| 版本读取 / 检查 / 更新 | `services/version.py` | 本地读取无网络；更新固定 SHA、可回滚 |
+| 版本读取 / 检查 / 更新 | `services/version.py` | 本地读取无网络；停服前 `prepare_luker_update()` 复核目标，停服后 `apply_luker_update()` 按计划切换 |
 | 路径比较 | `services/version.py` / `same_path()` | 统一大小写/分隔符 |
 
 ## 4.3 UI 与托盘

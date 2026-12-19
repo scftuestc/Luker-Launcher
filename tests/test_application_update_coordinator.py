@@ -1,8 +1,10 @@
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.update_coordinator import UpdateCoordinator
+from luker_launcher.services import version
 from luker_launcher.services.version import (
     CommitInfo,
     LocalVersion,
@@ -364,6 +366,9 @@ class UpdateCoordinatorTests(unittest.TestCase):
 
     def test_error_without_targets_is_not_cached(self):
         coordinator = self.make_coordinator()
+        coordinator.version_check_cache = VersionCheck(
+            "C:/Luker", local_version(), *remote_targets()
+        )
         result = VersionCheck(
             repo_path="C:/Luker",
             local=local_version(),
@@ -377,6 +382,14 @@ class UpdateCoordinatorTests(unittest.TestCase):
 
         self.assertIsNone(coordinator.version_check_cache)
         self.assertIs(self.window.check, result)
+
+    def test_new_request_invalidates_cached_choices_immediately(self):
+        coordinator = self.make_coordinator()
+        coordinator.version_check_cache = VersionCheck(
+            "C:/Luker", local_version(), *remote_targets()
+        )
+        self.assertTrue(coordinator.request_check())
+        self.assertIsNone(coordinator.current_check())
 
     def test_closed_window_still_caches_result(self):
         coordinator = self.make_coordinator()
@@ -520,8 +533,8 @@ class UpdateExecutionTests(unittest.TestCase):
             self.reads.append(path)
             return self.local
 
-        def apply_update(path, target, on_stage=None):
-            self.applies.append((path, target))
+        def apply_update(plan, on_stage=None):
+            self.applies.append((str(Path(plan.original.repo_path)), plan.target))
             if on_stage is not None:
                 on_stage("installing", "installing")
             return self.result
@@ -538,6 +551,12 @@ class UpdateExecutionTests(unittest.TestCase):
             read_local=read_local,
             apply_update=apply_update,
         )
+        self.coordinator.version_check_cache = VersionCheck(
+            "C:/Luker", local_version(), *remote_targets()
+        )
+        self.remote = self.enterContext(patch.object(version, "_verify_remote_target"))
+        self.enterContext(patch.object(version, "_is_ancestor", return_value=True))
+        self.enterContext(patch.object(version, "_verify_checkout"))
         return self.coordinator
 
     def run_worker(self) -> None:
@@ -562,6 +581,43 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertTrue(any("Luker 已重启" in line for line in self.logs))
         self.assertEqual(self.status.reset_calls, 1)
         self.assertEqual(self.poster.posted, [])
+
+    def test_cache_required_before_stopping(self):
+        coordinator = self.make_coordinator()
+        coordinator.version_check_cache = None
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, [])
+        self.assertEqual(self.applies, [])
+        self.remote.assert_not_called()
+        self.assertIn("重新检查", self.window.progress[-1].message)
+
+    def test_head_or_branch_change_invalidates_choice_before_stopping(self):
+        for local in (local_version(head="d" * 40), local_version(branch="other")):
+            with self.subTest(local=local):
+                coordinator = self.make_coordinator(local=local)
+                coordinator.apply_update_target(TARGET)
+                self.run_worker()
+                self.remote.assert_not_called()
+                self.assertEqual(self.manager.events, [])
+                self.assertEqual(self.applies, [])
+
+    def test_fetch_failure_leaves_original_process_running(self):
+        coordinator = self.make_coordinator()
+        self.remote.side_effect = version.VersionError("fetch failed")
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, [])
+        self.assertEqual(self.applies, [])
+        self.assertIn("fetch failed", self.window.progress[-1].message)
+
+    def test_path_change_during_fetch_cancels_before_stop(self):
+        coordinator = self.make_coordinator()
+        self.remote.side_effect = lambda *_: coordinator.path_changed()
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, [])
+        self.assertEqual(self.applies, [])
 
     def test_start_exception_after_update_reports_manual_start(self):
         coordinator = self.make_coordinator()
