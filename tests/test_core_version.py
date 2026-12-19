@@ -441,6 +441,24 @@ class ReadLocalVersionTests(unittest.TestCase):
 
 
 class CheckVersionsTests(unittest.TestCase):
+    def test_invalid_release_tag_only_blocks_release_channel(self):
+        for tag in ("latest", "v1.2.3-x.", "V1.2.3", "v1.2.3+build", "v2.0.0/other"):
+            with (
+                self.subTest(tag=tag),
+                patch.object(version, "read_local_version", return_value=local_version()),
+                patch.object(version, "_git_output", return_value=""),
+                patch.object(
+                    version,
+                    "_fetch_remote_versions",
+                    return_value=replace(remote_versions(), release_tag=tag),
+                ),
+                patch.object(version, "_relation", return_value=("behind", 0, 1)),
+            ):
+                check = version.check_luker_versions("C:/Luker")
+                self.assertFalse(check.release.actionable)
+                self.assertIn("标签格式", check.release.status)
+                self.assertTrue(check.commit.actionable)
+
     def test_missing_origin_head_uses_luker_fallback(self):
         with patch.object(version, "_git_output", side_effect=VersionError("missing")):
             self.assertEqual(version._default_branch(Path("repo")), "release")
@@ -655,6 +673,7 @@ class ApplyUpdateTests(unittest.TestCase):
         self.ensure_idle = Mock()
         self.original = local_version()
         self.remote_sha = self.TARGET.sha
+        self.tag_sha = self.TARGET.sha
         self.ancestor = self.enterContext(patch.object(version, "_is_ancestor", return_value=True))
         self.enterContext(patch.object(version, "_git_output", side_effect=self.git))
 
@@ -665,13 +684,16 @@ class ApplyUpdateTests(unittest.TestCase):
                 "\n1 .M tracked" if self.dirty else ""
             )
         if args[0] == "checkout":
-            self.head, self.branch = args[-1], "(detached)"
+            self.head = self.tag_sha if args[-1] == "refs/tags/v2.8.0" else args[-1]
+            self.branch = "(detached)"
         if args[0] == "switch":
             self.head, self.branch = self.old_branch_tip, args[-1]
         if args == ("rev-parse", "--verify", "refs/heads/release"):
             return self.old_branch_tip
         if args == ("rev-parse", "--verify", "FETCH_HEAD^{commit}"):
             return self.remote_sha
+        if args == ("rev-parse", "--verify", "refs/tags/v2.8.0^{commit}"):
+            return self.tag_sha
         return ""
 
     def prepare(self, target=None, *, downgrade=False, actionable=True):
@@ -705,7 +727,7 @@ class ApplyUpdateTests(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertFalse(result.rolled_back)
         self.assertIn(
-            ("checkout", "--no-overwrite-ignore", "--detach", self.TARGET.sha), self.calls
+            ("checkout", "--no-overwrite-ignore", "--detach", "refs/tags/v2.8.0"), self.calls
         )
         self.assertIn(("fetch", "--no-tags", "origin", "refs/tags/v2.8.0"), self.calls)
         self.npm.assert_called_once()
@@ -899,6 +921,40 @@ class ApplyUpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(VersionError, "远端目标已变化"):
             self.apply()
         self.assertFalse(any(call[0] == "checkout" for call in self.calls))
+
+    def test_local_tag_mismatch_blocks_before_stop(self):
+        self.tag_sha = "c" * 40
+        with self.assertRaisesRegex(VersionError, "本地标签"):
+            self.prepare()
+        self.assertFalse(any(call[0] in ("tag", "checkout") for call in self.calls))
+
+    def test_tag_rechecked_after_stop_before_checkout(self):
+        plan = self.prepare()
+        self.tag_sha = self.OLD_HEAD
+        result = version.apply_luker_update(plan, ensure_idle=self.ensure_idle)
+        self.assertTrue(result.manual_recovery)
+        self.assertIn("本地标签", result.message)
+        self.assertFalse(any(call[0] == "checkout" for call in self.calls))
+        self.npm.assert_not_called()
+
+    def test_moved_tag_during_install_blocks_success_and_restart(self):
+        def move_tag(*_args, **_kwargs):
+            self.tag_sha = self.OLD_HEAD
+
+        self.npm.side_effect = move_tag
+        result = self.apply()
+        self.assertFalse(result.success)
+        self.assertTrue(result.code_changed)
+        self.assertFalse(result.rolled_back)
+        self.assertIn("本地标签", result.message)
+        self.npm.assert_called_once()
+
+    def test_invalid_release_tag_rejected_before_fetch(self):
+        with self.assertRaisesRegex(VersionError, "标签格式"):
+            version._verify_remote_target(
+                Path(self.original.repo_path), replace(self.TARGET, tag="refs/heads/release")
+            )
+        self.assertEqual(self.calls, [])
 
     def test_commit_channel_ref_and_direction_must_match(self):
         target = UpdateTarget("commit", "tip", "c" * 40, branch="release")

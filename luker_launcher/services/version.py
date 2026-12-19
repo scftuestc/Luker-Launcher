@@ -26,6 +26,8 @@ LUKER_REPO = "funnycups/Luker"
 DEFAULT_BRANCH = "release"
 # 与 Luker src/util.js 的 gitManageable 判定一致。
 VERSION_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
+# 更新目标还需通过 updater.js 的校验，预发布标识中不能有空段。
+RELEASE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 API_ROOT = f"https://api.github.com/repos/{LUKER_REPO}"
 USER_AGENT = "Luker-Launcher"
 GITHUB_TIMEOUT = 8
@@ -535,6 +537,8 @@ def _release_target(
         base_actionable = False
 
     blockers = _blockers(local, remote.default_branch, git_error, relation)
+    if not RELEASE_TAG.fullmatch(tag):
+        blockers.append("发行版标签格式不受 Luker 支持")
     if branch_relation in ("ahead", "diverged", "unknown") and not git_error:
         blockers.append("当前提交未确认属于远端默认分支历史，已禁用发行版切换")
     if blockers:
@@ -830,16 +834,38 @@ def _rollback(
         _git_output(repo, "switch", "--no-overwrite-ignore", "--no-guess", original.branch)
 
 
+def _release_ref(target: UpdateTarget) -> str:
+    if not target.tag or not RELEASE_TAG.fullmatch(target.tag):
+        raise VersionError("发行版标签格式不受 Luker 支持，请重新检查更新")
+    return f"refs/tags/{target.tag}"
+
+
+def _verify_tag(repo: Path, target: UpdateTarget) -> str:
+    """解引用附注标签。禁止同名本地标签和已确认的远端提交不一致。"""
+    ref = _release_ref(target)
+    try:
+        commit = _git_output(repo, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    except VersionError as error:
+        raise VersionError(f"无法读取本地标签 {target.tag}，请重新检查更新") from error
+    if commit != target.sha:
+        raise VersionError(f"本地标签 {target.tag} 已变化，已保留现场，请重新检查更新")
+    return ref
+
+
 def _verify_remote_target(repo: Path, target: UpdateTarget) -> None:
     # 只抓取确定的远端引用，避免把已删除的本地残留标签或旧对象当成更新目标。
-    name = target.tag if target.kind == "release" else target.branch
-    if not name:
-        raise VersionError("缺少目标标签或分支，请重新检查更新")
-    ref = f"refs/tags/{name}" if target.kind == "release" else f"refs/heads/{name}"
+    if target.kind == "release":
+        ref = _release_ref(target)
+    elif target.branch:
+        ref = f"refs/heads/{target.branch}"
+    else:
+        raise VersionError("缺少目标分支，请重新检查更新")
     _git_output(repo, "check-ref-format", ref)
     _git_output(repo, "fetch", "--no-tags", "origin", ref, timeout=GIT_FETCH_TIMEOUT, network=True)
     if _git_output(repo, "rev-parse", "--verify", "FETCH_HEAD^{commit}") != target.sha:
         raise VersionError("远端目标已变化，请重新检查更新")
+    if target.kind == "release":
+        _verify_tag(repo, target)
 
 
 def prepare_luker_update(
@@ -922,10 +948,12 @@ def apply_luker_update(
             except Exception:
                 logger.debug("版本更新阶段回调失败", exc_info=True)
 
-    def install(head: str, branch: str) -> None:
+    def install(head: str, branch: str, *, restoring: bool = False) -> None:
         def verify() -> None:
             try:
                 _verify_checkout(repo, head, branch)
+                if not restoring and target.kind == "release":
+                    _verify_tag(repo, target)
                 ensure_idle()
             except VersionError as error:
                 # 外部实例或并发改动不能按普通安装失败处理，否则回滚还会写入。
@@ -939,11 +967,12 @@ def apply_luker_update(
     try:
         _verify_checkout(repo, local.head, local.branch)
         ensure_idle()
+        ref = _verify_tag(repo, target) if target.kind == "release" else target.sha
     except VersionError as error:
         return UpdateResult(False, False, str(error), manual_recovery=True)
 
     try:
-        _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", target.sha)
+        _git_output(repo, "checkout", "--no-overwrite-ignore", "--detach", ref)
     except VersionError as error:
         # checkout 拒绝切换时不应写回任何文件。部分切换或工作区有改动时禁止重启。
         try:
@@ -970,7 +999,7 @@ def apply_luker_update(
                 code_changed=True,
             )
         try:
-            install(local.head, local.branch)
+            install(local.head, local.branch, restoring=True)
         except VersionError as recovery_error:
             logger.exception("回滚后恢复 Luker 依赖失败")
             return UpdateResult(
