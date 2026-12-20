@@ -62,13 +62,14 @@ class LukerLauncher:
         )
         self._process.on_finished = self._status.update
         self._browser = BrowserCoordinator(
+            process=self._process,
             config=config,
             task_runner=self._task_runner,
             post_ui=self._ui,
             log=self._on_log,
             open_browser=open_in_browser,
             lifecycle=self._lifecycle,
-            is_running=lambda: self._running,
+            schedule=self._schedule_ui,
         )
         self._update = UpdateCoordinator(
             config=config,
@@ -130,6 +131,7 @@ class LukerLauncher:
         return self._ui.post(callback, coalesce_key)
 
     def _apply_luker_state(self, state: LukerState) -> None:
+        self._browser.on_state_change()
         window = self.log_window
         if window is not None:
             window.update_status(state)
@@ -247,7 +249,6 @@ class LukerLauncher:
             self._running = True
             tray_ready = self._start_tray()
             self._start_first_run(tray_ready)
-            self._schedule_auto_open_browser_if_needed()
 
             window = self.log_window
             if window is not None:
@@ -308,7 +309,7 @@ class LukerLauncher:
             return
 
         self._on_log("[启动器] 正在启动 Luker...")
-        self._process.start()
+        self._process.start(on_started=self._browser.schedule_auto_open_if_needed)
         if tray_ready:
             window.hide()
             self._on_log("[启动器] 已最小化到系统托盘，单击图标可显示日志窗口")
@@ -317,6 +318,3 @@ class LukerLauncher:
             window.set_tray_available(False)
             window.show()
             self._on_log("[错误] 托盘图标创建失败，日志窗口保持显示；关闭窗口会询问是否退出")
-
-    def _schedule_auto_open_browser_if_needed(self) -> None:
-        self._browser.schedule_auto_open_if_needed()

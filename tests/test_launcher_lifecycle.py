@@ -23,11 +23,12 @@ class LauncherShutdownTests(unittest.TestCase):
         app._process.stop_all = Mock()
         app._status.start = Mock()
         app._status.stop = Mock()
-        app._schedule_auto_open_browser_if_needed = Mock()
 
     def assert_shutdown(self):
         app = self.launcher
-        app._process.start.assert_called_once_with()
+        app._process.start.assert_called_once_with(
+            on_started=app._browser.schedule_auto_open_if_needed
+        )
         self.assertTrue(app._lifecycle.exiting)
         self.assertFalse(app._running)
         app._process.stop_all.assert_called_once_with()
@@ -49,7 +50,7 @@ class LauncherShutdownTests(unittest.TestCase):
         self.assert_shutdown()
 
     def test_startup_error_after_process_start_still_stops_process(self):
-        self.launcher._schedule_auto_open_browser_if_needed.side_effect = RuntimeError("startup")
+        self.launcher.log_window.hide.side_effect = RuntimeError("startup")
 
         with self.assertRaisesRegex(RuntimeError, "startup"):
             self.launcher.run()
@@ -145,10 +146,11 @@ class TrayFailureCloseTests(unittest.TestCase):
         logs: list[str] = []
         started: list[bool] = []
         launcher._on_log = logs.append
+        launcher._browser = Mock()
         launcher._process = type(
             "FakeProcess",
             (),
-            {"start": lambda self: started.append(True)},
+            {"start": lambda self, **kwargs: started.append(True)},
         )()
 
         class FakeWindow:

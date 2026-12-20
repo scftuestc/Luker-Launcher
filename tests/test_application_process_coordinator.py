@@ -284,6 +284,20 @@ class ProcessCoordinatorTests(unittest.TestCase):
         self.assertFalse(coordinator.busy)
         self.assertIn("finished", calls)
 
+    def test_initial_callback_requires_success_and_runs_after_busy_clears(self):
+        for success in (False, True):
+            with self.subTest(success=success):
+                coordinator, poster, runner, _, _ = self.make_coordinator(
+                    manager=FakeManager(start_result=success)
+                )
+                results = []
+                coordinator.start(on_started=lambda c=coordinator, out=results: out.append(c.busy))
+                runner.workers[0]()
+                self.assertEqual(results, [])
+                poster.run_controls()
+                self.assertEqual(results, [False] if success else [])
+                self.assertFalse(coordinator.busy)
+
     def test_start_rejected_while_busy_or_exiting(self):
         manager = FakeManager()
         coordinator, _, runner, _, calls = self.make_coordinator(manager=manager)

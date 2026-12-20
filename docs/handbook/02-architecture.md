@@ -25,7 +25,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 1. `bootstrap.entrypoint.main()` 配置日志、补报配置读取错误、设置 Per-Monitor DPI。
 2. 设置 CTk dark 主题并获取单实例；构造 `LukerLauncher`、`UiDispatcher`、`LifecycleState`、`TaskRunner` 和 Coordinator。
-3. `run()`：路径引导 → 日志窗口 → UI 泵 → 进程管理器 → 状态探测 → 托盘 → 首次启动 → PWA 自动打开 → `mainloop()`。
+3. `run()`：路径引导 → 日志窗口 → UI 泵 → 进程管理器 → 状态探测 → 托盘 → 排队首次启动 → `mainloop()`。首次启动成功后在主线程登记 PWA 自动打开。
 4. 主循环返回后由 `LifecycleCoordinator.shutdown()` 幂等清理。
 
 ## 2.3 关键流程
@@ -46,8 +46,9 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 **浏览器/PWA**
 
-- 自动打开仅 PWA 模式，后台最多等待 30 秒；手动打开取消待执行自动请求。
-- 顺序：配置/自动发现 APPX → Edge `--app-id` → Edge `--app` → 默认浏览器；APPX 名称先校验。
+- 首次启动成功且启用 PWA 时，浏览器等待该会话的 READY 通知，最多 30 秒。由主线程处理通知和超时，打开前复核会话与退出状态。浏览器不再发送独立 HTTP 探测。
+- 手动打开取消待执行的自动请求，使用运行会话的地址与 PWA 偏好。没有受管实例时，保留手动按配置访问已有服务的入口。
+- 顺序：配置/自动发现 APPX → Edge `--app-id` → Edge `--app` → 默认浏览器。APPX 名称先校验。已安装应用由系统或浏览器决定启动页，`--app` 和默认浏览器直接使用传入地址。
 
 **关闭/退出**
 

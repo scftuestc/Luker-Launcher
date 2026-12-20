@@ -13,6 +13,7 @@ class LauncherCompositionTests(unittest.TestCase):
         self.assertIs(launcher._process.lifecycle, launcher._lifecycle)
         self.assertIs(launcher._status.process, launcher._process)
         self.assertIs(launcher._browser.lifecycle, launcher._lifecycle)
+        self.assertIs(launcher._browser.process, launcher._process)
         self.assertIs(launcher._update.process, launcher._process)
         self.assertEqual(launcher._process.on_finished, launcher._status.update)
         self.assertIs(launcher._lifecycle_coordinator.process, launcher._process)

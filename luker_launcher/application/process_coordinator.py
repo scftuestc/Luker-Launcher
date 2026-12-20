@@ -112,8 +112,13 @@ class ProcessCoordinator:
         )
         return self._session
 
-    def start(self) -> None:
-        self.run_action(lambda manager: self.start_manager(manager) is not None)
+    def start(self, *, on_started: Callable[[], None] | None = None) -> None:
+        def started() -> None:
+            self.finish_action()
+            if on_started is not None and not self.lifecycle.exiting:
+                on_started()
+
+        self.run_action(lambda manager: self.start_manager(manager) is not None, on_success=started)
 
     def stop(self) -> None:
         self.run_action(lambda manager: manager.stop())

@@ -1,244 +1,203 @@
 import unittest
-import urllib.error
-from unittest.mock import MagicMock, patch
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
-from luker_launcher.application.browser_coordinator import BrowserCoordinator, is_server_ready
+from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
-
-
-class FakeConfig:
-    def __init__(self, *, use_pwa_mode: bool = True, port: int = 8000) -> None:
-        self.use_pwa_mode = use_pwa_mode
-        self.port = port
-
-    def get_server_url(self) -> str:
-        return f"http://127.0.0.1:{self.port}"
-
-
-class FakePoster:
-    def __init__(self, *, accept: bool = True) -> None:
-        self.accept = accept
-        self.posted: list[tuple[object, object]] = []
-        self.controls: list[object] = []
-
-    def post(self, callback, coalesce_key=None):
-        self.posted.append((callback, coalesce_key))
-        return self.accept
-
-    def post_control(self, callback):
-        self.controls.append(callback)
-        return self.accept
-
-
-class FakeRunner:
-    def __init__(self) -> None:
-        self.workers: list[object] = []
-        self.started = True
-
-    def run(self, func, *, name=None):
-        self.workers.append(func)
-        return self.started
-
-
-class FakeClock:
-    def __init__(self, values: list[float]) -> None:
-        self._values = iter(values)
-
-    def __call__(self) -> float:
-        return next(self._values)
-
-
-def make_coordinator(
-    *,
-    use_pwa_mode: bool = True,
-    accept: bool = True,
-    probe=None,
-    clock=None,
-    wait_timeout: float = 30,
-) -> tuple[BrowserCoordinator, FakePoster, FakeRunner, list[tuple[str, bool]], list[str]]:
-    config = FakeConfig(use_pwa_mode=use_pwa_mode)
-    poster = FakePoster(accept=accept)
-    runner = FakeRunner()
-    opens: list[tuple[str, bool]] = []
-    logs: list[str] = []
-    coordinator = BrowserCoordinator(
-        config=config,
-        task_runner=runner,
-        post_ui=poster,
-        log=logs.append,
-        open_browser=lambda url, prefer_pwa: opens.append((url, prefer_pwa)) or True,
-        lifecycle=LifecycleState(),
-        is_running=lambda: True,
-        probe=probe or (lambda _url: True),
-        clock=clock or (lambda: 0.0),
-        sleep=lambda _seconds: None,
-        wait_timeout=wait_timeout,
-    )
-    return coordinator, poster, runner, opens, logs
+from luker_launcher.services.runtime import RuntimeSession
 
 
 class BrowserCoordinatorTests(unittest.TestCase):
-    def test_manual_open_uses_config_url_and_pwa_preference(self):
-        coordinator, poster, runner, opens, _ = make_coordinator(use_pwa_mode=True)
+    def setUp(self):
+        self.session = RuntimeSession(1, Path('C:/Luker'), 123, 8000, True)
+        self.current = self.session
+        self.process = SimpleNamespace(current_session=lambda: self.current, busy=False)
+        self.config = Mock(use_pwa_mode=False)
+        self.config.get_server_url.return_value = "http://127.0.0.1:9000"
+        self.poster = Mock()
+        self.runner = Mock()
+        self.now = 0
+        self.opens = Mock()
+        self.logs = []
+        self.timers = []
+        self.browser = BrowserCoordinator(
+            process=self.process,
+            config=self.config,
+            task_runner=self.runner,
+            post_ui=self.poster,
+            log=self.logs.append,
+            open_browser=self.opens,
+            lifecycle=LifecycleState(),
+            schedule=lambda delay, callback: self.timers.append((delay, callback)),
+            clock=lambda: self.now,
+        )
 
-        coordinator.open()
+    def run_open(self):
+        self.assertTrue(self.browser.busy)
+        self.runner.run.call_args.args[0]()
+        self.poster.post_control.assert_called_once()
+        self.poster.post_control.call_args.args[0]()
+        self.assertFalse(self.browser.busy)
 
-        self.assertEqual(len(runner.workers), 1)
-        self.assertTrue(coordinator.busy)
-        runner.workers[0]()
+    def test_manual_open_uses_live_session_before_ready(self):
+        self.browser.open()
+        self.run_open()
+        self.opens.assert_called_once_with(self.session.url, prefer_pwa=True)
+        self.config.get_server_url.assert_not_called()
 
-        self.assertEqual(opens, [("http://127.0.0.1:8000", True)])
-        self.assertEqual(poster.posted, [])
-        self.assertEqual(len(poster.controls), 1)
-        poster.controls[0]()
-        self.assertFalse(coordinator.busy)
+    def test_manual_open_without_managed_session_keeps_configured_fallback(self):
+        self.current = None
+        self.browser.open()
+        self.config.get_server_url.return_value = "http://127.0.0.1:9999"
+        self.run_open()
+        self.opens.assert_called_once_with("http://127.0.0.1:9000", prefer_pwa=False)
 
     def test_manual_open_cancels_pending_auto(self):
-        coordinator, _, runner, opens, _ = make_coordinator()
-        coordinator.schedule_auto_open_if_needed()
+        self.browser.schedule_auto_open_if_needed()
+        self.assertTrue(self.browser.auto_pending)
+        self.browser.open()
+        self.run_open()
+        self.session.ready.set()
+        self.browser.on_state_change()
+        self.assertFalse(self.browser.auto_pending)
+        self.runner.run.assert_called_once()
+        self.assertEqual(self.logs, [])
 
-        self.assertTrue(coordinator.auto_pending)
-        coordinator.open()
+    def test_manual_open_before_initial_completion_prevents_second_open(self):
+        self.browser.open()
+        self.run_open()
+        self.session.ready.set()
+        self.browser.schedule_auto_open_if_needed()
+        self.runner.run.assert_called_once()
+        self.assertEqual(self.timers, [])
 
-        self.assertFalse(coordinator.auto_pending)
-        self.assertEqual(len(runner.workers), 2)
-        runner.workers[1]()
-        self.assertEqual(opens, [("http://127.0.0.1:8000", True)])
+    def test_automatic_open_requires_shared_ready_event_and_runs_only_once(self):
+        self.browser.schedule_auto_open_if_needed()
+        self.assertEqual(self.timers[0][0], 30000)
+        self.browser.on_state_change()
+        self.runner.run.assert_not_called()
+        self.session.ready.set()
+        self.browser.on_state_change()
+        self.run_open()
+        self.browser.on_state_change()
+        self.browser.schedule_auto_open_if_needed()
+        self.now = 31
+        self.timers[0][1]()
+        self.runner.run.assert_called_once()
+        self.opens.assert_called_once_with(self.session.url, prefer_pwa=True)
+        self.assertIn("检测到 Luker 已启动", self.logs[0])
+        self.assertEqual(len(self.logs), 1)
+        self.config.get_server_url.assert_not_called()
 
-        coordinator.open(automatic=True)
-        self.assertEqual(len(runner.workers), 2)
+    def test_already_ready_before_initial_control_callback(self):
+        self.session.ready.set()
+        self.browser.schedule_auto_open_if_needed()
+        self.run_open()
+        self.opens.assert_called_once_with(self.session.url, prefer_pwa=True)
 
-    def test_automatic_open_runs_only_once(self):
-        coordinator, poster, runner, _, _ = make_coordinator()
-        coordinator.schedule_auto_open_if_needed()
+    def test_busy_rejects_second_manual_open(self):
+        self.browser.open()
+        self.browser.open()
+        self.runner.run.assert_called_once()
 
-        coordinator.open(automatic=True)
-        self.assertFalse(coordinator.auto_pending)
-        self.assertEqual(len(runner.workers), 2)
+    def test_no_auto_request_after_failed_start(self):
+        self.current = None
+        self.browser.schedule_auto_open_if_needed()
+        self.assertFalse(self.browser.auto_pending)
+        self.runner.run.assert_not_called()
+        self.assertEqual(self.timers, [])
 
-        runner.workers[1]()
-        poster.controls[0]()
-        self.assertFalse(coordinator.busy)
-        coordinator.open(automatic=True)
-        self.assertEqual(len(runner.workers), 2)
+    def test_non_pwa_session_is_not_opened_even_when_settings_changed(self):
+        self.config.use_pwa_mode = True
+        self.current = RuntimeSession(1, self.session.path, 123, 8000, False)
+        self.browser.schedule_auto_open_if_needed()
+        self.assertFalse(self.browser.auto_pending)
+        self.assertEqual(self.timers, [])
 
-    def test_automatic_open_is_ignored_without_pending_request(self):
-        coordinator, _, runner, _, _ = make_coordinator()
+    def test_timeout_cancels_and_reports_once(self):
+        self.browser.schedule_auto_open_if_needed()
+        self.now = 30
+        self.timers[0][1]()
+        self.assertFalse(self.browser.auto_pending)
+        self.session.ready.set()
+        self.browser.on_state_change()
+        self.runner.run.assert_not_called()
+        self.assertIn("等待 Luker 启动超时", self.logs[0])
 
-        coordinator.open(automatic=True)
+    def test_delayed_ready_notification_after_deadline_does_not_open(self):
+        self.browser.schedule_auto_open_if_needed()
+        self.now = 31
+        self.session.ready.set()
+        self.browser.on_state_change()
+        self.runner.run.assert_not_called()
 
-        self.assertEqual(runner.workers, [])
-        self.assertFalse(coordinator.busy)
+    def test_replaced_session_cannot_consume_pending_request(self):
+        self.browser.schedule_auto_open_if_needed()
+        self.session.ready.set()
+        self.current = RuntimeSession(2, self.session.path, 123, 8000, True)
+        self.current.ready.set()
+        self.browser.on_state_change()
+        self.assertFalse(self.browser.auto_pending)
+        self.runner.run.assert_not_called()
+
+    def test_stop_before_ready_cancels_without_timeout_message(self):
+        self.browser.schedule_auto_open_if_needed()
+        self.current = None
+        self.now = 31
+        self.timers[0][1]()
+        self.assertFalse(self.browser.auto_pending)
+        self.assertEqual(self.logs, [])
+
+    def queue_auto_open(self):
+        self.session.ready.set()
+        self.browser.schedule_auto_open_if_needed()
+
+    def assert_open_skipped(self):
+        self.run_open()
+        self.opens.assert_not_called()
+        self.assertEqual(self.logs, [])
+
+    def test_queued_auto_open_skips_replacement(self):
+        self.queue_auto_open()
+        self.current = RuntimeSession(2, self.session.path, 123, 8000, True)
+        self.assert_open_skipped()
+
+    def test_queued_auto_open_skips_stopping_instance(self):
+        self.queue_auto_open()
+        self.process.busy = True
+        self.assert_open_skipped()
+
+    def test_queued_auto_open_skips_exit(self):
+        self.queue_auto_open()
+        self.browser.lifecycle.exiting = True
+        self.assert_open_skipped()
+
+    def test_manual_open_skips_replaced_session(self):
+        self.browser.open()
+        self.current = None
+        self.run_open()
+        self.opens.assert_not_called()
 
     def test_exiting_rejects_open_and_clears_pending(self):
-        coordinator, _, runner, _, _ = make_coordinator()
-        coordinator.schedule_auto_open_if_needed()
-        coordinator.lifecycle.exiting = True
-
-        coordinator.open(automatic=True)
-
-        self.assertFalse(coordinator.auto_pending)
-        self.assertEqual(len(runner.workers), 1)
-
-    def test_busy_rejects_second_open(self):
-        coordinator, _, runner, _, _ = make_coordinator()
-        coordinator.open()
-
-        coordinator.open()
-
-        self.assertEqual(len(runner.workers), 1)
+        self.browser.schedule_auto_open_if_needed()
+        self.browser.lifecycle.exiting = True
+        self.browser.on_state_change()
+        self.browser.open()
+        self.assertFalse(self.browser.auto_pending)
+        self.runner.run.assert_not_called()
 
     def test_finish_resets_busy_when_ui_pump_is_inactive(self):
-        coordinator, _, runner, _, _ = make_coordinator(accept=False)
-
-        coordinator.open()
-        runner.workers[0]()
-
-        self.assertFalse(coordinator.busy)
+        self.poster.post_control.return_value = False
+        self.browser.open()
+        self.runner.run.call_args.args[0]()
+        self.assertFalse(self.browser.busy)
 
     def test_thread_failure_resets_busy(self):
-        coordinator, _, runner, _, _ = make_coordinator()
-        runner.started = False
-
+        self.runner.run.return_value = False
         with self.assertLogs("luker_launcher.application.browser_coordinator", level="ERROR"):
-            coordinator.open()
-
-        self.assertFalse(coordinator.busy)
-
-    def test_schedule_marks_pending_only_in_pwa_mode(self):
-        coordinator, _, runner, _, _ = make_coordinator(use_pwa_mode=True)
-
-        coordinator.schedule_auto_open_if_needed()
-
-        self.assertTrue(coordinator.auto_pending)
-        self.assertEqual(len(runner.workers), 1)
-
-        coordinator, _, runner, _, _ = make_coordinator(use_pwa_mode=False)
-        coordinator.schedule_auto_open_if_needed()
-
-        self.assertFalse(coordinator.auto_pending)
-        self.assertEqual(runner.workers, [])
-
-    def test_auto_wait_opens_after_server_is_ready(self):
-        coordinator, poster, runner, opens, logs = make_coordinator()
-        coordinator.schedule_auto_open_if_needed()
-
-        runner.workers[0]()
-
-        self.assertIn("检测到 Luker 已启动", logs[0])
-        self.assertEqual(len(poster.posted), 1)
-        poster.posted[0][0]()
-        self.assertFalse(coordinator.auto_pending)
-        runner.workers[1]()
-        self.assertEqual(opens, [("http://127.0.0.1:8000", True)])
-
-    def test_auto_wait_logs_timeout_and_clears_pending(self):
-        coordinator, _, runner, opens, logs = make_coordinator(
-            probe=lambda _url: False,
-            clock=FakeClock([0.0, 0.0, 2.0]),
-            wait_timeout=1.0,
-        )
-        coordinator.schedule_auto_open_if_needed()
-
-        runner.workers[0]()
-
-        self.assertFalse(coordinator.auto_pending)
-        self.assertEqual(opens, [])
-        self.assertIn("等待 Luker 启动超时", logs[0])
-
-
-class ServerReadyTests(unittest.TestCase):
-    def test_successful_response_is_ready(self):
-        response = MagicMock()
-        response.__enter__.return_value = response
-
-        with patch(
-            "luker_launcher.application.browser_coordinator.urllib.request.urlopen",
-            return_value=response,
-        ):
-            self.assertTrue(is_server_ready("http://127.0.0.1:8000"))
-
-    def test_http_error_still_means_server_is_ready(self):
-        error = urllib.error.HTTPError(
-            "http://127.0.0.1:8000",
-            500,
-            "server error",
-            None,
-            None,
-        )
-
-        with patch(
-            "luker_launcher.application.browser_coordinator.urllib.request.urlopen",
-            side_effect=error,
-        ):
-            self.assertTrue(is_server_ready("http://127.0.0.1:8000"))
-
-    def test_connection_error_is_not_ready(self):
-        with patch(
-            "luker_launcher.application.browser_coordinator.urllib.request.urlopen",
-            side_effect=urllib.error.URLError("refused"),
-        ):
-            self.assertFalse(is_server_ready("http://127.0.0.1:8000"))
+            self.browser.open()
+        self.assertFalse(self.browser.busy)
 
 
 if __name__ == "__main__":
