@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 import psutil
 
 from luker_launcher.process.instances import external_instance_error
-from tests.support import isolated_project_environment
+from tests.support.projects import isolated_project_environment
 
 REPO = Path.cwd() / "Fake Luker"
 PORT = 8000

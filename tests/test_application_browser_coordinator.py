@@ -7,6 +7,7 @@ from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.project import ProjectProfile
 from luker_launcher.services.runtime import RuntimeSession
+from tests.support.runners import FakePoster, RecordingRunner
 
 
 class BrowserCoordinatorTests(unittest.TestCase):
@@ -19,8 +20,8 @@ class BrowserCoordinatorTests(unittest.TestCase):
             ProjectProfile.LUKER,
             "http://127.0.0.1:9000",
         )
-        self.poster = Mock()
-        self.runner = Mock()
+        self.poster = FakePoster()
+        self.runner = RecordingRunner()
         self.now = 0
         self.opens = Mock()
         self.logs = []
@@ -39,9 +40,9 @@ class BrowserCoordinatorTests(unittest.TestCase):
 
     def run_open(self):
         self.assertTrue(self.browser.busy)
-        self.runner.run.call_args.args[0]()
-        self.poster.post_control.assert_called_once()
-        self.poster.post_control.call_args.args[0]()
+        self.runner.workers[0]()
+        self.assertEqual(len(self.poster.controls), 1)
+        self.poster.run_controls()
         self.assertFalse(self.browser.busy)
 
     def test_manual_open_uses_live_session_before_ready(self):
@@ -69,7 +70,7 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.config.get_browser_target.return_value = (ProjectProfile.SILLYTAVERN, None)
         self.browser.open()
         self.assertIn("SillyTavern 端口", self.logs[-1])
-        self.runner.run.assert_not_called()
+        self.assertEqual(self.runner.workers, [])
         self.assertFalse(self.browser.busy)
 
     def test_manual_open_cancels_pending_auto(self):
@@ -80,7 +81,7 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.session.ready.set()
         self.browser.on_state_change()
         self.assertFalse(self.browser.auto_pending)
-        self.runner.run.assert_called_once()
+        self.assertEqual(len(self.runner.workers), 1)
         self.assertEqual(self.logs, [])
 
     def test_manual_open_before_initial_completion_prevents_second_open(self):
@@ -88,14 +89,14 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.run_open()
         self.session.ready.set()
         self.browser.schedule_auto_open_if_needed()
-        self.runner.run.assert_called_once()
+        self.assertEqual(len(self.runner.workers), 1)
         self.assertEqual(self.timers, [])
 
     def test_automatic_open_requires_shared_ready_event_and_runs_only_once(self):
         self.browser.schedule_auto_open_if_needed()
         self.assertEqual(self.timers[0][0], 30000)
         self.browser.on_state_change()
-        self.runner.run.assert_not_called()
+        self.assertEqual(self.runner.workers, [])
         self.session.ready.set()
         self.browser.on_state_change()
         self.run_open()
@@ -103,7 +104,7 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.browser.schedule_auto_open_if_needed()
         self.now = 31
         self.timers[0][1]()
-        self.runner.run.assert_called_once()
+        self.assertEqual(len(self.runner.workers), 1)
         self.opens.assert_called_once_with(
             self.session.url, prefer_pwa=True, project=ProjectProfile.LUKER
         )
@@ -122,13 +123,13 @@ class BrowserCoordinatorTests(unittest.TestCase):
     def test_busy_rejects_second_manual_open(self):
         self.browser.open()
         self.browser.open()
-        self.runner.run.assert_called_once()
+        self.assertEqual(len(self.runner.workers), 1)
 
     def test_no_auto_request_after_failed_start(self):
         self.current = None
         self.browser.schedule_auto_open_if_needed()
         self.assertFalse(self.browser.auto_pending)
-        self.runner.run.assert_not_called()
+        self.assertEqual(self.runner.workers, [])
         self.assertEqual(self.timers, [])
 
     def test_non_pwa_session_is_not_opened_even_when_settings_changed(self):
@@ -145,7 +146,7 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.assertFalse(self.browser.auto_pending)
         self.session.ready.set()
         self.browser.on_state_change()
-        self.runner.run.assert_not_called()
+        self.assertEqual(self.runner.workers, [])
         self.assertIn("等待 Luker 启动超时", self.logs[0])
 
     def test_delayed_ready_notification_after_deadline_does_not_open(self):
@@ -153,7 +154,7 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.now = 31
         self.session.ready.set()
         self.browser.on_state_change()
-        self.runner.run.assert_not_called()
+        self.assertEqual(self.runner.workers, [])
 
     def test_replaced_session_cannot_consume_pending_request(self):
         self.browser.schedule_auto_open_if_needed()
@@ -162,7 +163,7 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.current.ready.set()
         self.browser.on_state_change()
         self.assertFalse(self.browser.auto_pending)
-        self.runner.run.assert_not_called()
+        self.assertEqual(self.runner.workers, [])
 
     def test_stop_before_ready_cancels_without_timeout_message(self):
         self.browser.schedule_auto_open_if_needed()
@@ -208,16 +209,16 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.browser.on_state_change()
         self.browser.open()
         self.assertFalse(self.browser.auto_pending)
-        self.runner.run.assert_not_called()
+        self.assertEqual(self.runner.workers, [])
 
     def test_finish_resets_busy_when_ui_pump_is_inactive(self):
-        self.poster.post_control.return_value = False
+        self.poster.accept = False
         self.browser.open()
-        self.runner.run.call_args.args[0]()
+        self.runner.workers[0]()
         self.assertFalse(self.browser.busy)
 
     def test_thread_failure_resets_busy(self):
-        self.runner.run.return_value = False
+        self.runner.started = False
         with self.assertLogs("luker_launcher.application.browser_coordinator", level="ERROR"):
             self.browser.open()
         self.assertFalse(self.browser.busy)

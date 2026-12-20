@@ -6,6 +6,7 @@ from unittest.mock import Mock
 from luker_launcher.application.lifecycle_coordinator import LifecycleCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.services.readiness import LukerState
+from tests.support.runners import FakePoster, RecordingRunner
 
 
 class FakeWindow:
@@ -44,15 +45,7 @@ class FakeProcess:
         self.stop_all_calls += 1
 
 
-class FakeStatus:
-    def __init__(self) -> None:
-        self.stop_calls = 0
-
-    def stop(self) -> None:
-        self.stop_calls += 1
-
-
-class FakeUi:
+class StopRecorder:
     def __init__(self) -> None:
         self.stop_calls = 0
 
@@ -63,30 +56,6 @@ class FakeUi:
 class FakeConfig:
     def __init__(self, close_behavior: str = "ask") -> None:
         self.close_behavior = close_behavior
-
-
-class FakePoster:
-    def __init__(self) -> None:
-        self.posted: list[tuple[object, object]] = []
-        self.control_posted: list[object] = []
-
-    def post(self, callback, coalesce_key=None):
-        self.posted.append((callback, coalesce_key))
-        return True
-
-    def post_control(self, callback):
-        self.control_posted.append(callback)
-        return True
-
-
-class FakeRunner:
-    def __init__(self, *, started: bool = True) -> None:
-        self.started = started
-        self.workers: list[object] = []
-
-    def run(self, func, *, name=None):
-        self.workers.append(func)
-        return self.started
 
 
 class FakeMessageBox:
@@ -117,12 +86,12 @@ class LifecycleCoordinatorTests(unittest.TestCase):
         self.window = FakeWindow()
         self.tray = FakeTrayIcon()
         self.process = FakeProcess()
-        self.status = FakeStatus()
-        self.ui = FakeUi()
+        self.status = StopRecorder()
+        self.ui = StopRecorder()
         self.config = FakeConfig(close_behavior)
         self.lifecycle = LifecycleState()
         self.poster = FakePoster()
-        self.runner = FakeRunner(started=runner_started)
+        self.runner = RecordingRunner(started=runner_started)
         self.logs: list[str] = []
         self.running = True
         self.updating = updating
@@ -170,8 +139,7 @@ class LifecycleCoordinatorTests(unittest.TestCase):
     def run_posted(self) -> None:
         while self.poster.posted:
             self.poster.posted.pop(0)[0]()
-        while self.poster.control_posted:
-            self.poster.control_posted.pop(0)()
+        self.poster.run_controls()
 
     def test_ask_hide_without_remember_hides_and_keeps_setting(self):
         coordinator = self.make_coordinator()
@@ -330,7 +298,7 @@ class LifecycleCoordinatorTests(unittest.TestCase):
         self.runner.workers[0]()
 
         self.assertEqual(self.poster.posted, [])
-        self.assertEqual(self.poster.control_posted, [coordinator.finish_exit])
+        self.assertEqual(self.poster.controls, [coordinator.finish_exit])
 
     def test_exit_thread_failure_stops_process_and_finishes_immediately(self):
         coordinator = self.make_coordinator(runner_started=False)
@@ -354,7 +322,7 @@ class LifecycleCoordinatorTests(unittest.TestCase):
         with self.assertLogs("luker_launcher.application.lifecycle_coordinator", level="ERROR"):
             coordinator.exit()
             self.runner.workers[0]()
-            self.assertEqual(self.poster.control_posted, [coordinator.finish_exit])
+            self.assertEqual(self.poster.controls, [coordinator.finish_exit])
             self.assertFalse(self.window.quit_called)
             self.run_posted()
             coordinator.shutdown()
@@ -396,7 +364,7 @@ class LifecycleCoordinatorTests(unittest.TestCase):
 
     def test_shutdown_before_worker_starts_takes_over_without_worker_touching_window(self):
         coordinator = self.make_coordinator()
-        self.poster.post_control = Mock(return_value=False)
+        self.poster.accept = False
 
         coordinator.exit()
         coordinator.shutdown()

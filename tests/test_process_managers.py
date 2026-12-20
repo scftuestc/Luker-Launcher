@@ -14,7 +14,11 @@ from luker_launcher.endpoints import resolve_server
 from luker_launcher.process import managers
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.project import ProjectProfile
-from tests.support import install_entry_packages, isolated_project_environment, prepare_node_project
+from tests.support.projects import (
+    install_entry_packages,
+    isolated_project_environment,
+    prepare_node_project,
+)
 
 
 class ProcessManagerTests(unittest.TestCase):

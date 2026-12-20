@@ -1,4 +1,4 @@
-"""Luker 和 SillyTavern 共用的测试环境。"""
+"""隔离 Luker 和 SillyTavern 的环境变量，创建临时 Node 项目。"""
 
 import json
 import os

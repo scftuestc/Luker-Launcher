@@ -8,7 +8,7 @@ from unittest.mock import patch
 from luker_launcher.config import DEFAULT_CLOSE_BEHAVIOR, DEFAULT_PORT, Config
 from luker_launcher.project import ProjectProfile
 from luker_launcher.theme import DEFAULT_THEME, LEGACY_THEME_ALIASES, PRESET_THEMES
-from tests.support import isolated_project_environment
+from tests.support.projects import isolated_project_environment
 
 
 class ConfigTests(unittest.TestCase):
