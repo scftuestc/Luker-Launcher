@@ -36,7 +36,7 @@ check.bat
 | Git 工作区 | `test_update_channels.py` | 真实本地 Git 验证仓库隔离、标签检出、分支快进、文件冲突和失败恢复，模拟 GitHub 与 npm |
 | 依赖安装 | `test_npm.py` | 真实 npm 在独立配置和空缓存下离线安装本地依赖，验证跳过自动安装脚本、显式运行存储脚本。用例用标记文件代替原生模块编译 |
 | 更新流程 | `test_version_update.py`、`test_process_instances.py`、`test_application_update_*.py` | 模拟安装与进程状态，核对检查缓存、外部实例、项目身份变化、回滚和重启就绪 |
-| 界面与打包 | `test_log_*.py`、`test_settings_*.py`、`test_tray_*.py`、`test_packaging.py` | 日志重放与搜索、控件交互、托盘消息、打包资源清单与批处理失败传播 |
+| 界面与打包 | `test_log_*.py`、`test_settings_*.py`、`test_tray_*.py`、`test_packaging.py` | 日志重放与搜索、控件交互、托盘消息、打包资源路径与图片解码、批处理失败传播 |
 
 ### 同机性能复测
 
@@ -64,6 +64,8 @@ check.bat
 - **真实更新**　仅对一次性 Luker 副本执行。核对 npm 安装、更新期间阻止退出、最终代码版本、依赖和服务就绪状态。失败时核对恢复提示和用户文件保留情况。
 
 `build.bat` 调用 `pyinstaller launcher.spec --noconfirm --distpath .`，失败返回非零。它与 `check.bat` 末尾都有 `pause`，自动化运行需提供输入。
+
+合并前可将 `launcher.spec` 的 `datas` 按目标目录复制到临时目录，在独立 Python 进程内模拟 `sys.frozen` 和 `sys._MEIPASS`。在首次导入进程管理器前完成设置，以便 `SHUTDOWN_HOOK` 指向副本。核对图片加载、假服务退出写入和末尾日志。正式构建后仍需用本次 exe 重测。
 
 ## 8.4 测试数据与隔离
 

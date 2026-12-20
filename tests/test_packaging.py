@@ -5,6 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from PIL import Image
+
+from luker_launcher.theme import PRESET_THEMES
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -42,22 +46,22 @@ class PackagingTests(unittest.TestCase):
         ]
         self.assertTrue(datas_nodes, "launcher.spec 缺少 datas 配置")
         datas = ast.literal_eval(datas_nodes[0].value)
-        for source, target in (
-            ("icon.ico", "."),
-            ("luker_launcher/process/shutdown.cjs", "luker_launcher/process"),
-            ("luker_launcher/assets/deepseek/card.png", "luker_launcher/assets/deepseek"),
-            ("luker_launcher/assets/deepseek/character.png", "luker_launcher/assets/deepseek"),
-            ("luker_launcher/assets/deepseek/icon.png", "luker_launcher/assets/deepseek"),
-            ("luker_launcher/assets/claude/card.png", "luker_launcher/assets/claude"),
-            ("luker_launcher/assets/claude/character.png", "luker_launcher/assets/claude"),
-            ("luker_launcher/assets/claude/icon.png", "luker_launcher/assets/claude"),
-            ("luker_launcher/assets/gemini/card.png", "luker_launcher/assets/gemini"),
-            ("luker_launcher/assets/gemini/icon.png", "luker_launcher/assets/gemini"),
-            ("luker_launcher/assets/gpt/card.png", "luker_launcher/assets/gpt"),
-            ("luker_launcher/assets/gpt/icon.png", "luker_launcher/assets/gpt"),
-        ):
-            self.assertIn((source, target), datas)
-            self.assertTrue((ROOT / source).is_file(), source)
+        hook = "luker_launcher/process/shutdown.cjs"
+        self.assertIn((hook, "luker_launcher/process"), datas)
+        self.assertTrue((ROOT / hook).is_file())
+        # 主题预设已覆盖卡图和品牌图，未启用的两张立绘仍须随包保留。
+        images = {
+            "icon.ico",
+            "luker_launcher/assets/claude/character.png",
+            "luker_launcher/assets/deepseek/character.png",
+        }
+        for theme in PRESET_THEMES.values():
+            images.update((theme["card_image"], theme["brand_icon"]))
+        for source in sorted(images):
+            with self.subTest(source=source):
+                self.assertIn((source, Path(source).parent.as_posix()), datas)
+                with Image.open(ROOT / source) as image:
+                    image.load()
 
     def test_check_bat_keeps_all_quality_gates(self):
         text = (ROOT / "check.bat").read_text(encoding="utf-8")
