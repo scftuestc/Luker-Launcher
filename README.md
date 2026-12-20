@@ -35,7 +35,7 @@
 - 双击运行，无需安装；配置 `launcher_config.json` 生成在 exe 同目录（模板见 `launcher_config.example.json`）。
 - 被 SmartScreen 拦截时，点“更多信息” → “仍要运行”。
 
-**运行要求**：Windows 10 / 11，已安装 Node.js 和 [Luker](https://github.com/funnycups/Luker)。
+**运行要求**：Windows 10 / 11，已安装 Node.js 和 [Luker](https://github.com/funnycups/Luker) 或 SillyTavern。
 
 ---
 
@@ -67,6 +67,14 @@
 - 🚪 关闭日志窗口时的行为
 - 📁 Luker 管理（启动路径与版本）
 
+### 使用 SillyTavern
+
+在设置的 **Luker 管理** 中选择含 `Start.bat` 和 `server.js` 的 SillyTavern 根目录，重启服务后生效。首次使用如提示缺少启动依赖，请在该目录运行一次 `Start.bat`，等安装完成后关闭它启动的服务，再从启动器启动。
+
+- 支持启动、停止、重启、日志和打开页面。SillyTavern 使用 `SILLYTAVERN_PORT` 或配置文件的端口，忽略 `LUKER_PORT`。
+- 沉浸模式使用 Edge 应用窗口，失败时用默认浏览器。已注册的 Luker 应用只用于 Luker。
+- 版本管理仅适用于 `package.json` 包名为 `@funnycups/luker` 的项目。SillyTavern 请使用自身的更新方式，启动器不会为其安装 Luker 的 SQLite 扩展。
+
 ### Luker 版本管理
 
 设置 → **Luker 管理** 可检查并切换版本：
@@ -85,7 +93,7 @@
 
 | 键 | 说明 |
 | :--- | :--- |
-| `luker_path` | Luker 启动根目录（含 `Start.bat` 和 `server.js`） |
+| `luker_path` | Luker 或 SillyTavern 启动根目录（含 `Start.bat` 和 `server.js`） |
 | `use_pwa_mode` | 沉浸应用模式（PWA） |
 | `blur_enabled` | 毛玻璃效果（万象白主题固定关闭） |
 | `close_behavior` | `ask` 询问 / `tray` 隐藏到托盘 / `exit` 退出 |

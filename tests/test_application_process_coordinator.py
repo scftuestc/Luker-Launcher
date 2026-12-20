@@ -642,7 +642,9 @@ class RuntimeIntegrationTests(unittest.TestCase):
         self.assertTrue(old.ready.wait(5), self.logs)
         self.browser.on_state_change()
         self.poster.run_controls()
-        self.open_browser.assert_called_once_with(f"http://127.0.0.1:{port1}", prefer_pwa=True)
+        self.open_browser.assert_called_once_with(
+            f"http://127.0.0.1:{port1}", prefer_pwa=True, project=ProjectProfile.UNKNOWN
+        )
 
         self.set_port(port2)
         self.process.restart()
@@ -655,7 +657,53 @@ class RuntimeIntegrationTests(unittest.TestCase):
         self.open_browser.assert_called_once()
         self.browser.open()
         self.poster.run_controls()
-        self.open_browser.assert_called_with(f"http://127.0.0.1:{port2}", prefer_pwa=True)
+        self.open_browser.assert_called_with(
+            f"http://127.0.0.1:{port2}", prefer_pwa=True, project=ProjectProfile.UNKNOWN
+        )
+
+    def test_sillytavern_browser_follows_live_session_until_restart(self):
+        for package in ("yargs", "ip-regex", "env-paths"):
+            directory = self.root / "node_modules" / package
+            directory.mkdir(parents=True)
+            (directory / "package.json").write_text("{}", encoding="utf-8")
+        manifest = self.root / "package.json"
+        manifest.write_text('{"name":"sillytavern"}', encoding="utf-8")
+        with socket.socket() as first, socket.socket() as second:
+            first.bind(("127.0.0.1", 0))
+            second.bind(("127.0.0.1", 0))
+            port1, port2 = first.getsockname()[1], second.getsockname()[1]
+        os.environ.update(LUKER_PORT=str(port2), SILLYTAVERN_PORT=str(port1))
+        self.set_port(port1)
+        self.config.port = 8000
+        self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
+        self.poster.run_controls()
+        session = self.process.current_session()
+        self.assertIsNotNone(session, self.logs)
+        self.assertEqual(session.port, port1)
+        self.assertTrue(session.ready.wait(5), self.logs)
+        manifest.write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
+        self.browser.on_state_change()
+        self.poster.run_controls()
+        self.open_browser.assert_called_once_with(
+            f"http://127.0.0.1:{port1}", prefer_pwa=True, project=ProjectProfile.SILLYTAVERN
+        )
+        self.browser.open()
+        self.poster.run_controls()
+        self.assertEqual(self.open_browser.call_count, 2)
+        self.open_browser.assert_called_with(
+            session.url, prefer_pwa=True, project=ProjectProfile.SILLYTAVERN
+        )
+        self.set_port(port2)
+        self.process.restart()
+        self.poster.run_controls()
+        current = self.process.current_session()
+        self.assertIsNotNone(current, self.logs)
+        self.assertTrue(current.ready.wait(5), self.logs)
+        self.browser.open()
+        self.poster.run_controls()
+        self.open_browser.assert_called_with(
+            f"http://127.0.0.1:{port2}", prefer_pwa=True, project=ProjectProfile.LUKER
+        )
 
     def test_existing_listener_does_not_trigger_auto_open_after_failed_start(self):
         with socket.socket() as listener:

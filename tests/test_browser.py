@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from luker_launcher.project import ProjectProfile
 from luker_launcher.services import browser
 
 VALID_FAMILY_NAME = "127.0.0.1-test_8wekyb3d8bbwe"
@@ -125,7 +126,7 @@ def pwa_config(**overrides) -> SimpleNamespace:
     values = {
         "pwa_appx_family_name": None,
         "pwa_app_id": None,
-        "get_server_url": Mock(return_value="http://127.0.0.1:8000"),
+        "get_browser_target": Mock(return_value=(ProjectProfile.LUKER, "http://127.0.0.1:8000")),
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -282,7 +283,7 @@ class OpenAsPwaRoutingTests(unittest.TestCase):
 
     def test_default_url_comes_from_config(self):
         config = pwa_config()
-        config.get_server_url.return_value = "http://127.0.0.1:8123"
+        config.get_browser_target.return_value = (ProjectProfile.LUKER, "http://127.0.0.1:8123")
         with (
             patch.object(browser, "config", config),
             patch.object(browser, "discover_luker_appx", return_value=None),
@@ -361,6 +362,75 @@ class PwaInstalledTests(unittest.TestCase):
 
 
 class OpenInBrowserFallbackTests(unittest.TestCase):
+    def test_unmanaged_sillytavern_skips_luker_apps_even_with_implicit_url(self):
+        config = pwa_config()
+        url = "http://127.0.0.1:9123"
+        config.get_browser_target.return_value = (ProjectProfile.SILLYTAVERN, url)
+        with (
+            patch.object(browser, "config", config),
+            patch.object(browser, "discover_luker_appx") as discover,
+            patch.object(browser, "_open_edge_app", return_value=True) as edge,
+        ):
+            self.assertTrue(browser.open_in_browser())
+            edge.assert_called_once_with(url)
+            self.assertTrue(browser.open_as_pwa())
+            edge.assert_called_with(url)
+            discover.assert_not_called()
+
+    def test_sillytavern_uses_session_url_even_with_registered_luker_apps(self):
+        url = "http://127.0.0.1:8123"
+        config = pwa_config(pwa_appx_family_name=VALID_FAMILY_NAME, pwa_app_id="luker-id")
+        with (
+            patch.object(browser, "config", config),
+            patch.object(browser, "is_appx_installed", return_value=True) as appx,
+            patch.object(browser, "discover_luker_appx") as discover,
+            patch.object(browser, "open_as_appx") as open_appx,
+            patch.object(browser, "is_pwa_installed", return_value=True) as installed,
+            patch.object(browser, "find_edge_path", return_value="C:/Edge/msedge.exe"),
+            patch.object(browser.subprocess, "Popen") as popen,
+            patch("webbrowser.open") as open_browser,
+        ):
+            self.assertTrue(browser.open_in_browser(url, project=ProjectProfile.SILLYTAVERN))
+
+        config.get_browser_target.assert_not_called()
+        appx.assert_not_called()
+        discover.assert_not_called()
+        open_appx.assert_not_called()
+        installed.assert_not_called()
+        self.assertEqual(
+            popen.call_args.args[0],
+            ["C:/Edge/msedge.exe", f"--app={url}", "--profile-directory=Default"],
+        )
+        open_browser.assert_not_called()
+
+    def test_sillytavern_edge_failure_falls_back_to_same_url(self):
+        url = "http://127.0.0.1:8123"
+        with (
+            patch.object(browser, "open_as_pwa") as registered,
+            patch.object(browser, "find_edge_path", return_value="C:/Edge/msedge.exe"),
+            patch.object(browser.subprocess, "Popen", side_effect=OSError("boom")),
+            patch("webbrowser.open", return_value=True) as open_browser,
+        ):
+            self.assertTrue(browser.open_in_browser(url, project=ProjectProfile.SILLYTAVERN))
+
+        registered.assert_not_called()
+        open_browser.assert_called_once_with(url)
+
+    def test_sillytavern_normal_mode_skips_edge_and_registered_apps(self):
+        url = "http://127.0.0.1:8123"
+        with (
+            patch.object(browser, "open_as_pwa") as registered,
+            patch.object(browser, "find_edge_path", return_value=None) as find_edge,
+            patch("webbrowser.open", return_value=True) as open_browser,
+        ):
+            self.assertTrue(
+                browser.open_in_browser(url, prefer_pwa=False, project=ProjectProfile.SILLYTAVERN)
+            )
+
+        registered.assert_not_called()
+        find_edge.assert_not_called()
+        open_browser.assert_called_once_with(url)
+
     def test_successful_pwa_does_not_open_default_browser(self):
         with (
             patch.object(browser, "open_as_pwa", return_value=True),

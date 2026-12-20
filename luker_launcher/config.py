@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from luker_launcher.paths import get_app_dir
+from luker_launcher.project import ProjectProfile, detect_project
+from luker_launcher.services.runtime import effective_server_port
 from luker_launcher.theme import (
     DEFAULT_THEME,
     LEGACY_THEME_ALIASES,
@@ -345,9 +347,15 @@ class Config:
         self._port_cache_value = port
         return port
 
-    def get_server_url(self) -> str:
-        """获取 Luker 的本地访问地址"""
-        return f"http://127.0.0.1:{self.get_server_port()}"
+    def get_browser_target(self) -> tuple[ProjectProfile, str | None]:
+        """无受管实例时，手动打开也按当前项目解析环境端口。"""
+        path = self.luker_path
+        project = detect_project(Path(path)) if path else ProjectProfile.UNKNOWN
+        port = effective_server_port(self.get_server_port(), project)
+        return project, f"http://127.0.0.1:{port}" if port is not None else None
+
+    def get_server_url(self) -> str | None:
+        return self.get_browser_target()[1]
 
     def is_valid_luker_path(self, path: str | None) -> bool:
         if not path:

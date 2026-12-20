@@ -9,6 +9,7 @@ from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
 from luker_launcher.application.protocols import LogSink, UiPoster
 from luker_launcher.application.task_runner import TaskRunner
+from luker_launcher.project import ProjectProfile
 from luker_launcher.services.runtime import RuntimeSession
 
 logger = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ class BrowserConfig(Protocol):
     @property
     def use_pwa_mode(self) -> bool: ...
 
-    def get_server_url(self) -> str: ...
+    def get_browser_target(self) -> tuple[ProjectProfile, str | None]: ...
 
 
 class BrowserCoordinator:
@@ -89,7 +90,7 @@ class BrowserCoordinator:
             self._pending = None
         elif self.clock() >= self._deadline:
             self._pending = None
-            self.log("[启动器] 等待 Luker 启动超时，请手动打开浏览器")
+            self.log(f"[启动器] 等待 {session.project.display_name} 启动超时，请手动打开浏览器")
         elif session.ready.is_set():
             self._pending = None
             self._open(session, automatic=True)
@@ -103,8 +104,15 @@ class BrowserCoordinator:
     def _open(self, session: RuntimeSession | None, *, automatic: bool) -> None:
         if self.lifecycle.exiting or self._busy:
             return
-        url = session.url if session else self.config.get_server_url()
-        prefer_pwa = session.use_pwa_mode if session else self.config.use_pwa_mode
+        if session is None:
+            project, url = self.config.get_browser_target()
+            if not url:
+                self.log(f"[错误] 无法确认 {project.display_name} 端口，请检查端口设置")
+                return
+            prefer_pwa = self.config.use_pwa_mode
+        else:
+            project, url = session.project, session.url
+            prefer_pwa = session.use_pwa_mode
         self._busy = True
 
         def worker() -> None:
@@ -114,8 +122,10 @@ class BrowserCoordinator:
                 if automatic:
                     if self.process.busy:
                         return
-                    self.log("[启动器] 检测到 Luker 已启动，正在打开沉浸应用窗口...")
-                self.open_browser(url, prefer_pwa=prefer_pwa)
+                    self.log(
+                        f"[启动器] 检测到 {project.display_name} 已启动，正在打开沉浸应用窗口..."
+                    )
+                self.open_browser(url, prefer_pwa=prefer_pwa, project=project)
             finally:
                 if not self.post_ui.post_control(self._finish_open):
                     self._busy = False

@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from luker_launcher.config import DEFAULT_CLOSE_BEHAVIOR, DEFAULT_PORT, Config
+from luker_launcher.project import ProjectProfile
 from luker_launcher.theme import DEFAULT_THEME, LEGACY_THEME_ALIASES, PRESET_THEMES
 
 
@@ -282,6 +283,25 @@ class ConfigTests(unittest.TestCase):
         colors = config.get_theme_colors()
         colors["bg"] = "#000000"
         self.assertNotEqual(PRESET_THEMES[DEFAULT_THEME]["bg"], "#000000")
+
+    def test_manual_browser_target_uses_project_port_even_for_legacy_path(self):
+        root = self._make_luker_dir("port: 8123")
+        package = root / "package.json"
+        package.write_text('{"name":"sillytavern"}', encoding="utf-8")
+        self._write({"sillytavern_path": str(root)})
+        config = Config(self.config_path)
+        with patch.dict(os.environ, LUKER_PORT="8900", SILLYTAVERN_PORT="8700"):
+            self.assertEqual(
+                config.get_browser_target(), (ProjectProfile.SILLYTAVERN, "http://127.0.0.1:8700")
+            )
+            os.environ["SILLYTAVERN_PORT"] = "invalid"
+            self.assertIsNone(config.get_server_url())
+            del os.environ["SILLYTAVERN_PORT"]
+            self.assertEqual(config.get_server_url(), "http://127.0.0.1:8123")
+            package.write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
+            self.assertEqual(
+                config.get_browser_target(), (ProjectProfile.LUKER, "http://127.0.0.1:8900")
+            )
 
     def test_server_port_reads_only_top_level(self):
         luker_dir = Path(self.temp_dir.name) / "Luker"

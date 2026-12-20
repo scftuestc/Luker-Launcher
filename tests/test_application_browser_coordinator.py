@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
+from luker_launcher.project import ProjectProfile
 from luker_launcher.services.runtime import RuntimeSession
 
 
@@ -14,7 +15,10 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.current = self.session
         self.process = SimpleNamespace(current_session=lambda: self.current, busy=False)
         self.config = Mock(use_pwa_mode=False)
-        self.config.get_server_url.return_value = "http://127.0.0.1:9000"
+        self.config.get_browser_target.return_value = (
+            ProjectProfile.LUKER,
+            "http://127.0.0.1:9000",
+        )
         self.poster = Mock()
         self.runner = Mock()
         self.now = 0
@@ -43,15 +47,30 @@ class BrowserCoordinatorTests(unittest.TestCase):
     def test_manual_open_uses_live_session_before_ready(self):
         self.browser.open()
         self.run_open()
-        self.opens.assert_called_once_with(self.session.url, prefer_pwa=True)
-        self.config.get_server_url.assert_not_called()
+        self.opens.assert_called_once_with(
+            self.session.url, prefer_pwa=True, project=ProjectProfile.LUKER
+        )
+        self.config.get_browser_target.assert_not_called()
 
     def test_manual_open_without_managed_session_keeps_configured_fallback(self):
         self.current = None
         self.browser.open()
-        self.config.get_server_url.return_value = "http://127.0.0.1:9999"
+        self.config.get_browser_target.return_value = (
+            ProjectProfile.LUKER,
+            "http://127.0.0.1:9999",
+        )
         self.run_open()
-        self.opens.assert_called_once_with("http://127.0.0.1:9000", prefer_pwa=False)
+        self.opens.assert_called_once_with(
+            "http://127.0.0.1:9000", prefer_pwa=False, project=ProjectProfile.LUKER
+        )
+
+    def test_invalid_port_does_not_open_unrelated_service(self):
+        self.current = None
+        self.config.get_browser_target.return_value = (ProjectProfile.SILLYTAVERN, None)
+        self.browser.open()
+        self.assertIn("SillyTavern 端口", self.logs[-1])
+        self.runner.run.assert_not_called()
+        self.assertFalse(self.browser.busy)
 
     def test_manual_open_cancels_pending_auto(self):
         self.browser.schedule_auto_open_if_needed()
@@ -85,16 +104,20 @@ class BrowserCoordinatorTests(unittest.TestCase):
         self.now = 31
         self.timers[0][1]()
         self.runner.run.assert_called_once()
-        self.opens.assert_called_once_with(self.session.url, prefer_pwa=True)
+        self.opens.assert_called_once_with(
+            self.session.url, prefer_pwa=True, project=ProjectProfile.LUKER
+        )
         self.assertIn("检测到 Luker 已启动", self.logs[0])
         self.assertEqual(len(self.logs), 1)
-        self.config.get_server_url.assert_not_called()
+        self.config.get_browser_target.assert_not_called()
 
     def test_already_ready_before_initial_control_callback(self):
         self.session.ready.set()
         self.browser.schedule_auto_open_if_needed()
         self.run_open()
-        self.opens.assert_called_once_with(self.session.url, prefer_pwa=True)
+        self.opens.assert_called_once_with(
+            self.session.url, prefer_pwa=True, project=ProjectProfile.LUKER
+        )
 
     def test_busy_rejects_second_manual_open(self):
         self.browser.open()

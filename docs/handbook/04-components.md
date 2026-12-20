@@ -40,7 +40,7 @@
 | 子进程兜底 / 单实例 | `process/job.py` / `single_instance.py` | `KILL_ON_JOB_CLOSE`；单实例创建失败放行 |
 | 运行实例 | `services/runtime.py` / `RuntimeSession` | 从 `ProcessCoordinator.current_session()` 获取存活实例。启动快照按对象身份区分，同一 PID 可跨代复用 |
 | 就绪探测 | `services/readiness.py` | 当前会话连续 2 次 HTTP 成功才置位 `ready` 事件 |
-| PWA / APPX | `services/browser.py` | 复用校验和回退顺序 |
+| PWA / APPX | `services/browser.py` / `open_in_browser()` | 传入会话中的项目和地址，只有 Luker 使用注册应用。其他项目用 Edge 应用窗口或默认浏览器 |
 | 版本数据与更新计划 | `services/version_models.py` | UI 和协调器共用不可变数据类型，目标使用完整 SHA，短 SHA 仅用于展示 |
 | 远端版本 | `services/github.py` / `fetch_remote_versions()` | 查询 Luker 默认分支、最新发行版和分支最新提交，解析轻量及附注标签 |
 | 依赖安装与恢复 | `services/npm.py` / `install()` | 安装和回滚恢复共用同一套参数，补装 SQLite 前重新确认工作区和实例状态，超时清理进程树 |

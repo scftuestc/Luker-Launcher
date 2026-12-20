@@ -1,4 +1,4 @@
-"""沉浸应用（PWA）启动：优先 APPX，其次 Edge --app-id/--app，最后默认浏览器。"""
+"""沉浸应用和普通浏览器启动。仅 Luker 使用已注册的 APPX 和 Edge 应用。"""
 
 import json
 import logging
@@ -11,6 +11,7 @@ from threading import Lock
 
 from luker_launcher.config import config
 from luker_launcher.infrastructure import win32 as win32_api
+from luker_launcher.project import ProjectProfile
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +207,11 @@ def open_as_appx(family_name: str, app_id: str = DEFAULT_APPX_APP_ID) -> bool:
 def open_as_pwa(url: str | None = None) -> bool:
     """按 APPX → Edge --app-id → Edge --app 的顺序打开 Luker。"""
     if url is None:
-        url = config.get_server_url()
+        project, url = config.get_browser_target()
+        if url is None:
+            return False
+        if project is not ProjectProfile.LUKER:
+            return _open_edge_app(url)
 
     # 优先使用配置文件中手动指定的 APPX 包
     configured_family = config.pwa_appx_family_name
@@ -230,33 +235,25 @@ def open_as_pwa(url: str | None = None) -> bool:
             return True
         logger.warning("自动发现的 APPX 启动失败，尝试其他方式")
 
-    edge_path = find_edge_path()
+    return _open_edge_app(url, config.pwa_app_id)
 
+
+def _open_edge_app(url: str, app_id: str | None = None) -> bool:
+    edge_path = find_edge_path()
     if not edge_path:
         logger.warning("未找到 Edge 浏览器")
         return False
 
-    # 再尝试 Edge 的 --app-id 模式
-    configured_app_id = config.pwa_app_id
-    if configured_app_id and is_pwa_installed(configured_app_id):
-        args = [
-            edge_path,
-            f"--app-id={configured_app_id}",
-            "--profile-directory=Default",
-        ]
+    if app_id and is_pwa_installed(app_id):
+        target = f"--app-id={app_id}"
         logger.info("使用 --app-id 模式启动")
     else:
-        # PWA 未安装时使用普通应用窗口
-        args = [
-            edge_path,
-            f"--app={url}",
-            "--profile-directory=Default",
-        ]
-        logger.info("使用 --app 模式启动（PWA 未安装）")
+        target = f"--app={url}"
+        logger.info("使用 --app 模式启动")
 
     try:
         subprocess.Popen(
-            args,
+            [edge_path, target, "--profile-directory=Default"],
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -267,13 +264,22 @@ def open_as_pwa(url: str | None = None) -> bool:
         return False
 
 
-def open_in_browser(url: str | None = None, prefer_pwa: bool = True) -> bool:
-    """打开 Luker；优先 PWA，失败时回退默认浏览器。"""
+def open_in_browser(
+    url: str | None = None,
+    prefer_pwa: bool = True,
+    *,
+    project: ProjectProfile = ProjectProfile.LUKER,
+) -> bool:
+    """按项目打开页面，沉浸窗口启动失败时回退默认浏览器。"""
     if url is None:
-        url = config.get_server_url()
+        project, url = config.get_browser_target()
+        if url is None:
+            return False
 
     if prefer_pwa:
-        if open_as_pwa(url):
+        # 已注册的应用会使用自己的启动页，无法保证打开当前项目的 URL。
+        launch = open_as_pwa if project is ProjectProfile.LUKER else _open_edge_app
+        if launch(url):
             return True
         logger.info("回退到默认浏览器")
 
@@ -285,7 +291,7 @@ def open_in_browser(url: str | None = None, prefer_pwa: bool = True) -> bool:
         logger.warning("浏览器启动失败: %s", e)
         return False
     if not opened:
-        logger.warning("默认浏览器未能打开 Luker 页面")
+        logger.warning("默认浏览器未能打开 %s 页面", project.display_name)
         return False
     return True
 
@@ -293,7 +299,6 @@ def open_in_browser(url: str | None = None, prefer_pwa: bool = True) -> bool:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     logger.info("Edge 路径: %s", find_edge_path())
-    logger.info("Luker 地址: %s", config.get_server_url())
-    logger.info("APPX 自动发现: %s", discover_luker_appx())
+    logger.info("服务地址: %s", config.get_server_url())
     logger.info("正在启动...")
     open_in_browser()
