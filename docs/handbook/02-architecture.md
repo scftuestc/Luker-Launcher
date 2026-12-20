@@ -64,6 +64,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 - 版本管理只面向 `@funnycups/luker`。SillyTavern 和无法识别的项目在本地返回提示，不请求远端。停服前从已确认的提交读取 `package.json`，切换、安装、SQLite 补装与恢复时重新核实目录身份。项目变化后停止写入并保留现场。
 - 只有显式点击才访问 GitHub/`git fetch`；dirty、缺 npm、路径不匹配或 Git 失败均阻止更新。
+- 版本检查和更新为 Git、代理重试和 npm 构造独立环境，排除宿主仓库的 `GIT_DIR`、工作区、索引、对象库及命令级配置覆盖。保留全局配置和协议限制。
 - 本地展示和更新预检共用 Git 工作区状态。用 `status --porcelain=v2 --branch` 同时读取 HEAD、分支和已跟踪改动，分离头再核对引用和版本标签。仅展示时补查固定提交的短 SHA、日期和普通分支的标签。Git 查找范围止于项目目录，避免误选父仓库。
 - 版本检查用 `rev-list --left-right --count` 比较两侧历史，两个渠道指向同一提交时复用结果。准备更新时仍独立核对远端引用和祖先关系，执行时重新读取工作区状态。
 - 渠道准入沿用 Luker 的 `gitManageable` 规则。默认分支从 `origin/HEAD` 读取，缺失时按 `release` 处理，并与 GitHub 默认分支核对。自定义分支、没有有效版本标签的分离头以及无法确认属于默认分支历史的提交均禁止自动切换。

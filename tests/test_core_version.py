@@ -1,4 +1,5 @@
 import io
+import os
 import subprocess
 import tempfile
 import unittest
@@ -115,11 +116,18 @@ class GitProxyFallbackTests(unittest.TestCase):
     def test_network_command_retries_without_proxy(self):
         first = completed(1, stderr="Failed to connect over proxy 127.0.0.1")
         second = completed(0, stdout="ok")
-        with patch.object(git, "_run", side_effect=[first, second]) as run:
+        with (
+            patch.dict(os.environ, GIT_DIR="other", GIT_ALLOW_PROTOCOL="file"),
+            patch.object(git, "_run", side_effect=[first, second]) as run,
+        ):
             result = git.run(Path("C:/Luker"), "fetch", network=True)
 
         self.assertEqual(result.returncode, 0)
         self.assertEqual(run.call_count, 2)
+        for attempt in run.call_args_list:
+            env = attempt.kwargs["env"]
+            self.assertIsNone(env.get("GIT_DIR"))
+            self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "file")
         second_command = run.call_args_list[1].args[0]
         self.assertIn("-c", second_command)
         self.assertIn("http.proxy=", second_command)
@@ -1116,7 +1124,7 @@ class RunNpmTests(unittest.TestCase):
     def test_sets_production_node_env_for_npm_install(self):
         process = FakeNpmProcess()
         with (
-            patch.dict(npm_service.os.environ, {"LUKER_TEST_SENTINEL": "1"}),
+            patch.dict(os.environ, LUKER_TEST_SENTINEL="1", GIT_WORK_TREE="other"),
             patch.object(npm_service, "executable", return_value="npm.cmd"),
             patch.object(npm_service, "_needs_storage_install", return_value=False),
             patch.object(npm_service.subprocess, "Popen", return_value=process) as popen,
@@ -1126,6 +1134,7 @@ class RunNpmTests(unittest.TestCase):
         env = popen.call_args.kwargs["env"]
         self.assertEqual(env["NODE_ENV"], "production")
         self.assertEqual(env["LUKER_TEST_SENTINEL"], "1")
+        self.assertIsNone(env.get("GIT_WORK_TREE"))
 
     def test_failure_raises(self):
         process = FakeNpmProcess(returncode=1, stderr="boom")

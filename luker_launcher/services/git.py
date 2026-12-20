@@ -18,6 +18,35 @@ GIT_TIMEOUT = 60
 GIT_FETCH_TIMEOUT = 120
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
+# 参照 git rev-parse --local-env-vars。保留全局配置、代理和协议限制。
+_REPOSITORY_ENV = {
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_GRAFT_FILE",
+    "GIT_SHALLOW_FILE",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_NAMESPACE",
+    "GIT_PREFIX",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+}
+
+
+def repository_environment() -> dict[str, str]:
+    """Git 和 npm 子进程不能继承启动器所在仓库的工作区或索引。"""
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name not in _REPOSITORY_ENV
+        and not name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+    }
+
 
 def _run(
     command: list[str],
@@ -64,9 +93,9 @@ def run(
     network: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     # 子目录的 .git 损坏或消失时，禁止 Git 向上寻找另一份工作区。
-    env = dict(
-        os.environ, GIT_TERMINAL_PROMPT="0", GIT_CEILING_DIRECTORIES=str(repo.absolute().parent)
-    )
+    env = repository_environment()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_CEILING_DIRECTORIES"] = str(repo.absolute().parent)
     result = _run(["git", "-C", str(repo), *args], timeout=timeout, env=env)
     if network and result.returncode != 0 and _looks_like_proxy_error(result.stderr):
         # 用户的 Git 代理失效时，仅对本次网络操作绕过代理，不修改全局配置

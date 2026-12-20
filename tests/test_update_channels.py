@@ -179,6 +179,30 @@ class UpdateChannelTests(unittest.TestCase):
         shutil.copyfile(self.repo / "package.json", child / "package.json")
         self.assertTrue(version.read_local_version(str(child)).error)
 
+    def test_inherited_git_paths_cannot_redirect_an_update(self):
+        other = shutil.copytree(self.template, self.repo.parent / "Other")
+        git(other, "switch", "-c", "other")
+        other_git = other / ".git"
+        with patch.dict(
+            os.environ,
+            GIT_DIR=str(other_git),
+            GIT_WORK_TREE=str(other),
+            GIT_COMMON_DIR=str(other_git),
+            GIT_INDEX_FILE=str(other_git / "index"),
+            GIT_OBJECT_DIRECTORY=str(other_git / "objects"),
+        ):
+            local = version.read_update_baseline(str(self.repo))
+            self.assertEqual((local.head, local.branch), (self.old, "HEAD"), local.error)
+            result = self.apply(release=True)
+            self.assertTrue(result.success, result.message)
+            self.assertEqual(os.environ["GIT_DIR"], str(other_git))
+
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.tip)
+        self.assertEqual((self.repo / "server.js").read_text(), "v1.1.0")
+        self.assertEqual(git(other, "branch", "--show-current"), "other")
+        self.assertEqual(git(other, "rev-parse", "HEAD"), self.old)
+        self.assertEqual(git(other, "status", "--porcelain"), "")
+
     def test_unborn_branch_has_no_update_baseline(self):
         empty = self.repo.parent / "empty"
         empty.mkdir()

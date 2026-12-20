@@ -2,7 +2,6 @@
 
 import contextlib
 import logging
-import os
 import shutil
 import subprocess
 from collections.abc import Callable
@@ -10,6 +9,7 @@ from pathlib import Path
 
 import psutil
 
+from luker_launcher.services.git import repository_environment
 from luker_launcher.services.version_models import UnsafeRecovery, VersionError
 
 logger = logging.getLogger(__name__)
@@ -133,7 +133,8 @@ def install(repo: Path, *, before_storage: Callable[[], None]) -> None:
     if npm is None:
         raise VersionError("未找到 npm，无法安装依赖")
     # 只给 npm 设置生产环境，保持启动 Node 时的环境不变。
-    env = dict(os.environ, NODE_ENV="production")
+    env = repository_environment()
+    env["NODE_ENV"] = "production"
 
     def run_step(args: tuple[str, ...], failure: str) -> None:
         result = _run_npm_process([npm, *args], repo, env=env)
