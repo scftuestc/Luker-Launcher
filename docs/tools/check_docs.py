@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 import sys
-from itertools import pairwise
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +17,7 @@ STATUS = DEVLOG / "STATUS.md"
 CURRENT = DEVLOG / "current.md"
 INDEX = DEVLOG / "INDEX.md"
 
+SNAPSHOT = ARCHIVE / "00-detailed-handbook-2026-11-14.md"
 REQUIRED = [
     DOCS / "README.md",
     HANDBOOK / "README.md",
@@ -26,149 +27,107 @@ REQUIRED = [
     CURRENT,
     INDEX,
     ARCHIVE / "README.md",
-    ARCHIVE / "00-detailed-handbook-2026-11-14.md",
+    SNAPSHOT,
 ]
 
-ARCHIVE_COUNTS = {
-    "01-v1.0-v3.3.md": 13,
-    "02-v3.4-v4.0.md": 10,
-    "03-docs-workflow-2026-11-14.md": 12,
-    "04-theme-art-acceptance-2026-11-29.md": 5,
-    "05-ui-modernization-and-refactor-2026-12-01.md": 8,
-    "06-material-redesign-2026-12-04.md": 8,
-    "07-material-delivery-2026-12-05.md": 5,
-    "08-ui-select-and-packaging-2026-12-06.md": 10,
-    "09-theme-card-art-2026-12-06.md": 9,
-    "10-v5-release-2026-12-07.md": 4,
-    "11-update-process-log-2026-12-19.md": 12,
-    "12-runtime-version-project-2026-12-20.md": 10,
-}
-REQUIRED.extend(ARCHIVE / name for name in ARCHIVE_COUNTS)
-DEV_RE = r"DEV-\d{8}-\d{2}"
+DEV_RE = r"DEV-[0-9]{8}-[0-9]{2,}"
 
 
-def read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+def archive_volumes(files: dict[Path, str]) -> list[tuple[Path, int]]:
+    """The archive directory table owns the ordered volume list and declared counts."""
+    rows = re.findall(
+        r"^\| \[`([^`]+\.md)`\]\(\1\) \| [^|\n]+ \| ([0-9]+) 条",
+        files[ARCHIVE / "README.md"],
+        re.M,
+    )
+    volumes = [(ARCHIVE / name, int(count)) for name, count in rows]
+    actual = {p for p in files if p.parent == ARCHIVE and p.name != "README.md" and p != SNAPSHOT}
+    listed = {path for path, _ in volumes}
+    if not volumes or listed != actual:
+        diff = sorted(p.name for p in listed ^ actual)
+        raise ValueError(f"archive/README.md: missing or unlisted volumes: {diff}")
+    for number, (path, count) in enumerate(volumes, 1):
+        if not path.name.startswith(f"{number:02d}-") or not count:
+            raise ValueError(f"archive/README.md: expected volume {number:02d}, got {path.name}")
+    return volumes
 
 
-def check_layout() -> list[str]:
-    errors = [
-        f"missing required file: {path.relative_to(ROOT)}" for path in REQUIRED if not path.exists()
-    ]
-    for old in [DOCS / "development-handbook.md", DOCS / "archive"]:
-        if old.exists():
-            errors.append(f"legacy path still exists: {old.relative_to(ROOT)}")
-    return errors
-
-
-def check_marker(text: str) -> str | None:
-    last = next((line for line in reversed(text.splitlines()) if line.strip()), "")
-    if "新开发日志追加点" not in last:
-        return f"current.md append marker is not the last non-empty line: {last!r}"
-    if text.count("新开发日志追加点") != 1:
-        return "current.md must have exactly one append marker"
-    if current_dev_ids(text) != current_dev_ids(text.split("<!-- =====", 1)[0]):
-        return "DEV entry after current.md append marker"
-    return None
-
-
-def current_dev_ids(current: str) -> list[str]:
-    """Return entries from the log body, excluding the documented template."""
-    return re.findall(rf"^#### ({DEV_RE}) \|", current, re.M)
-
-
-def check_control(current: str, status: str) -> str | None:
-    ids = current_dev_ids(current)
-    if not ids:
-        return "current.md has no DEV entries"
-    if len(ids) != len(set(ids)):
-        return "duplicate DEV IDs in current.md"
-    numbers = [int(dev_id[-2:]) for dev_id in ids]
-    dates = [dev_id[4:12] for dev_id in ids]
-    if any(later < earlier for earlier, later in pairwise(dates)):
-        return "current.md DEV dates must be nondecreasing"
-    if any(
-        later_date == earlier_date and current != previous + 1
-        for (earlier_date, previous), (later_date, current) in pairwise(
-            zip(dates, numbers, strict=True)
-        )
-    ):
-        return "current.md DEV sequence must be consecutive within one day"
-    next_id = re.search(rf"\*\*下一条日志\*\*：`({DEV_RE})`", status)
-    if next_id is None:
-        return "STATUS.md next DEV ID missing"
-    last_date, last_nn = ids[-1][4:12], int(ids[-1][-2:])
-    next_date, next_nn = next_id.group(1)[4:12], int(next_id.group(1)[-2:])
-    if next_date == last_date:
-        expected = last_nn + 1
-        if next_nn != expected:
-            return f"next DEV {next_id.group(1)} != {last_date}-{expected:02d}"
-    elif next_nn != 1:
-        return f"cross-day next DEV should end with 01, got {next_id.group(1)}"
-    return None
-
-
-def index_sections(index: str) -> tuple[str, str]:
-    if "### 当前条目" not in index:
-        raise ValueError("INDEX.md missing current-entry section")
-    archived, live = index.split("### 当前条目", 1)
-    live = live.split("## 2.", 1)[0]
-    return archived, live
-
-
-def table_dev_ids(block: str) -> list[str]:
-    return re.findall(rf"^\| ({DEV_RE}) \|", block, re.M)
-
-
-def check_index(current: str, index: str) -> str | None:
-    current_ids = current_dev_ids(current)
-    try:
-        archived_block, live_block = index_sections(index)
-    except ValueError as exc:
-        return str(exc)
-    live_ids = table_dev_ids(live_block)
-    if live_ids != current_ids:
-        return f"INDEX current rows {live_ids} != current.md {current_ids}"
-    archived_ids = table_dev_ids(archived_block)
-    expected_archived = sum(ARCHIVE_COUNTS.values())
-    if len(archived_ids) != expected_archived:
-        return f"INDEX archived rows {len(archived_ids)} != {expected_archived}"
-    return None
-
-
-def check_archive() -> tuple[list[str], list[str]]:
-    errors: list[str] = []
-    all_ids: list[str] = []
-    for name, expected in ARCHIVE_COUNTS.items():
-        path = ARCHIVE / name
-        if not path.exists():
+def log_ids(path: Path, text: str) -> list[str]:
+    """Volumes 01 and 02 used level-three headings. Each entry owns one adjacent anchor."""
+    levels = r"#{3,4}" if path.parent == ARCHIVE else "####"
+    ids = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines):
+        if not re.match(r"^#+ DEV-", line):
             continue
-        matches = re.findall(
-            rf'<a id="(dev-\d{{8}}-\d{{2}})"></a>\n(?:###|####) ({DEV_RE}) \|',
-            read(path),
-        )
-        anchors = [anchor for anchor, _ in matches]
-        entries = [entry for _, entry in matches]
-        if len(entries) != expected:
-            errors.append(f"{name}: {len(entries)} entries != {expected}")
-        if anchors != [entry.lower() for entry in entries]:
-            errors.append(f"{name}: anchor/entry mismatch")
-        if len(entries) != len(set(entries)):
-            errors.append(f"{name}: duplicate DEV entries")
-        all_ids.extend(entries)
-    if len(all_ids) != len(set(all_ids)):
-        errors.append("duplicate DEV IDs across archive volumes")
-    return errors, all_ids
+        match = re.fullmatch(rf"{levels} ({DEV_RE}) \| .+", line)
+        if not match:
+            raise ValueError(f"{path.name}:{number + 1}: invalid DEV heading")
+        dev_id = match[1]
+        if not number or lines[number - 1] != f'<a id="{dev_id.lower()}"></a>':
+            raise ValueError(f"{path.name}: missing or mismatched anchor for {dev_id}")
+        ids.append(dev_id)
+    if not ids or len(re.findall(r'<a id="dev-[0-9]', text)) != len(ids):
+        raise ValueError(f"{path.name}: missing DEV entries or orphan anchors")
+    return ids
 
 
-def check_archive_index(index: str, archive_ids: list[str]) -> str | None:
-    try:
-        archived_block, _ = index_sections(index)
-    except ValueError as exc:
-        return str(exc)
-    if table_dev_ids(archived_block) != archive_ids:
-        return "INDEX archived rows != archive volume anchors"
-    return None
+def next_dev(previous: str, day: date) -> str:
+    stamp = day.strftime("%Y%m%d")
+    if stamp < previous[4:12]:
+        raise ValueError(f"DEV date {stamp} precedes {previous}")
+    number = int(previous[13:]) + 1 if previous[4:12] == stamp else 1
+    return f"DEV-{stamp}-{number:02d}"
+
+
+def check_sequence(ids: list[str]) -> None:
+    previous = ""
+    for dev_id in ids:
+        try:
+            day = date.fromisoformat(dev_id[4:12])
+        except ValueError as exc:
+            raise ValueError(f"invalid DEV date: {dev_id}") from exc
+        expected = next_dev(previous, day)
+        if dev_id != expected:
+            raise ValueError(f"expected {expected}, got {dev_id}")
+        previous = dev_id
+
+
+def check_index(block: str, expected: list[tuple[str, str]], section: str) -> None:
+    rows = re.findall(rf"^\| ({DEV_RE}) \| \[[^\]\n]+\]\(([^)\n]+)\) \| .+ \|$", block, re.M)
+    if len(rows) != len(expected) or len(rows) != block.count("\n| DEV-"):
+        raise ValueError(f"INDEX.md {section}: expected {len(expected)} rows, found {len(rows)}")
+    for row, entry in zip(rows, expected, strict=True):
+        if row != entry:
+            raise ValueError(f"INDEX.md {section}: expected {entry}, got {row}")
+
+
+def check_log(files: dict[Path, str]) -> None:
+    current = files[CURRENT]
+    marker = "新开发日志追加点"
+    if current.count(marker) != 1 or not re.search(
+        rf"^<!-- .*{marker}.*-->\Z", current.rstrip(), re.M
+    ):
+        raise ValueError("current.md: keep one append marker on the last non-empty line")
+
+    archived: list[tuple[str, str]] = []
+    for path, count in archive_volumes(files):
+        ids = log_ids(path, files[path])
+        if len(ids) != count:
+            raise ValueError(f"{path.name}: {len(ids)} entries, expected {count}")
+        archived.extend((i, f"archive/{path.name}#{i.lower()}") for i in ids)
+    live = [(i, f"current.md#{i.lower()}") for i in log_ids(CURRENT, current)]
+    next_id = re.search(rf"\*\*下一条日志\*\*：`({DEV_RE})`", files[STATUS])
+    if next_id is None:
+        raise ValueError("STATUS.md next DEV ID missing")
+    check_sequence([i for i, _ in archived + live] + [next_id[1]])
+
+    index = files[INDEX]
+    if index.count("### 已归档条目") != 1 or index.count("### 当前条目") != 1:
+        raise ValueError("INDEX.md: expected one archived and one current section")
+    before, _, after = index.partition("### 当前条目")
+    check_index(before.partition("### 已归档条目")[2], archived, "已归档条目")
+    check_index(after.partition("## 2.")[0], live, "当前条目")
 
 
 def check_markdown(path: Path, text: str) -> str | None:
@@ -188,6 +147,14 @@ def check_markdown(path: Path, text: str) -> str | None:
             while i < len(lines) and lines[i].startswith("|"):
                 block.append(lines[i])
                 i += 1
+            separator = r"\|(?: *:?-{3,}:? *\|)+"
+            if (
+                len(block) < 2
+                or not block[0].strip("| ")
+                or re.fullmatch(separator, block[0])
+                or not re.fullmatch(separator, block[1])
+            ):
+                return f"{path.relative_to(ROOT)}:{i - len(block) + 1}: invalid table header"
             if len({row.count("|") for row in block}) != 1:
                 return f"{path.relative_to(ROOT)}: table mismatch at {block[0]!r}"
         else:
@@ -195,7 +162,7 @@ def check_markdown(path: Path, text: str) -> str | None:
     return None
 
 
-def check_links(path: Path, text: str) -> str | None:
+def check_links(path: Path, text: str, files: dict[Path, str]) -> str | None:
     for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
         if target.startswith(("http://", "https://", "mailto:")):
             continue
@@ -203,20 +170,24 @@ def check_links(path: Path, text: str) -> str | None:
         target_path = path if not file_part else (path.parent / file_part).resolve()
         if not target_path.exists():
             return f"{path.relative_to(ROOT)}: missing file {target}"
-        if anchor and f'id="{anchor}"' not in read(target_path):
-            relative = target_path.relative_to(ROOT)
-            return f"{path.relative_to(ROOT)}: missing anchor #{anchor} in {relative}"
+        if anchor:
+            content = files.get(target_path)
+            if content is None:
+                content = target_path.read_text(encoding="utf-8")
+            if f'id="{anchor}"' not in content:
+                return f"{path.relative_to(ROOT)}: missing anchor in {target}"
     return None
 
 
-def check_registry(status: str, readme: str) -> list[str]:
+def check_registry(files: dict[Path, str]) -> list[str]:
     """Keep status-owned next IDs above every ID already used in the docs."""
     errors: list[str] = []
     used: dict[str, set[int]] = {kind: set() for kind in ("OPEN", "TODO")}
-    for path in DOCS.rglob("*.md"):
+    readme = files[DEVLOG / "README.md"]
+    for path, text in files.items():
         if path == DEVLOG / "README.md":
             continue
-        for kind, number in re.findall(r"\b(OPEN|TODO)-(\d{2})\b", read(path)):
+        for kind, number in re.findall(r"\b(OPEN|TODO)-(\d{2})\b", text):
             used[kind].add(int(number))
     for kind in used:
         match = re.search(rf"\| `{kind}-NN` \| `STATUS\.md` \| `{kind}-(\d{{2}})` \|", readme)
@@ -227,43 +198,32 @@ def check_registry(status: str, readme: str) -> list[str]:
         expected = max(used[kind], default=0) + 1
         if next_number != expected:
             errors.append(f"next {kind} {next_number:02d} != {expected:02d}")
-    if "- **下一条日志**" not in status:
-        errors.append("STATUS.md next DEV marker missing")
+    return errors
+
+
+def validate(files: dict[Path, str]) -> list[str]:
+    errors = [f"missing required file: {p.relative_to(ROOT)}" for p in REQUIRED if p not in files]
+    for old in [DOCS / "development-handbook.md", DOCS / "archive"]:
+        if old.exists():
+            errors.append(f"legacy path still exists: {old.relative_to(ROOT)}")
+    if errors:
+        return errors
+
+    try:
+        check_log(files)
+    except ValueError as exc:
+        errors.append(str(exc))
+    errors.extend(check_registry(files))
+    for path, text in files.items():
+        for error in (check_markdown(path, text), check_links(path, text, files)):
+            if error:
+                errors.append(error)
     return errors
 
 
 def main() -> int:
-    errors = check_layout()
-    if errors:
-        for error in errors:
-            print(f"ERROR: {error}")
-        return 1
-
-    current = read(CURRENT)
-    status = read(STATUS)
-    index = read(INDEX)
-
-    checks = [
-        check_marker(current),
-        check_control(current, status),
-        check_index(current, index),
-    ]
-    errors.extend(check_error for check in checks if (check_error := check))
-    errors.extend(check_registry(status, read(DEVLOG / "README.md")))
-
-    archive_errors, archive_ids = check_archive()
-    errors.extend(archive_errors)
-    archive_error = check_archive_index(index, archive_ids)
-    if archive_error:
-        errors.append(archive_error)
-
-    for path in sorted(DOCS.rglob("*.md")):
-        text = read(path)
-        for file_check in (check_markdown, check_links):
-            file_error = file_check(path, text)
-            if file_error:
-                errors.append(file_error)
-
+    files = {p: p.read_text(encoding="utf-8") for p in sorted(DOCS.rglob("*.md"))}
+    errors = validate(files)
     if errors:
         for error in errors:
             print(f"ERROR: {error}")
