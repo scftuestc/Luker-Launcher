@@ -34,9 +34,9 @@
 | 队列 / 重放 / 控制器 | `log/pipeline.py` | 队列按条数和字节限制容量。重放只分批绘制当前页，实时日志排在同一队列中 |
 | 有界显示窗口 | `log/window.py` | 按 300 条和 128 KiB 预览预算分页。`LogMatch` 保存稳定 ID、预览字符偏移和命中长度 |
 | Text 渲染 / 搜索 | `ui/log_view/display.py` / `search.py` | 按当前文本块换算 Tk 位置，增量更新匹配项，换页时恢复当前命中和可见高亮 |
-| Luker 子进程 | `process/managers.py` / `LukerProcessManager` | 不自行 `Popen` node |
+| Luker 与 SillyTavern 子进程 | `process/managers.py` / `LukerProcessManager` | 共用入口依赖预检、日志和停止流程，不自行 `Popen` node |
 | 正常退出 | `process/shutdown.cjs` / `LukerProcessManager.stop()` | 仅主入口在注册 `SIGINT` 后消费专用管道的 EOF。由 `launcher.spec` 携带脚本 |
-| 更新前外部实例检查 | `process/instances.py` / `external_instance_error()` | 后台只读检查 TCP 监听和同目录 `node server.js`。端口覆盖按 `LUKER_PORT`、`SILLYTAVERN_PORT`、配置端口的顺序处理 |
+| 更新前外部实例检查 | `process/instances.py` / `external_instance_error()` | 后台只读检查 TCP 监听和同目录 `node server.js`。Luker 更新的端口覆盖按 `LUKER_PORT`、`SILLYTAVERN_PORT`、配置端口的顺序处理 |
 | 子进程兜底 / 单实例 | `process/job.py` / `single_instance.py` | `KILL_ON_JOB_CLOSE`；单实例创建失败放行 |
 | 运行实例 | `services/runtime.py` / `RuntimeSession` | 从 `ProcessCoordinator.current_session()` 获取存活实例。启动快照按对象身份区分，同一 PID 可跨代复用 |
 | 就绪探测 | `services/readiness.py` | 当前会话连续 2 次 HTTP 成功才置位 `ready` 事件 |

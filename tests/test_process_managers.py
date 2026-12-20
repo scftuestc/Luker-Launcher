@@ -12,6 +12,14 @@ import psutil
 
 from luker_launcher.process import managers
 from luker_launcher.process.managers import LukerProcessManager
+from luker_launcher.project import ProjectProfile
+
+
+def install_entry_packages(root: Path, *packages: str) -> None:
+    for package in packages:
+        directory = root / "node_modules" / package
+        directory.mkdir(parents=True)
+        (directory / "package.json").write_text("{}", encoding="utf-8")
 
 
 class ProcessManagerTests(unittest.TestCase):
@@ -48,6 +56,42 @@ class ProcessManagerTests(unittest.TestCase):
         missing = Path(self.temp_dir.name) / "missing"
         manager = LukerProcessManager(str(missing))
         self.assertIn("server.js", manager._startup_error())
+
+    def test_known_projects_report_missing_dependencies_without_running_node_or_npm(self):
+        for project in (ProjectProfile.LUKER, ProjectProfile.SILLYTAVERN):
+            with self.subTest(project=project):
+                (self.luker_dir / "package.json").write_text(
+                    f'{{"name": "{project.value}"}}', encoding="utf-8"
+                )
+                manager = LukerProcessManager(str(self.luker_dir))
+                logs = []
+                manager.add_log_callback(logs.append)
+                with patch.object(managers.subprocess, "Popen") as popen:
+                    self.assertFalse(manager.start())
+                    popen.assert_not_called()
+                self.assertIn(project.display_name, logs[-1])
+                self.assertIn("yargs", logs[-1])
+                self.assertIn("Start.bat", logs[-1])
+                self.assertIn("关闭", logs[-1])
+
+    def test_retry_recognizes_repaired_and_hoisted_packages_without_requiring_sqlite(self):
+        root = self.luker_dir / "workspace"
+        root.mkdir()
+        (root / "server.js").touch()
+        install_entry_packages(root, "yargs")
+        install_entry_packages(self.luker_dir, "env-paths")
+        manager = LukerProcessManager(str(root), project=ProjectProfile.LUKER)
+        error = manager._startup_error()
+        self.assertIn("ip-regex", error)
+        self.assertNotIn("yargs", error)
+        self.assertNotIn("env-paths", error)
+        install_entry_packages(root, "ip-regex")
+        self.assertIsNone(manager._startup_error())
+
+    def test_unrecognized_project_keeps_original_launch_checks(self):
+        (self.luker_dir / "package.json").write_text('{"name":"local-server"}', encoding="utf-8")
+        manager = LukerProcessManager(str(self.luker_dir))
+        self.assertIsNone(manager._startup_error())
 
     def test_only_live_process_provides_pid_for_update(self):
         manager = LukerProcessManager(str(self.luker_dir))
@@ -235,6 +279,24 @@ class NodeShutdownTests(unittest.TestCase):
         self.assertEqual((self.root / "flushed").read_text(), "--browserLaunchEnabled false")
         self.assertIn("flushed", self.logs)
         self.assertTrue(process.stdout.closed)
+
+    def test_sillytavern_uses_same_browser_flag_logs_and_graceful_shutdown(self):
+        self.manager.project = ProjectProfile.SILLYTAVERN
+        install_entry_packages(self.root, "yargs", "ip-regex", "env-paths")
+        process = self.launch("""
+            console.log(process.argv.slice(2).join(' '));
+            process.on('SIGINT', () => {
+                process.stdout.write('stopped\\n', () => process.exit());
+            });
+            setInterval(() => {}, 1000);
+            console.log('ready');
+        """)
+        self.assertTrue(self.manager.stop(), self.logs)
+        self.assertEqual(process.returncode, 0)
+        self.assertIn("--browserLaunchEnabled false", self.logs)
+        self.assertIn("stopped", self.logs)
+        self.assertIn("[信息] SillyTavern 启动中...", self.logs)
+        self.assertIn("[信息] SillyTavern 已停止", self.logs)
 
     def test_early_stop_is_delivered_when_handler_is_installed(self):
         self.launch(

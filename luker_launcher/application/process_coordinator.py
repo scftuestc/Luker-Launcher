@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 
 from luker_launcher.application.lifecycle_state import LifecycleState
@@ -9,6 +10,7 @@ from luker_launcher.application.protocols import LogSink, UiPoster
 from luker_launcher.application.task_runner import TaskRunner
 from luker_launcher.paths import same_path
 from luker_launcher.process.managers import LukerProcessManager
+from luker_launcher.project import detect_project
 from luker_launcher.services.runtime import RuntimeSession, effective_server_port
 
 logger = logging.getLogger(__name__)
@@ -73,10 +75,12 @@ class ProcessCoordinator:
             return None
 
         if manager is None or not same_path(str(manager.luker_path), path):
+            project = detect_project(Path(path))
             manager = self.manager_factory(
                 path,
                 let_luker_open_browser=not self.config.use_pwa_mode,
-                server_port=effective_server_port(self.config.get_server_port()),
+                project=project,
+                server_port=effective_server_port(self.config.get_server_port(), project),
                 is_exiting=lambda: self.lifecycle.exiting,
             )
             manager.add_log_callback(self.log)
@@ -89,7 +93,10 @@ class ProcessCoordinator:
         """停服后重新解析启动参数，更新期间也可能切换 config.yaml。"""
         if manager is self.manager and not manager.is_running:
             manager.let_luker_open_browser = not self.config.use_pwa_mode
-            manager.server_port = effective_server_port(self.config.get_server_port())
+            manager.project = detect_project(manager.luker_path)
+            manager.server_port = effective_server_port(
+                self.config.get_server_port(), manager.project
+            )
 
     def start_manager(self, manager: LukerProcessManager) -> RuntimeSession | None:
         """普通启动、重启及更新恢复共用此入口，调用方已串行化进程操作。"""
@@ -100,18 +107,23 @@ class ProcessCoordinator:
         self._session = None
         port = manager.server_port
         if port is None:
-            self.log("[错误] 无法确认 Luker 端口，请检查端口设置")
+            self.log(f"[错误] 无法确认 {manager.project.display_name} 端口，请检查端口设置")
             return None
         if not manager.start():
             return None
         pid = manager.running_pid
         if pid is None:
-            self.log("[错误] Luker 启动后立即退出，请查看日志")
+            self.log(f"[错误] {manager.project.display_name} 启动后立即退出，请查看日志")
             return None
 
         self._generation += 1
         self._session = RuntimeSession(
-            self._generation, manager.luker_path, pid, port, not manager.let_luker_open_browser
+            self._generation,
+            manager.luker_path,
+            pid,
+            port,
+            not manager.let_luker_open_browser,
+            project=manager.project,
         )
         return self._session
 

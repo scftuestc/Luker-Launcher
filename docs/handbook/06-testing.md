@@ -51,7 +51,7 @@ check.bat
 ## 8.4 测试数据规则
 
 - 使用 `tempfile.TemporaryDirectory()` 或临时配置，不修改用户的 `launcher_config.json`。
-- 假 Luker 在临时目录写 `Start.bat`、`server.js`，需要端口时写 `config.yaml`。
+- 临时项目写 `Start.bat`、`server.js`，需要端口时写 `config.yaml`。模拟 Luker 或 SillyTavern 时在根目录写对应包名的 `package.json`，启动成功用例为三个入口依赖创建占位清单，缺依赖用例确认不会运行 Node 或 npm。
 - UI 测试用 fake 控件，不创建真实 Tk 窗口。
 - 批处理测试在临时目录放假 `python.bat`/`pyinstaller.bat`。
 - 不断言易漂移的精确像素/截图，优先断言行为和尺寸关系。

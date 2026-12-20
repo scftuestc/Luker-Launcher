@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
+from luker_launcher.project import ProjectProfile
 from luker_launcher.services.readiness import LukerReadinessMonitor
 
 
@@ -106,10 +107,11 @@ class FakeManagerFactory:
         self.managers = list(managers)
         self.calls: list[tuple[str, bool, int]] = []
 
-    def __call__(self, path, *, let_luker_open_browser, server_port, is_exiting):
+    def __call__(self, path, *, let_luker_open_browser, server_port, is_exiting, project):
         self.is_exiting = is_exiting
         self.calls.append((str(path), let_luker_open_browser, server_port))
         manager = self.managers.pop(0)
+        manager.project = project
         manager.server_port = server_port
         manager.let_luker_open_browser = let_luker_open_browser
         return manager
@@ -259,6 +261,35 @@ class ProcessCoordinatorTests(unittest.TestCase):
         poster.run_controls()
         self.assertIsNone(coordinator.current_session())
         self.assertIn("端口", self.logs[-1])
+
+    def test_stopped_manager_refreshes_project_and_port_on_same_path(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        package = root / "package.json"
+        package.write_text('{"name":"sillytavern"}', encoding="utf-8")
+        os.environ.update(LUKER_PORT="invalid", SILLYTAVERN_PORT="9100")
+        coordinator, poster, _, _, _ = self.make_coordinator(
+            config=FakeConfig(luker_path=str(root), port=9200),
+            manager=FakeManager(path=str(root)),
+            runner=ImmediateRunner(),
+        )
+        coordinator.start()
+        poster.run_controls()
+        session = coordinator.current_session()
+        self.assertIs(session.project, ProjectProfile.SILLYTAVERN)
+        self.assertEqual(session.port, 9100)
+        self.assertEqual(coordinator.manager.server_port, 9100)
+        del os.environ["SILLYTAVERN_PORT"]
+        coordinator.restart()
+        poster.run_controls()
+        self.assertEqual(coordinator.current_session().port, 9200)
+
+        package.write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
+        os.environ["LUKER_PORT"] = "9300"
+        self.assertIs(coordinator.ensure_manager().project, ProjectProfile.SILLYTAVERN)
+        coordinator.restart()
+        poster.run_controls()
+        self.assertIs(coordinator.current_session().project, ProjectProfile.LUKER)
+        self.assertEqual(coordinator.current_session().port, 9300)
 
     def test_failed_launch_and_immediate_exit_publish_no_session(self):
         for result in (False, True):

@@ -1,4 +1,4 @@
-"""Luker 子进程的启动、停止和日志读取。"""
+"""Luker 和 SillyTavern 子进程的启动、停止和日志读取。"""
 
 import contextlib
 import socket
@@ -11,6 +11,7 @@ import psutil
 
 from luker_launcher.paths import resource_path
 from luker_launcher.process.job import assign_to_job
+from luker_launcher.project import ProjectProfile, detect_project
 
 GRACEFUL_TIMEOUT = 5
 SHUTDOWN_HOOK = resource_path("luker_launcher/process/shutdown.cjs")
@@ -19,10 +20,18 @@ SHUTDOWN_HOOK = resource_path("luker_launcher/process/shutdown.cjs")
 MAX_LOG_CHUNK = 64 * 1024
 
 
-class LukerProcessManager:
-    """管理 Luker（node server.js）子进程。"""
+def _missing_entry_packages(root: Path) -> list[str]:
+    """仅检查两项目命令行入口的直接依赖，兼容 Node 向上查找的提升安装。"""
+    directories = (root.absolute() / "src" / "command-line.js").parents
+    return [
+        package
+        for package in ("yargs", "ip-regex", "env-paths")
+        if not any((d / "node_modules" / package / "package.json").is_file() for d in directories)
+    ]
 
-    name = "Luker"
+
+class LukerProcessManager:
+    """管理两个项目共用的 node server.js 子进程。"""
 
     def __init__(
         self,
@@ -30,10 +39,12 @@ class LukerProcessManager:
         let_luker_open_browser: bool = True,
         server_port: int | None = None,
         *,
+        project: ProjectProfile | None = None,
         is_exiting: Callable[[], bool] = lambda: False,
     ) -> None:
         self.luker_path = Path(luker_path)
-        # 为 False 时向 Luker 传 --browserLaunchEnabled false，
+        self.project = project if project is not None else detect_project(self.luker_path)
+        # 为 False 时向服务传 --browserLaunchEnabled false，
         # 由启动器自己打开 PWA，避免弹出两个浏览器窗口
         self.let_luker_open_browser = let_luker_open_browser
         self.server_port = server_port
@@ -45,12 +56,25 @@ class LukerProcessManager:
         self._op_lock = RLock()  # start 会先回收已结束的进程
         self._log_callbacks: list[Callable[[str], None]] = []
 
+    @property
+    def name(self) -> str:
+        return self.project.display_name
+
     def _startup_error(self) -> str | None:
         server_js = self.luker_path / "server.js"
         if not server_js.exists():
             return f"未找到 server.js: {server_js}"
         if self.server_port and self._is_port_in_use(self.server_port):
-            return f"端口 {self.server_port} 已被占用，可能已有 Luker 在运行；请先关闭它再启动"
+            return (
+                f"端口 {self.server_port} 已被占用，可能已有 {self.name} 在运行；请先关闭它再启动"
+            )
+        if self.project is not ProjectProfile.UNKNOWN:
+            missing = _missing_entry_packages(self.luker_path)
+            if missing:
+                return (
+                    f"{self.name} 缺少启动依赖 {', '.join(missing)}。"
+                    "请在项目目录手动运行 Start.bat 安装依赖，关闭其启动的服务后再重试。"
+                )
         return None
 
     @staticmethod

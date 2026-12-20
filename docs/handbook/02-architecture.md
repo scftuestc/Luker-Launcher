@@ -33,7 +33,8 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **进程启停**
 
 - `ProcessCoordinator` 在主线程创建或复用管理器，后台执行启停。重启先停旧进程，成功后经 `post_control` 回主线程核对路径并接管管理器，然后排队启动。路径再次变化、投递失败或开始退出时取消重启。
-- 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、路径、PID、端口、本机 HTTP 地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。端口使用 `LUKER_PORT`、`SILLYTAVERN_PORT`、顶层配置的优先顺序。
+- 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、项目、路径、PID、端口、本机 HTTP 地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。停服后即使路径没变也重新识别项目。SillyTavern 只用 `SILLYTAVERN_PORT` 覆盖顶层配置，Luker 优先使用 `LUKER_PORT`，其次使用 `SILLYTAVERN_PORT`。
+- 对已识别的两个项目，启动前检查 `src/command-line.js` 依赖的 `yargs`、`ip-regex` 和 `env-paths`，允许上级目录安装。缺项时提示用户用项目自己的 `Start.bat` 修复。普通启动不执行 npm，不要求 SQLite 原生模块，不改 Node 环境变量。
 - `LukerProcessManager` 直接运行 `node --require <shutdown.cjs> server.js`，PWA 加 `--browserLaunchEnabled false`。预加载文件由启动器提供，服务目录和应用参数保持原样。
 - 停止、重启、更新停服和退出均通过关闭专用 stdin 触发服务自己的 `SIGINT` 清理。等待上限 5 秒，超时则强制回收。非零退出或强制回收会记录警告并中止本次自动重启和更新。
 - 每次启动独占一个启用 `KILL_ON_JOB_CLOSE` 的 Job。监视线程等待主进程退出后关闭句柄，回收仍持有管道的后代。加入 Job 失败时，停止前用 psutil 记录后代身份，停止后核对回收结果。

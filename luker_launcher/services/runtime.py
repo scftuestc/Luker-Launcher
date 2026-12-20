@@ -5,10 +5,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event
 
+from luker_launcher.project import ProjectProfile
 
-def effective_server_port(configured: int | None) -> int | None:
-    """启动预检、更新保护与运行地址采用相同的环境变量优先级。"""
-    override = os.environ.get("LUKER_PORT", os.environ.get("SILLYTAVERN_PORT"))
+
+def effective_server_port(
+    configured: int | None,
+    project: ProjectProfile = ProjectProfile.LUKER,
+) -> int | None:
+    """SillyTavern 只读自己的覆盖值，其他目录延续 Luker 的端口优先级。"""
+    override = os.environ.get("SILLYTAVERN_PORT")
+    if project is not ProjectProfile.SILLYTAVERN:
+        override = os.environ.get("LUKER_PORT", override)
     if override is not None:
         value = override.strip()
         configured = int(value) if value.isdecimal() and len(value) <= 5 else None
@@ -24,6 +31,7 @@ class RuntimeSession:
     pid: int
     port: int
     use_pwa_mode: bool
+    project: ProjectProfile = ProjectProfile.LUKER
     ready: Event = field(default_factory=Event, init=False, repr=False)
 
     @property
