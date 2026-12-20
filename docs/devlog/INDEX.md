@@ -152,6 +152,7 @@
 | DEV-20261220-41 | [双项目真实服务与回环 HTTPS 验收](current.md#dev-20261220-41) | TODO-53 |
 | DEV-20261220-42 | [六批测试专项验收与覆盖率复核](current.md#dev-20261220-42) | TODO-53 |
 | DEV-20261220-43 | [验证双项目 HTTPS 启停与 Luker 离线升级和回滚](current.md#dev-20261220-43) | TODO-54 |
+| DEV-20261220-44 | [对比 v5.0 与当前日志和 Git 查询性能](current.md#dev-20261220-44) | TODO-54 |
 
 <a id="version-ranges"></a>
 ## 2. 版本坐标

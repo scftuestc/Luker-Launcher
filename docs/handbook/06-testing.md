@@ -38,6 +38,12 @@ check.bat
 | 更新流程 | `test_version_update.py`、`test_process_instances.py`、`test_application_update_*.py` | 模拟安装与进程状态，核对检查缓存、外部实例、项目身份变化、回滚和重启就绪 |
 | 界面与打包 | `test_log_*.py`、`test_settings_*.py`、`test_tray_*.py`、`test_packaging.py` | 日志重放与搜索、控件交互、托盘消息、打包资源清单与批处理失败传播 |
 
+### 同机性能复测
+
+- 运行 `python -m tests.benchmark_logs`。每组向隐藏窗口投递一万条定长日志，排空有界队列，检查重放后的搜索 ID 和显示容量。记录 21 次重放、21 次搜索和 100 批实时追加的中位数与 P95。长中文组额外关闭渲染器自动滚动作为对照。
+- 脚本使用隐藏的 880×380 像素 Tk Text，直接执行排队回调。耗时不含轮询间隔和屏幕绘制。可见窗口的交互延迟需单独实测。时间随机器负载变化，不设固定毫秒门槛。
+- Git 查询使用同一临时 Luker 仓库，在默认分支和同一提交的分离标签上分别测量。预热一次后交替调用 `read_local_version` 和 `read_update_baseline`，各采样 21 次。核对提交、分支和工作区状态，同时记录 Git 进程数和耗时。对比历史版本时只在临时目录导出源码。
+
 <a id="manual-smoke"></a>
 ## 8.3 手工冒烟清单
 
