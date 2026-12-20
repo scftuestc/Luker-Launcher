@@ -8,10 +8,11 @@ from typing import Protocol
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.protocols import LogSink, UiPoster
 from luker_launcher.application.task_runner import TaskRunner
+from luker_launcher.endpoints import ServerAddress
 from luker_launcher.paths import same_path
 from luker_launcher.process.managers import LukerProcessManager
-from luker_launcher.project import detect_project
-from luker_launcher.services.runtime import RuntimeSession, effective_server_port
+from luker_launcher.project import ProjectProfile, detect_project
+from luker_launcher.services.runtime import RuntimeSession
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ class ProcessConfig(Protocol):
     @property
     def use_pwa_mode(self) -> bool: ...
 
-    def get_server_port(self) -> int: ...
+    def get_server_options(self, project: ProjectProfile) -> tuple[int | None, ServerAddress]: ...
 
 
 class ProcessCoordinator:
@@ -76,11 +77,13 @@ class ProcessCoordinator:
 
         if manager is None or not same_path(str(manager.luker_path), path):
             project = detect_project(Path(path))
+            port, address = self.config.get_server_options(project)
             manager = self.manager_factory(
                 path,
                 let_luker_open_browser=not self.config.use_pwa_mode,
                 project=project,
-                server_port=effective_server_port(self.config.get_server_port(), project),
+                server_port=port,
+                address=address,
                 is_exiting=lambda: self.lifecycle.exiting,
             )
             manager.add_log_callback(self.log)
@@ -94,9 +97,7 @@ class ProcessCoordinator:
         if manager is self.manager and not manager.is_running:
             manager.let_luker_open_browser = not self.config.use_pwa_mode
             manager.project = detect_project(manager.luker_path)
-            manager.server_port = effective_server_port(
-                self.config.get_server_port(), manager.project
-            )
+            manager.server_port, manager.address = self.config.get_server_options(manager.project)
 
     def start_manager(self, manager: LukerProcessManager) -> RuntimeSession | None:
         """普通启动、重启及更新恢复共用此入口，调用方已串行化进程操作。"""
@@ -124,6 +125,7 @@ class ProcessCoordinator:
             port,
             not manager.let_luker_open_browser,
             project=manager.project,
+            address=manager.address,
         )
         return self._session
 

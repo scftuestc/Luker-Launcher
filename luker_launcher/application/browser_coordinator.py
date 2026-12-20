@@ -111,7 +111,7 @@ class BrowserCoordinator:
                 return
             prefer_pwa = self.config.use_pwa_mode
         else:
-            project, url = session.project, session.url
+            project, url = session.project, session.browser_url
             prefer_pwa = session.use_pwa_mode
         self._busy = True
 

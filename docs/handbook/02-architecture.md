@@ -33,7 +33,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **进程启停**
 
 - `ProcessCoordinator` 在主线程创建或复用管理器，后台执行启停。重启先停旧进程，成功后经 `post_control` 回主线程核对路径并接管管理器，然后排队启动。路径再次变化、投递失败或开始退出时取消重启。
-- 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、项目、路径、PID、端口、本机 HTTP 地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。停服后即使路径没变也重新识别项目。SillyTavern 只用 `SILLYTAVERN_PORT` 覆盖顶层配置，Luker 优先使用 `LUKER_PORT`，其次使用 `SILLYTAVERN_PORT`。
+- 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、项目、路径、PID、端口、探测地址、浏览器地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。停服后即使路径没变也重新识别项目。SillyTavern 只用 `SILLYTAVERN_PORT` 覆盖顶层配置，Luker 优先使用 `LUKER_PORT`，其次使用 `SILLYTAVERN_PORT`。
 - 对已识别的两个项目，启动前检查 `src/command-line.js` 依赖的 `yargs`、`ip-regex` 和 `env-paths`，允许上级目录安装。缺项时提示用户用项目自己的 `Start.bat` 修复。普通启动不执行 npm，不要求 SQLite 原生模块，不改 Node 环境变量。
 - `LukerProcessManager` 直接运行 `node --require <shutdown.cjs> server.js`，PWA 加 `--browserLaunchEnabled false`。预加载文件由启动器提供，服务目录和应用参数保持原样。
 - 停止、重启、更新停服和退出均通过关闭专用 stdin 触发服务自己的 `SIGINT` 清理。等待上限 5 秒，超时则强制回收。非零退出或强制回收会记录警告并中止本次自动重启和更新。
@@ -42,13 +42,15 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 **三态就绪**
 
+- `RuntimeSession.url` 用于本机探测。端口预检和就绪探测使用服务端口及 IPv4 回环地址，关闭 IPv4 时使用 IPv6 回环地址。启用 `ssl.enabled` 后走 HTTPS 并保留证书校验。
 - `STOPPED/STARTING/READY`；连续 2 次 HTTP 成功才 READY，4xx/5xx 也算已监听。
 - 每个会话独享就绪事件。切换会话清零连续成功次数，HTTP 返回后复核当前会话身份，旧请求无法将新进程标记为 READY。READY 保持到进程退出。探测线程只投递 `refresh`，主线程重新读取当前会话。`StatusCoordinator` 每 2 秒轮询。
 
 **浏览器/PWA**
 
 - 首次启动成功且启用 PWA 时，浏览器等待该会话的 READY 通知，最多 30 秒。由主线程处理通知和超时，打开前复核会话与退出状态。浏览器不再发送独立 HTTP 探测。
-- 手动打开取消待执行的自动请求，使用运行会话的地址与 PWA 偏好。没有受管实例时，按当前路径识别项目和有效端口。端口覆盖值无效时提示检查配置，不打开其他地址。
+- `RuntimeSession.browser_url` 用于打开页面。对已识别项目，`browserLaunch.hostname` 与 `browserLaunch.port` 可覆盖浏览器目标，端口为 `-1` 时继承服务端口。双栈显式启用时自动主机使用 localhost 或按 `avoidLocalhost` 使用 IPv6 回环地址。
+- 手动打开取消待执行的自动请求，使用运行会话的地址与 PWA 偏好。没有受管实例时，按当前路径识别项目和有效端口。服务端口覆盖值无效时提示检查配置，不打开其他地址。
 - Luker 按以下顺序打开。配置/自动发现 APPX → Edge `--app-id` → Edge `--app` → 默认浏览器。APPX 名称先校验。已安装应用由系统或浏览器决定启动页，`--app` 和默认浏览器直接使用传入地址。
 - SillyTavern 和未知项目跳过 Luker 的 APPX 和 Edge 应用 ID。沉浸模式直接向 Edge `--app` 传入当前地址，失败时回退默认浏览器。普通模式直接使用默认浏览器。
 

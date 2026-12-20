@@ -15,7 +15,8 @@
 | 更新 / 生命周期 | `application/update_coordinator.py` / `lifecycle_coordinator.py` | 重启和恢复等待新会话就绪，退出时取消等待。关闭和幂等清理由生命周期协调器负责 |
 | 跨协调器协议 | `application/protocols.py` | 不传整个 Launcher |
 | 项目识别 | `project.py` / `detect_project()`、`parse_project()` | 工作区和目标提交使用相同的包名规则。启动文件存在只说明路径可选 |
-| 配置 / 端口 / 路径校验 | `config.py` / `config`、`get_server_port()`、`is_valid_luker_path()` | 键白名单在 `_normalize`；端口只匹配顶层 `port:` |
+| 配置 / 端口 / 路径校验 | `config.py` / `config`、`get_server_port()`、`is_valid_luker_path()` | 键白名单在 `_normalize`。缓存项目配置中的地址字段，服务端口只读取顶层 `port:` |
+| 地址解析 | `endpoints.py` / `resolve_server()`、`ServerAddress` | 只读默认块式配置中的地址字段，每次准备启动或手动打开时应用当前项目的环境变量 |
 | 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()`、`contrast_ratio()`、`readable_text_color()` | 渐变只用颜色副本，不自行解析 hex；语义色文字用可读变体 |
 | 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`theme_elevation_mode()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃；浅色不透明=shadow，其余=tonal |
 | 主题样式注册 / 换色过渡 | `ui/theme_styles.py` / `ThemeStyleRegistry`、`ThemeTransition` | 按视图持有；配置只广播颜色，不导入 UI；控件原地更新 |

@@ -290,7 +290,7 @@ class ConfigTests(unittest.TestCase):
         package.write_text('{"name":"sillytavern"}', encoding="utf-8")
         self._write({"sillytavern_path": str(root)})
         config = Config(self.config_path)
-        with patch.dict(os.environ, LUKER_PORT="8900", SILLYTAVERN_PORT="8700"):
+        with patch.dict(os.environ, clear=True, LUKER_PORT="8900", SILLYTAVERN_PORT="8700"):
             self.assertEqual(
                 config.get_browser_target(), (ProjectProfile.SILLYTAVERN, "http://127.0.0.1:8700")
             )
@@ -302,6 +302,82 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(
                 config.get_browser_target(), (ProjectProfile.LUKER, "http://127.0.0.1:8900")
             )
+
+    def _browser_config(self, project: ProjectProfile, yaml: str) -> Config:
+        root = self._make_luker_dir(yaml)
+        (root / "package.json").write_text(json.dumps({"name": project.value}), encoding="utf-8")
+        self._write({"luker_path": str(root)})
+        return Config(self.config_path)
+
+    @patch.dict(os.environ, clear=True)
+    def test_https_browser_override_leaves_server_port_unchanged(self):
+        for project in (ProjectProfile.LUKER, ProjectProfile.SILLYTAVERN):
+            with self.subTest(project=project):
+                config = self._browser_config(
+                    project,
+                    "browserLaunch:\n  hostname: 'chat.example.org' # browser only\n"
+                    '  port: "8443"\nport: 8123\nssl:\n  enabled: true # TLS\n',
+                )
+                self.assertEqual(
+                    config.get_browser_target(), (project, "https://chat.example.org:8443")
+                )
+                self.assertEqual(config.get_server_port(), 8123)
+
+    @patch.dict(os.environ, clear=True, SILLYTAVERN_PORT="9191")
+    def test_ipv6_auto_browser_inherits_effective_server_port(self):
+        config = self._browser_config(
+            ProjectProfile.SILLYTAVERN,
+            "port: 8123\nprotocol:\n    ipv4: false\n    ipv6: true\n"
+            "browserLaunch:\n  hostname: 'auto'\n  port: -1 # inherit\n",
+        )
+        self.assertEqual(
+            config.get_browser_target(), (ProjectProfile.SILLYTAVERN, "http://[::1]:9191")
+        )
+
+    @patch.dict(os.environ, clear=True)
+    def test_luker_browser_environment_priority_is_rechecked_with_cached_yaml(self):
+        config = self._browser_config(ProjectProfile.LUKER, "browserLaunch:\n  port: 8001\n")
+        os.environ.update(
+            LUKER_BROWSERLAUNCH_PORT="8004",
+            LUKER_BROWSER_LAUNCH_PORT="8003",
+            SILLYTAVERN_BROWSERLAUNCH_PORT="8002",
+        )
+        for key, port in (
+            ("LUKER_BROWSERLAUNCH_PORT", 8004),
+            ("LUKER_BROWSER_LAUNCH_PORT", 8003),
+            ("SILLYTAVERN_BROWSERLAUNCH_PORT", 8002),
+        ):
+            self.assertEqual(
+                config.get_browser_target(), (ProjectProfile.LUKER, f"http://127.0.0.1:{port}")
+            )
+            del os.environ[key]
+        self.assertEqual(
+            config.get_browser_target(), (ProjectProfile.LUKER, "http://127.0.0.1:8001")
+        )
+
+    @patch.dict(os.environ, clear=True)
+    def test_sillytavern_ignores_luker_browser_environment(self):
+        config = self._browser_config(
+            ProjectProfile.SILLYTAVERN, "browserLaunch:\n  hostname: local.example\n  port: 8123\n"
+        )
+        os.environ.update(
+            LUKER_BROWSERLAUNCH_HOSTNAME="luker.example",
+            LUKER_BROWSER_LAUNCH_PORT="9000",
+            LUKER_SSL_ENABLED="true",
+            SILLYTAVERN_BROWSERLAUNCH_HOSTNAME="st.example",
+        )
+        self.assertEqual(
+            config.get_browser_target(), (ProjectProfile.SILLYTAVERN, "http://st.example:8123")
+        )
+
+    @patch.dict(os.environ, clear=True)
+    def test_browser_hostname_rejects_paths_and_user_info(self):
+        for name in ("host.example/path", "local@host.example", "https://host.example"):
+            with self.subTest(name=name):
+                config = self._browser_config(
+                    ProjectProfile.LUKER, f"port: 8123\nbrowserLaunch:\n  hostname: '{name}'\n"
+                )
+                self.assertIn(config.get_browser_target()[1], (None, "http://127.0.0.1:8123"))
 
     def test_server_port_reads_only_top_level(self):
         luker_dir = Path(self.temp_dir.name) / "Luker"

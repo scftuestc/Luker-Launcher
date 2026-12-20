@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 import psutil
 
+from luker_launcher.endpoints import resolve_server
 from luker_launcher.process import managers
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.project import ProjectProfile
@@ -92,6 +93,28 @@ class ProcessManagerTests(unittest.TestCase):
         (self.luker_dir / "package.json").write_text('{"name":"local-server"}', encoding="utf-8")
         manager = LukerProcessManager(str(self.luker_dir))
         self.assertIsNone(manager._startup_error())
+
+    @patch.dict("os.environ", clear=True)
+    def test_ipv6_port_check_does_not_use_browser_override(self):
+        project = ProjectProfile.SILLYTAVERN
+        port, address = resolve_server(
+            {
+                "protocol.ipv4": "false",
+                "protocol.ipv6": "true",
+                "browserLaunch.port": "9100",
+                "ssl.enabled": "true",
+                "port": "8123",
+            },
+            project,
+        )
+        manager = LukerProcessManager(
+            str(self.luker_dir), project=project, server_port=port, address=address
+        )
+        with patch.object(socket, "create_connection") as connect:
+            self.assertIn("8123", manager._startup_error())
+        connect.assert_called_once_with(("::1", 8123), timeout=0.5)
+        self.assertEqual(address.probe_url(port), "https://[::1]:8123")
+        self.assertEqual(address.browser_url(port), "https://[::1]:9100")
 
     def test_only_live_process_provides_pid_for_update(self):
         manager = LukerProcessManager(str(self.luker_dir))

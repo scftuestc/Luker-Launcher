@@ -4,7 +4,7 @@ from pathlib import Path
 
 import psutil
 
-from luker_launcher.services.runtime import effective_server_port
+from luker_launcher.endpoints import effective_server_port
 
 
 def _runs_server(process: psutil.Process, server: Path) -> bool:

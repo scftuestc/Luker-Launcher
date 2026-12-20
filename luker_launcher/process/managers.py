@@ -9,6 +9,7 @@ from threading import RLock, Thread, current_thread
 
 import psutil
 
+from luker_launcher.endpoints import ServerAddress
 from luker_launcher.paths import resource_path
 from luker_launcher.process.job import assign_to_job
 from luker_launcher.project import ProjectProfile, detect_project
@@ -40,6 +41,7 @@ class LukerProcessManager:
         server_port: int | None = None,
         *,
         project: ProjectProfile | None = None,
+        address: ServerAddress | None = None,
         is_exiting: Callable[[], bool] = lambda: False,
     ) -> None:
         self.luker_path = Path(luker_path)
@@ -48,6 +50,7 @@ class LukerProcessManager:
         # 由启动器自己打开 PWA，避免弹出两个浏览器窗口
         self.let_luker_open_browser = let_luker_open_browser
         self.server_port = server_port
+        self.address = address or ServerAddress()
         self._is_exiting = is_exiting
         self.process: subprocess.Popen[str] | None = None
         self._log_thread: Thread | None = None
@@ -77,10 +80,9 @@ class LukerProcessManager:
                 )
         return None
 
-    @staticmethod
-    def _is_port_in_use(port: int) -> bool:
+    def _is_port_in_use(self, port: int) -> bool:
         try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            with socket.create_connection((self.address.host, port), timeout=0.5):
                 return True
         except OSError:
             return False

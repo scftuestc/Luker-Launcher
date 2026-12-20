@@ -72,6 +72,7 @@
 在设置的 **Luker 管理** 中选择含 `Start.bat` 和 `server.js` 的 SillyTavern 根目录，重启服务后生效。首次使用如提示缺少启动依赖，请在该目录运行一次 `Start.bat`，等安装完成后关闭它启动的服务，再从启动器启动。
 
 - 支持启动、停止、重启、日志和打开页面。SillyTavern 使用 `SILLYTAVERN_PORT` 或配置文件的端口，忽略 `LUKER_PORT`。
+- 启动器按项目默认的块式 `config.yaml` 读取 `ssl.enabled` 和 `protocol`。用 `browserLaunch.hostname` 和 `browserLaunch.port` 指定浏览器地址，启动器仍在本机服务端口检查就绪。HTTPS 证书需受信任并匹配探测地址。
 - 沉浸模式使用 Edge 应用窗口，失败时用默认浏览器。已注册的 Luker 应用只用于 Luker。
 - 版本管理仅适用于 `package.json` 包名为 `@funnycups/luker` 的项目。SillyTavern 请使用自身的更新方式，启动器不会为其安装 Luker 的 SQLite 扩展。
 

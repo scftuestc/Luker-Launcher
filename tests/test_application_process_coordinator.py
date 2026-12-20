@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
+from luker_launcher.endpoints import resolve_server
 from luker_launcher.project import ProjectProfile
 from luker_launcher.services.readiness import LukerReadinessMonitor
 
@@ -25,8 +26,8 @@ class FakeConfig:
         self.use_pwa_mode = use_pwa_mode
         self.port = port
 
-    def get_server_port(self) -> int:
-        return self.port
+    def get_server_options(self, project):
+        return resolve_server({"port": str(self.port)}, project)
 
 
 class FakeManager:
@@ -107,11 +108,12 @@ class FakeManagerFactory:
         self.managers = list(managers)
         self.calls: list[tuple[str, bool, int]] = []
 
-    def __call__(self, path, *, let_luker_open_browser, server_port, is_exiting, project):
+    def __call__(self, path, *, let_luker_open_browser, server_port, is_exiting, project, address):
         self.is_exiting = is_exiting
         self.calls.append((str(path), let_luker_open_browser, server_port))
         manager = self.managers.pop(0)
         manager.project = project
+        manager.address = address
         manager.server_port = server_port
         manager.let_luker_open_browser = let_luker_open_browser
         return manager
@@ -672,7 +674,12 @@ class RuntimeIntegrationTests(unittest.TestCase):
             first.bind(("127.0.0.1", 0))
             second.bind(("127.0.0.1", 0))
             port1, port2 = first.getsockname()[1], second.getsockname()[1]
-        os.environ.update(LUKER_PORT=str(port2), SILLYTAVERN_PORT=str(port1))
+        os.environ.update(
+            LUKER_PORT=str(port2),
+            SILLYTAVERN_PORT=str(port1),
+            SILLYTAVERN_BROWSERLAUNCH_HOSTNAME="chat.example.invalid",
+            SILLYTAVERN_BROWSERLAUNCH_PORT="8443",
+        )
         self.set_port(port1)
         self.config.port = 8000
         self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
@@ -680,18 +687,21 @@ class RuntimeIntegrationTests(unittest.TestCase):
         session = self.process.current_session()
         self.assertIsNotNone(session, self.logs)
         self.assertEqual(session.port, port1)
+        self.assertEqual(session.url, f"http://127.0.0.1:{port1}")
         self.assertTrue(session.ready.wait(5), self.logs)
+        del os.environ["SILLYTAVERN_BROWSERLAUNCH_HOSTNAME"]
+        del os.environ["SILLYTAVERN_BROWSERLAUNCH_PORT"]
         manifest.write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
         self.browser.on_state_change()
         self.poster.run_controls()
         self.open_browser.assert_called_once_with(
-            f"http://127.0.0.1:{port1}", prefer_pwa=True, project=ProjectProfile.SILLYTAVERN
+            "http://chat.example.invalid:8443", prefer_pwa=True, project=ProjectProfile.SILLYTAVERN
         )
         self.browser.open()
         self.poster.run_controls()
         self.assertEqual(self.open_browser.call_count, 2)
         self.open_browser.assert_called_with(
-            session.url, prefer_pwa=True, project=ProjectProfile.SILLYTAVERN
+            session.browser_url, prefer_pwa=True, project=ProjectProfile.SILLYTAVERN
         )
         self.set_port(port2)
         self.process.restart()

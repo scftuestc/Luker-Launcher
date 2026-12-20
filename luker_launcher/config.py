@@ -4,14 +4,19 @@ import contextlib
 import json
 import logging
 import os
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from luker_launcher.endpoints import DEFAULT_PORT as DEFAULT_PORT
+from luker_launcher.endpoints import (
+    ServerAddress,
+    configured_port,
+    read_address_fields,
+    resolve_server,
+)
 from luker_launcher.paths import get_app_dir
 from luker_launcher.project import ProjectProfile, detect_project
-from luker_launcher.services.runtime import effective_server_port
 from luker_launcher.theme import (
     DEFAULT_THEME,
     LEGACY_THEME_ALIASES,
@@ -26,8 +31,6 @@ logger = logging.getLogger(__name__)
 # 修改版本号时同步更新 version_info.txt；tests/test_version.py 会校验一致性
 APP_VERSION = "5.0"
 
-# Luker 默认端口（与 server.js 的默认配置一致，实际端口以 Luker config.yaml 为准）
-DEFAULT_PORT = 8000
 # 点击日志窗口关闭按钮时的行为：每次询问 / 隐藏到托盘 / 退出程序
 CLOSE_BEHAVIORS = ('ask', 'tray', 'exit')
 DEFAULT_CLOSE_BEHAVIOR = 'ask'
@@ -85,10 +88,8 @@ class Config:
         )
         # import 阶段日志系统可能还没初始化，先缓冲错误，等 main 初始化后再上报
         self._load_error: str | None = None
-        # 端口按 config.yaml 的路径与 stat 签名缓存，避免就绪探测每秒读盘
-        self._port_cache_path: str | None = None
-        self._port_cache_signature: tuple[int, int] | None = None
-        self._port_cache_value: int = DEFAULT_PORT
+        # 一次替换整份缓存，避免不同项目的文件签名和解析结果错配。
+        self._address_cache: tuple[str, tuple[int, int] | None, dict[str, str]] | None = None
         self._port_warning_key: tuple[str, type[BaseException]] | None = None
         self._config: dict[str, Any] = self._load_config()
         self._theme_change_callbacks: list[Callable[[dict[str, str]], None]] = []
@@ -295,64 +296,41 @@ class Config:
         self._config.pop('sillytavern_path', None)
         self._save_config()
 
-    def get_server_port(self) -> int:
-        """从 Luker 的 config.yaml 读取服务端口，读取失败时返回默认端口。
-
-        进程启动和更新预检复用文件缓存。同一路径和错误类型只告警一次。
-        就绪探测直接读取本次启动的地址。
-        """
-        if not self.luker_path:
-            return DEFAULT_PORT
-
-        config_yaml = Path(self.luker_path) / "config.yaml"
+    def _address_fields(self) -> dict[str, str]:
+        path = self.luker_path
+        if not path:
+            return {}
+        config_yaml = Path(path) / "config.yaml"
         cache_path = os.path.abspath(config_yaml)
         signature = _file_signature(config_yaml)
-
-        if self._port_cache_path == cache_path and self._port_cache_signature == signature:
-            return self._port_cache_value
-
+        cached = self._address_cache
+        if cached and cached[:2] == (cache_path, signature):
+            return cached[2]
         try:
-            # utf-8-sig 兼容带 BOM 的配置文件
-            text = config_yaml.read_text(encoding='utf-8-sig')
-        except (OSError, UnicodeError, ValueError) as e:
-            self._port_cache_path = cache_path
-            self._port_cache_signature = signature
-            self._port_cache_value = DEFAULT_PORT
-            warning_key = (cache_path, type(e))
+            fields = read_address_fields(config_yaml.read_text(encoding="utf-8-sig"))
+            self._port_warning_key = None
+        except (OSError, UnicodeError, ValueError) as error:
+            fields = {}
+            warning_key = (cache_path, type(error))
             if self._port_warning_key != warning_key:
                 self._port_warning_key = warning_key
-                logger.warning("读取 Luker config.yaml 失败，使用默认端口: %s", e)
-            return DEFAULT_PORT
+                logger.warning("读取项目 config.yaml 失败，使用默认地址和端口: %s", error)
+        self._address_cache = (cache_path, signature, fields)
+        return fields
 
-        # 文件恢复可读后，下一次失败应重新告警
-        self._port_warning_key = None
-        port = DEFAULT_PORT
+    def get_server_port(self) -> int:
+        """仅返回配置文件顶层端口，不使用环境变量或浏览器端口。"""
+        return configured_port(self._address_fields())
 
-        # 只匹配顶层的 port 配置（行首无缩进），
-        # 忽略 browserLaunch.port 等缩进的嵌套配置项
-        match = re.search(r'^port:\s*["\']?(\d+)["\']?\s*(?:#.*)?$', text, re.MULTILINE)
-        if match:
-            digits = match.group(1)
-            # 端口最多 5 位；超长数字不做 int 转换，避免整数转换限制抛异常
-            if len(digits) <= 5:
-                try:
-                    value = int(digits)
-                except ValueError:
-                    value = DEFAULT_PORT
-                if 1 <= value <= 65535:
-                    port = value
-
-        self._port_cache_path = cache_path
-        self._port_cache_signature = signature
-        self._port_cache_value = port
-        return port
+    def get_server_options(self, project: ProjectProfile) -> tuple[int | None, ServerAddress]:
+        return resolve_server(self._address_fields(), project)
 
     def get_browser_target(self) -> tuple[ProjectProfile, str | None]:
-        """无受管实例时，手动打开也按当前项目解析环境端口。"""
+        """没有受管实例时，按当前项目的配置和环境变量打开。"""
         path = self.luker_path
         project = detect_project(Path(path)) if path else ProjectProfile.UNKNOWN
-        port = effective_server_port(self.get_server_port(), project)
-        return project, f"http://127.0.0.1:{port}" if port is not None else None
+        port, address = self.get_server_options(project)
+        return project, address.browser_url(port) if port is not None else None
 
     def get_server_url(self) -> str | None:
         return self.get_browser_target()[1]
