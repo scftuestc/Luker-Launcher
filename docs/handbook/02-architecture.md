@@ -43,6 +43,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **三态就绪**
 
 - `RuntimeSession.url` 用于本机探测。端口预检和就绪探测使用服务端口及 IPv4 回环地址，关闭 IPv4 时使用 IPv6 回环地址。启用 `ssl.enabled` 后走 HTTPS 并保留证书校验。
+- Luker 和 SillyTavern 对 `ssl.enabled` 与 `browserLaunch.avoidLocalhost` 的环境变量使用相同的 `toBoolean` 规则。空字符串及去掉两端空白后等于 `false` 的字符串（忽略大小写）为假，其他非空字符串（包括 `0`、`1`、`off`）为真。`protocol.ipv4` 和 `protocol.ipv6` 沿用独立的协议选项解析。
 - `STOPPED/STARTING/READY`。探测直连回环服务，绕开系统和环境代理，不跟随重定向。连续两次收到服务本身的 HTTP 响应才进入 READY，3xx/4xx/5xx 均说明已监听。
 - 每个会话独享就绪事件。切换会话清零连续成功次数，HTTP 返回后复核当前会话身份，旧请求无法将新进程标记为 READY。READY 保持到进程退出。探测线程只投递 `refresh`，主线程重新读取当前会话。`StatusCoordinator` 每 2 秒轮询。
 

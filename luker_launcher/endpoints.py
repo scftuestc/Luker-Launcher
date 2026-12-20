@@ -64,7 +64,7 @@ def _override(project: ProjectProfile, key: str) -> str | None:
         names = [f"LUKER_{compact}", f"LUKER_{snake}", *names, f"SILLYTAVERN_{snake}"]
     for name in names:
         if name in os.environ:
-            return os.environ[name].strip()
+            return os.environ[name]
     return None
 
 
@@ -73,7 +73,7 @@ def effective_server_port(
 ) -> int | None:
     override = _override(project, "port")
     if override is not None:
-        return _port(override)
+        return _port(override.strip())
     return configured if configured is not None and 1 <= configured <= 65535 else None
 
 
@@ -118,19 +118,25 @@ def resolve_server(
 
     def option(key: str, default: str) -> str:
         override = _override(project, key)
-        return override if override is not None else fields.get(key, default)
+        return override.strip() if override is not None else fields.get(key, default)
+
+    def enabled(key: str) -> bool:
+        override = _override(project, key)
+        if override is None:
+            return fields.get(key, "false").lower() == "true"
+        # 两个项目的 toBoolean 只特判 true/false，其余按原字符串是否非空判断。
+        return bool(override) and override.strip().lower() != "false"
 
     ipv4 = option("protocol.ipv4", "true").lower() != "false"
     ipv6 = option("protocol.ipv6", "false").lower() == "true"
     host = "127.0.0.1" if ipv4 else "::1"
-    scheme = "https" if option("ssl.enabled", "false").lower() == "true" else "http"
+    scheme = "https" if enabled("ssl.enabled") else "http"
     browser = option("browserLaunch.hostname", "auto")
     local = "127.0.0.1" if ipv4 else "[::1]"
     if browser == "auto":
         browser = local
         if ipv4 and ipv6:
-            avoid = option("browserLaunch.avoidLocalhost", "false").lower() == "true"
-            browser = "[::1]" if avoid else "localhost"
+            browser = "[::1]" if enabled("browserLaunch.avoidLocalhost") else "localhost"
     return port, ServerAddress(
         host, scheme, _browser_host(browser, local), _port(option("browserLaunch.port", "-1"))
     )

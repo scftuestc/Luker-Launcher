@@ -333,6 +333,51 @@ class ConfigTests(unittest.TestCase):
                 )
                 self.assertEqual(config.get_server_port(), 8123)
 
+    @isolated_project_environment()
+    def test_ssl_environment_matches_node_for_probe_and_browser(self):
+        for project, key in (
+            (ProjectProfile.LUKER, "LUKER_SSL_ENABLED"),
+            (ProjectProfile.SILLYTAVERN, "SILLYTAVERN_SSL_ENABLED"),
+        ):
+            config = self._browser_config(project, "port: 8123\nssl:\n  enabled: true\n")
+            for value, scheme in (
+                ("1", "https"),
+                ("0", "https"),
+                ("off", "https"),
+                (" ", "https"),
+                (" FaLsE ", "http"),
+                ("", "http"),
+            ):
+                with self.subTest(project=project, value=value):
+                    os.environ[key] = value
+                    port, address = config.get_server_options(project)
+                    expected = f"{scheme}://127.0.0.1:8123"
+                    self.assertEqual(address.probe_url(port), expected)
+                    self.assertEqual(config.get_browser_target(), (project, expected))
+            del os.environ[key]
+
+    @isolated_project_environment(
+        LUKER_SSL_ENABLED="false",
+        SILLYTAVERN_SSL_ENABLED="1",
+        LUKER_BROWSER_LAUNCH_AVOID_LOCALHOST="1",
+        SILLYTAVERN_BROWSERLAUNCH_AVOIDLOCALHOST="false",
+        SILLYTAVERN_PROTOCOL_IPV6="true",
+    )
+    def test_dual_stack_browser_uses_project_boolean_overrides(self):
+        config = self._browser_config(ProjectProfile.LUKER, "port: 8123\n")
+        self.assertEqual(config.get_server_url(), "http://[::1]:8123")
+        port, address = config.get_server_options(ProjectProfile.LUKER)
+        self.assertEqual(address.probe_url(port), "http://127.0.0.1:8123")
+        del os.environ["LUKER_SSL_ENABLED"]
+        self.assertEqual(config.get_server_url(), "https://[::1]:8123")
+        config = self._browser_config(ProjectProfile.SILLYTAVERN, "port: 8123\n")
+        self.assertEqual(config.get_server_url(), "https://localhost:8123")
+        os.environ["SILLYTAVERN_BROWSERLAUNCH_AVOIDLOCALHOST"] = "1"
+        self.assertEqual(config.get_server_url(), "https://[::1]:8123")
+        # protocol.ipv6 只接受 true、false 或 auto，不按通用布尔值转换。
+        os.environ["SILLYTAVERN_PROTOCOL_IPV6"] = "1"
+        self.assertEqual(config.get_server_url(), "https://127.0.0.1:8123")
+
     @isolated_project_environment(SILLYTAVERN_PORT="9191")
     def test_ipv6_auto_browser_inherits_effective_server_port(self):
         config = self._browser_config(
@@ -351,11 +396,13 @@ class ConfigTests(unittest.TestCase):
             LUKER_BROWSERLAUNCH_PORT="8004",
             LUKER_BROWSER_LAUNCH_PORT="8003",
             SILLYTAVERN_BROWSERLAUNCH_PORT="8002",
+            SILLYTAVERN_BROWSER_LAUNCH_PORT="8005",
         )
         for key, port in (
             ("LUKER_BROWSERLAUNCH_PORT", 8004),
             ("LUKER_BROWSER_LAUNCH_PORT", 8003),
             ("SILLYTAVERN_BROWSERLAUNCH_PORT", 8002),
+            ("SILLYTAVERN_BROWSER_LAUNCH_PORT", 8005),
         ):
             self.assertEqual(
                 config.get_browser_target(), (ProjectProfile.LUKER, f"http://127.0.0.1:{port}")
