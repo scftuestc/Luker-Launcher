@@ -45,27 +45,22 @@ class LukerLauncher:
         self._ui = UiDispatcher(self._schedule_ui)
         self._lifecycle = LifecycleState()
         self._task_runner = TaskRunner()
-        # 下面的回调只在运行期触发；构造 ProcessCoordinator 时不能回调，
-        # 否则 self._status 尚未赋值。
         self._process = ProcessCoordinator(
             config=config,
             task_runner=self._task_runner,
             post_ui=self._ui,
             log=self._on_log,
             lifecycle=self._lifecycle,
-            on_status_reset=self._on_process_status_reset,
-            on_manager_replaced=self._on_process_manager_replaced,
-            on_finished=self._on_process_finished,
         )
         self._status = StatusCoordinator(
             process=self._process,
-            config=config,
             post_ui=self._ui,
             apply_state=self._apply_luker_state,
             update_tray_status=self._update_tray_status,
             schedule=self._schedule_ui,
             is_running=lambda: self._running,
         )
+        self._process.on_finished = self._status.update
         self._browser = BrowserCoordinator(
             config=config,
             task_runner=self._task_runner,
@@ -78,7 +73,6 @@ class LukerLauncher:
         self._update = UpdateCoordinator(
             config=config,
             process=self._process,
-            status=self._status,
             task_runner=self._task_runner,
             post_ui=self._ui,
             log=self._on_log,
@@ -107,22 +101,6 @@ class LukerLauncher:
         # 最近一次托盘点击位置，用于把设置窗口放到点击所在显示器
         self._tray_anchor: tuple[int, int] | None = None
         self.settings_window: SettingsWindow | None = None
-
-    def _on_process_status_reset(self) -> None:
-        """进程启动前清理状态；构造期间回调时状态协调器可能尚未创建。"""
-        status = getattr(self, '_status', None)
-        if status is not None:
-            status.reset()
-
-    def _on_process_manager_replaced(self) -> None:
-        status = getattr(self, '_status', None)
-        if status is not None:
-            status.clear_last_state()
-
-    def _on_process_finished(self) -> None:
-        status = getattr(self, '_status', None)
-        if status is not None:
-            status.update()
 
     def _schedule_ui(self, delay_ms: int, callback: Callable[[], None]) -> None:
         """在 Tk 主线程安排下一次 UI 泵；窗口不可用时停止续排。"""

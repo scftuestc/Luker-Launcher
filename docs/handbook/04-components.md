@@ -37,7 +37,8 @@
 | 正常退出 | `process/shutdown.cjs` / `LukerProcessManager.stop()` | 仅主入口在注册 `SIGINT` 后消费专用管道的 EOF。由 `launcher.spec` 携带脚本 |
 | 更新前外部实例检查 | `process/instances.py` / `external_instance_error()` | 后台只读检查 TCP 监听和同目录 `node server.js`。端口覆盖按 `LUKER_PORT`、`SILLYTAVERN_PORT`、配置端口的顺序处理 |
 | 子进程兜底 / 单实例 | `process/job.py` / `single_instance.py` | `KILL_ON_JOB_CLOSE`；单实例创建失败放行 |
-| 就绪探测 | `services/readiness.py` | 2 次成功才 READY |
+| 运行实例 | `services/runtime.py` / `RuntimeSession` | 从 `ProcessCoordinator.current_session()` 获取存活实例。启动快照按对象身份区分，同一 PID 可跨代复用 |
+| 就绪探测 | `services/readiness.py` | 当前会话连续 2 次 HTTP 成功才置位 `ready` 事件 |
 | PWA / APPX | `services/browser.py` | 复用校验和回退顺序 |
 | 版本读取 / 检查 / 更新 | `services/version.py` | 本地读取无网络；停服前 `prepare_luker_update()` 复核目标，停服后 `apply_luker_update()` 按计划切换 |
 | 路径比较 | `services/version.py` / `same_path()` | 统一大小写/分隔符 |

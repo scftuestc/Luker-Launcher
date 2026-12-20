@@ -7,7 +7,6 @@ from typing import Protocol
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
 from luker_launcher.application.protocols import LogSink, SettingsView, UiPoster
-from luker_launcher.application.status_coordinator import StatusCoordinator
 from luker_launcher.application.task_runner import TaskRunner
 from luker_launcher.process.instances import external_instance_error
 from luker_launcher.process.managers import LukerProcessManager
@@ -43,7 +42,6 @@ class UpdateCoordinator:
         *,
         config: UpdateConfig,
         process: ProcessCoordinator,
-        status: StatusCoordinator,
         task_runner: TaskRunner,
         post_ui: UiPoster,
         log: LogSink,
@@ -55,7 +53,6 @@ class UpdateCoordinator:
     ) -> None:
         self.config = config
         self.process = process
-        self.status = status
         self.task_runner = task_runner
         self.post_ui = post_ui
         self.log = log
@@ -195,11 +192,10 @@ class UpdateCoordinator:
         if current is window and window.is_alive():
             window.set_update_progress(progress)
 
-    @staticmethod
-    def start_luker_safely(manager: LukerProcessManager) -> str | None:
+    def start_luker_safely(self, manager: LukerProcessManager) -> str | None:
         """启动 Luker；返回 None 表示成功，否则返回可展示的失败原因。"""
         try:
-            return None if manager.start() else "启动失败"
+            return None if self.process.start_manager(manager) is not None else "启动失败"
         except Exception as error:
             logger.exception("更新后启动 Luker 失败")
             return f"启动异常：{error}"
@@ -283,7 +279,6 @@ class UpdateCoordinator:
                             UpdateProgress("error", message, "error", False),
                         )
                         return
-                    self.status.reset()
 
                 def on_stage(stage: str, message: str) -> None:
                     self.post_update_progress(

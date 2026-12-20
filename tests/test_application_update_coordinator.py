@@ -5,6 +5,7 @@ from unittest.mock import patch
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.update_coordinator import UpdateCoordinator
 from luker_launcher.services import version
+from luker_launcher.services.runtime import RuntimeSession
 from luker_launcher.services.version import (
     CommitInfo,
     LocalVersion,
@@ -48,12 +49,14 @@ class FakeManager:
         self.events.append("stop")
         if self.stop_result:
             self.is_running = False
+            self.running_pid = None
         return self.stop_result
 
     def start(self) -> bool:
         self.events.append("start")
         if self.start_result:
             self.is_running = True
+            self.running_pid = 456
         return self.start_result
 
 
@@ -64,9 +67,18 @@ class FakeProcess:
         self.workers: list[object] = []
         self.finish_calls = 0
         self.start_failure = False
+        self.session = None
 
     def ensure_manager(self):
         return self.manager
+
+    def start_manager(self, manager):
+        if not manager.start() or not manager.running_pid:
+            return None
+        self.session = RuntimeSession(
+            2, manager.luker_path, manager.running_pid, manager.server_port, False
+        )
+        return self.session
 
     def start_worker(self, worker, *, on_failure=None, context="进程操作"):
         self.busy = True
@@ -81,14 +93,6 @@ class FakeProcess:
     def finish_action(self) -> None:
         self.finish_calls += 1
         self.busy = False
-
-
-class FakeStatus:
-    def __init__(self) -> None:
-        self.reset_calls = 0
-
-    def reset(self) -> None:
-        self.reset_calls += 1
 
 
 class FakeSettingsWindow:
@@ -200,7 +204,6 @@ class UpdateCoordinatorTests(unittest.TestCase):
         self.window = FakeSettingsWindow()
         self.poster = FakePoster()
         self.runner = FakeRunner()
-        self.status = FakeStatus()
         self.logs: list[str] = []
         self.checks: list[tuple[str | None, str | None]] = []
         self.local_reads: list[tuple[str | None, str | None]] = []
@@ -224,7 +227,6 @@ class UpdateCoordinatorTests(unittest.TestCase):
         self.coordinator = UpdateCoordinator(
             config=self.config,
             process=self.process,
-            status=self.status,
             task_runner=self.runner,
             post_ui=self.poster,
             log=self.logs.append,
@@ -520,7 +522,6 @@ class UpdateExecutionTests(unittest.TestCase):
         self.window = FakeSettingsWindow()
         self.poster = FakePoster()
         self.runner = FakeRunner()
-        self.status = FakeStatus()
         self.logs: list[str] = []
         self.reads: list[str] = []
         self.applies: list[tuple[str, UpdateTarget]] = []
@@ -545,7 +546,6 @@ class UpdateExecutionTests(unittest.TestCase):
         self.coordinator = UpdateCoordinator(
             config=self.config,
             process=self.process,
-            status=self.status,
             task_runner=self.runner,
             post_ui=self.poster,
             log=self.logs.append,
@@ -574,13 +574,6 @@ class UpdateExecutionTests(unittest.TestCase):
 
     def test_update_stops_applies_and_restarts(self):
         coordinator = self.make_coordinator()
-        reset = self.status.reset
-
-        def reset_after_stop():
-            self.assertEqual(self.manager.events, ["stop"])
-            reset()
-
-        self.status.reset = reset_after_stop
 
         self.assertTrue(coordinator.apply_update_target(TARGET))
 
@@ -595,7 +588,7 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertFalse(self.window.progress[-1].busy)
         self.assertIsNone(coordinator.version_check_cache)
         self.assertTrue(any("Luker 已重启" in line for line in self.logs))
-        self.assertEqual(self.status.reset_calls, 1)
+        self.assertEqual(self.process.session.pid, 456)
         self.assertEqual(self.poster.posted, [])
 
     def test_cache_required_before_stopping(self):
@@ -741,7 +734,7 @@ class UpdateExecutionTests(unittest.TestCase):
 
         self.assertEqual(self.manager.events, ["stop"])
         self.assertEqual(self.applies, [])
-        self.assertEqual(self.status.reset_calls, 0)
+        self.assertIsNone(self.process.session)
         self.assertEqual(self.window.progress[-1].level, "error")
         self.assertIn("未能完全停止", self.window.progress[-1].message)
         self.assertFalse(coordinator.updating)

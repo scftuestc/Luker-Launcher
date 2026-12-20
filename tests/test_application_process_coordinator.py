@@ -1,5 +1,7 @@
+import os
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
@@ -38,6 +40,10 @@ class FakeManager:
         self.log_callbacks: list[object] = []
         self.let_luker_open_browser = True
         self.server_port = None
+
+    @property
+    def running_pid(self):
+        return 123 if self.is_running else None
 
     def add_log_callback(self, callback) -> None:
         self.log_callbacks.append(callback)
@@ -98,10 +104,18 @@ class FakeManagerFactory:
     def __call__(self, path, *, let_luker_open_browser, server_port, is_exiting):
         self.is_exiting = is_exiting
         self.calls.append((str(path), let_luker_open_browser, server_port))
-        return self.managers.pop(0)
+        manager = self.managers.pop(0)
+        manager.server_port = server_port
+        manager.let_luker_open_browser = let_luker_open_browser
+        return manager
 
 
 class ProcessCoordinatorTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop('LUKER_PORT', None)
+        os.environ.pop('SILLYTAVERN_PORT', None)
+
     def make_coordinator(
         self,
         *,
@@ -125,8 +139,6 @@ class ProcessCoordinatorTests(unittest.TestCase):
             log=self.logs.append,
             lifecycle=self.lifecycle,
             manager_factory=factory or FakeManagerFactory(manager or FakeManager()),
-            on_status_reset=lambda: self.calls.append("reset"),
-            on_manager_replaced=lambda: self.calls.append("replaced"),
             on_finished=lambda: self.calls.append("finished"),
         )
         if manager is not None:
@@ -144,7 +156,7 @@ class ProcessCoordinatorTests(unittest.TestCase):
         self.assertIs(coordinator.manager, manager)
         self.assertEqual(factory.calls, [("C:/Luker", True, 8000)])
         self.assertEqual(manager.log_callbacks, [coordinator.log])
-        self.assertEqual(calls, ["replaced"])
+        self.assertEqual(calls, [])
 
     def test_ensure_manager_reuses_case_insensitive_path(self):
         manager = FakeManager(path="C:/Luker")
@@ -180,13 +192,88 @@ class ProcessCoordinatorTests(unittest.TestCase):
         self.assertIs(coordinator.ensure_manager(), manager)
         self.assertEqual(factory.calls, [])
 
-    def test_start_resets_status_and_finishes_on_control_channel(self):
+    def test_repeated_start_keeps_live_identity_address_and_preference(self):
+        manager = FakeManager()
+        coordinator, poster, _, _, _ = self.make_coordinator(
+            manager=manager, runner=ImmediateRunner()
+        )
+        coordinator.start()
+        poster.run_controls()
+        session = coordinator.current_session()
+        self.assertEqual(session.pid, 123)
+        self.assertEqual(session.path, Path("C:/Luker"))
+        self.assertEqual(session.generation, 1)
+        session.ready.set()
+        self.config.port = 9000
+        self.config.use_pwa_mode = True
+        for path in ("C:/Luker", "C:/Other"):
+            self.config.luker_path = path
+            coordinator.start()
+            poster.run_controls()
+            self.assertIs(coordinator.current_session(), session)
+            self.assertTrue(session.ready.is_set())
+            self.assertFalse(session.use_pwa_mode)
+            self.assertEqual(session.url, "http://127.0.0.1:8000")
+            self.assertEqual(manager.server_port, 8000)
+            self.assertTrue(manager.let_luker_open_browser)
+        self.assertEqual(manager.events, ["start"])
+
+    def test_same_pid_restart_uses_new_port_and_fresh_readiness(self):
+        coordinator, poster, _, _, _ = self.make_coordinator(runner=ImmediateRunner())
+        coordinator.start()
+        poster.run_controls()
+        old = coordinator.current_session()
+        old.ready.set()
+        self.config.port = 9000
+        self.config.use_pwa_mode = True
+        coordinator.restart()
+        self.assertIsNone(coordinator.current_session())
+        poster.run_controls()
+        current = coordinator.current_session()
+        self.assertEqual(current.generation, old.generation + 1)
+        self.assertEqual(current.pid, old.pid)
+        self.assertEqual(current.port, 9000)
+        self.assertTrue(current.use_pwa_mode)
+        self.assertFalse(current.ready.is_set())
+        coordinator.manager.is_running = False
+        self.assertIsNone(coordinator.current_session())
+
+    def test_environment_override_is_shared_by_preflight_and_session(self):
+        os.environ.update(LUKER_PORT="8101", SILLYTAVERN_PORT="8102")
+        coordinator, poster, _, _, _ = self.make_coordinator(runner=ImmediateRunner())
+        coordinator.start()
+        poster.run_controls()
+        self.assertEqual(coordinator.manager.server_port, 8101)
+        self.assertEqual(coordinator.current_session().url, "http://127.0.0.1:8101")
+        del os.environ["LUKER_PORT"]
+        coordinator.restart()
+        poster.run_controls()
+        self.assertEqual(coordinator.current_session().port, 8102)
+        os.environ["LUKER_PORT"] = "invalid"
+        coordinator.restart()
+        poster.run_controls()
+        self.assertIsNone(coordinator.current_session())
+        self.assertIn("端口", self.logs[-1])
+
+    def test_failed_launch_and_immediate_exit_publish_no_session(self):
+        for result in (False, True):
+            manager = FakeManager()
+            manager.start = lambda result=result: result
+            coordinator, poster, _, _, _ = self.make_coordinator(
+                manager=manager, runner=ImmediateRunner()
+            )
+            coordinator.start()
+            poster.run_controls()
+            self.assertIsNone(coordinator.current_session())
+            self.assertFalse(coordinator.busy)
+
+    def test_start_publishes_session_and_finishes_on_control_channel(self):
         manager = FakeManager()
         coordinator, poster, runner, _, calls = self.make_coordinator(manager=manager)
 
         coordinator.start()
 
-        self.assertEqual(calls, ["reset"])
+        self.assertIsNone(coordinator.current_session())
         self.assertTrue(coordinator.busy)
         self.assertEqual(len(runner.workers), 1)
         runner.workers[0]()
@@ -233,12 +320,13 @@ class ProcessCoordinatorTests(unittest.TestCase):
         self.assertEqual(manager.events, ["stop"])
         self.assertTrue(coordinator.busy)
         poster.run_controls()
-        self.assertEqual(calls, ["reset"])
+        self.assertIsNone(coordinator.current_session())
         self.assertTrue(coordinator.busy)
         runner.workers[1]()
         self.assertEqual(manager.events, ["stop", "start"])
         poster.run_controls()
-        self.assertEqual(calls, ["reset", "finished"])
+        self.assertEqual(calls, ["finished"])
+        self.assertFalse(coordinator.current_session().ready.is_set())
         self.assertFalse(coordinator.busy)
 
     def test_restart_switches_path_and_adopts_new_manager(self):
@@ -266,9 +354,10 @@ class ProcessCoordinatorTests(unittest.TestCase):
         self.assertIs(coordinator.manager, new)
         self.assertEqual(factory.calls, [("C:/New", True, 8000)])
         self.assertEqual(new.events, [])
-        self.assertIn("replaced", calls)
+        self.assertIsNone(coordinator.current_session())
         runner.workers[1]()
         self.assertEqual(new.events, ["start"])
+        self.assertEqual(coordinator.current_session().path, new.luker_path)
         poster.run_controls()
         self.assertFalse(coordinator.busy)
 
@@ -299,7 +388,7 @@ class ProcessCoordinatorTests(unittest.TestCase):
             with self.subTest(old_path=old_path):
                 old = FakeManager(path=old_path, running=True)
                 factory = FakeManagerFactory()
-                coordinator, poster, runner, _, calls = self.make_coordinator(
+                coordinator, poster, runner, _, _ = self.make_coordinator(
                     manager=old, factory=factory
                 )
                 coordinator.restart()
@@ -310,7 +399,7 @@ class ProcessCoordinatorTests(unittest.TestCase):
                 self.assertEqual(old.events, ["stop"])
                 self.assertEqual(factory.calls, [])
                 self.assertEqual(len(runner.workers), 1)
-                self.assertNotIn("reset", calls)
+                self.assertIsNone(coordinator.current_session())
                 self.assertIs(coordinator.manager, old)
                 self.assertFalse(coordinator.busy)
 

@@ -8,6 +8,8 @@ import urllib.request
 from collections.abc import Callable
 from enum import Enum
 
+from luker_launcher.services.runtime import RuntimeSession
+
 logger = logging.getLogger(__name__)
 
 
@@ -28,30 +30,20 @@ class LukerReadinessMonitor:
 
     def __init__(
         self,
-        is_running: Callable[[], bool],
-        get_url: Callable[[], str],
-        on_change: Callable[[LukerState], None],
+        current_session: Callable[[], RuntimeSession | None],
+        on_change: Callable[[], None],
         *,
         interval: float = 1.0,
         timeout: float = 1.0,
         required_successes: int = 2,
     ) -> None:
-        self._is_running = is_running
-        self._get_url = get_url
+        self._current_session = current_session
         self._on_change = on_change
         self._interval = max(0.01, interval)
         self._timeout = max(0.05, timeout)
         self._required_successes = max(1, required_successes)
-        self._state = LukerState.STOPPED
-        self._successes = 0
-        self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
-
-    @property
-    def state(self) -> LukerState:
-        with self._lock:
-            return self._state
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -71,47 +63,30 @@ class LukerReadinessMonitor:
             thread.join(timeout=2)
         self._thread = None
 
-    def reset(self) -> None:
-        """进程启动/重启时清空就绪进度，立即回到启动中/已停止。"""
-        state = LukerState.STARTING if self._read_running() else LukerState.STOPPED
-        self._transition(state, reset_successes=True)
-
     def _run(self) -> None:
+        previous: RuntimeSession | None = None
+        successes = 0
         while not self._stop_event.is_set():
-            if not self._read_running():
-                self._transition(LukerState.STOPPED, reset_successes=True)
-                self._stop_event.wait(self._interval)
-                continue
-
-            with self._lock:
-                is_ready = self._state is LukerState.READY
-            if is_ready:
-                # 已经就绪后不再持续请求；进程退出时上面的分支会复位
-                self._stop_event.wait(self._interval)
-                continue
-
-            self._transition(LukerState.STARTING)
-            if self._probe():
-                with self._lock:
-                    self._successes += 1
-                    ready = self._successes >= self._required_successes
-                if ready:
-                    self._transition(LukerState.READY)
-            else:
-                with self._lock:
-                    self._successes = 0
+            session = self._current_session()
+            if session is not previous:
+                previous = session
+                successes = 0
+                self._notify()
+            if session is not None and not session.ready.is_set():
+                successes = successes + 1 if self._probe(session.url) else 0
+                # HTTP 请求期间进程可能已退出，甚至已用同一 PID 重新启动。
+                if (
+                    successes >= self._required_successes
+                    and not self._stop_event.is_set()
+                    and self._current_session() is session
+                ):
+                    session.ready.set()
+                    self._notify()
             self._stop_event.wait(self._interval)
 
-    def _read_running(self) -> bool:
+    def _probe(self, url: str) -> bool:
         try:
-            return bool(self._is_running())
-        except Exception:
-            logger.exception("读取 Luker 进程状态失败")
-            return False
-
-    def _probe(self) -> bool:
-        try:
-            with urllib.request.urlopen(self._get_url(), timeout=self._timeout):
+            with urllib.request.urlopen(url, timeout=self._timeout):
                 return True
         except urllib.error.HTTPError as error:
             # 4xx/5xx 也说明本地服务已经在监听
@@ -126,15 +101,8 @@ class LukerReadinessMonitor:
         ):
             return False
 
-    def _transition(self, state: LukerState, *, reset_successes: bool = False) -> None:
-        with self._lock:
-            if reset_successes:
-                self._successes = 0
-            changed = self._state is not state
-            self._state = state
-        if not changed:
-            return
+    def _notify(self) -> None:
         try:
-            self._on_change(state)
+            self._on_change()
         except Exception:
             logger.exception("Luker 就绪状态回调失败")

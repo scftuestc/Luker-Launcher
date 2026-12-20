@@ -1,9 +1,10 @@
 """更新前只读核对 TCP 监听者和目标目录中的外部 Node 实例。"""
 
-import os
 from pathlib import Path
 
 import psutil
+
+from luker_launcher.services.runtime import effective_server_port
 
 
 def _runs_server(process: psutil.Process, server: Path) -> bool:
@@ -38,12 +39,8 @@ def external_instance_error(
     repo: Path, port: int | None, managed_pid: int | None = None
 ) -> str | None:
     """仅排除启动器仍持有的进程，无法确认监听者时阻止更新。"""
-    # Luker 的环境变量优先级高于 config.yaml。这里只解析更新保护所需的端口。
-    override = os.environ.get("LUKER_PORT", os.environ.get("SILLYTAVERN_PORT"))
-    if override is not None:
-        value = override.strip()
-        port = int(value) if value.isdecimal() and len(value) <= 5 else None
-    if port is None or not 1 <= port <= 65535:
+    port = effective_server_port(port)
+    if port is None:
         return "无法确认 Luker 端口，请检查端口设置后再更新"
     try:
         for conn in psutil.net_connections(kind="tcp"):

@@ -8,6 +8,7 @@ from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.protocols import LogSink, UiPoster
 from luker_launcher.application.task_runner import TaskRunner
 from luker_launcher.process.managers import LukerProcessManager
+from luker_launcher.services.runtime import RuntimeSession, effective_server_port
 from luker_launcher.services.version import same_path
 
 logger = logging.getLogger(__name__)
@@ -37,8 +38,6 @@ class ProcessCoordinator:
         log: LogSink,
         lifecycle: LifecycleState,
         manager_factory: Callable[..., LukerProcessManager] = LukerProcessManager,
-        on_status_reset: Callable[[], None] | None = None,
-        on_manager_replaced: Callable[[], None] | None = None,
         on_finished: Callable[[], None] | None = None,
     ) -> None:
         self.config = config
@@ -47,48 +46,74 @@ class ProcessCoordinator:
         self.log = log
         self.lifecycle = lifecycle
         self.manager_factory = manager_factory
-        self.on_status_reset = on_status_reset or (lambda: None)
-        self.on_manager_replaced = on_manager_replaced or (lambda: None)
         self.on_finished = on_finished or (lambda: None)
         self.manager: LukerProcessManager | None = None
         self.busy = False
+        self._generation = 0
+        self._session: RuntimeSession | None = None
+
+    def current_session(self) -> RuntimeSession | None:
+        """仅返回当前受管 PID 仍存活的那次启动。"""
+        session = self._session
+        manager = self.manager
+        if session is None or manager is None or manager.running_pid != session.pid:
+            return None
+        return session if self._session is session else None
 
     def ensure_manager(self) -> LukerProcessManager | None:
         """确保进程管理器与当前配置的 Luker 路径保持一致。"""
+        if self.lifecycle.exiting:
+            return None
+        manager = self.manager
+        if manager is not None and manager.is_running:
+            return manager
+
         path = self.config.luker_path
-        if not path or self.lifecycle.exiting:
+        if not path:
             return None
 
-        manager = self.manager
+        port = effective_server_port(self.config.get_server_port())
+        allow_browser = not self.config.use_pwa_mode
         if manager is None or not same_path(str(manager.luker_path), path):
-            if manager is not None and manager.is_running:
-                # 运行中不热切换，避免意外中断正在工作的进程
-                return manager
-
-            manager = self._create_manager(path)
+            manager = self.manager_factory(
+                path,
+                let_luker_open_browser=allow_browser,
+                server_port=port,
+                is_exiting=lambda: self.lifecycle.exiting,
+            )
+            manager.add_log_callback(self.log)
             self.manager = manager
-            self.on_manager_replaced()
         else:
-            manager.let_luker_open_browser = not self.config.use_pwa_mode
-            manager.server_port = self.config.get_server_port()
-
+            manager.let_luker_open_browser = allow_browser
+            manager.server_port = port
         return manager
 
-    def _create_manager(self, path: str) -> LukerProcessManager:
-        manager = self.manager_factory(
-            path,
-            let_luker_open_browser=not self.config.use_pwa_mode,
-            server_port=self.config.get_server_port(),
-            is_exiting=lambda: self.lifecycle.exiting,
+    def start_manager(self, manager: LukerProcessManager) -> RuntimeSession | None:
+        """普通启动、重启及更新恢复共用此入口，调用方已串行化进程操作。"""
+        if self.lifecycle.exiting or manager is not self.manager:
+            return None
+        if manager.is_running:
+            return self.current_session()
+        self._session = None
+        port = manager.server_port
+        if port is None:
+            self.log("[错误] 无法确认 Luker 端口，请检查端口设置")
+            return None
+        if not manager.start():
+            return None
+        pid = manager.running_pid
+        if pid is None:
+            self.log("[错误] Luker 启动后立即退出，请查看日志")
+            return None
+
+        self._generation += 1
+        self._session = RuntimeSession(
+            self._generation, manager.luker_path, pid, port, not manager.let_luker_open_browser
         )
-        manager.add_log_callback(self.log)
-        return manager
+        return self._session
 
     def start(self) -> None:
-        if self.busy or self.lifecycle.exiting:
-            return
-        self.on_status_reset()
-        self.run_action(lambda manager: manager.start())
+        self.run_action(lambda manager: self.start_manager(manager) is not None)
 
     def stop(self) -> None:
         self.run_action(lambda manager: manager.stop())

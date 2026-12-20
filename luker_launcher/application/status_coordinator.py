@@ -2,7 +2,6 @@
 
 import logging
 from collections.abc import Callable
-from typing import Protocol
 
 from luker_launcher.application.process_coordinator import ProcessCoordinator
 from luker_launcher.application.protocols import UiPoster
@@ -15,12 +14,6 @@ STATUS_POLL_INTERVAL_MS = STATUS_POLL_INTERVAL * 1000
 UI_KEY_LUKER_STATE = "luker_state"
 
 
-class StatusConfig(Protocol):
-    """状态协调需要的配置能力。"""
-
-    def get_server_url(self) -> str: ...
-
-
 class StatusCoordinator:
     """综合进程存活和本地服务探测结果，向界面通知三态。"""
 
@@ -28,7 +21,6 @@ class StatusCoordinator:
         self,
         *,
         process: ProcessCoordinator,
-        config: StatusConfig,
         post_ui: UiPoster,
         apply_state: Callable[[LukerState], None],
         update_tray_status: Callable[[bool], None],
@@ -38,7 +30,6 @@ class StatusCoordinator:
         poll_interval_ms: int = STATUS_POLL_INTERVAL_MS,
     ) -> None:
         self.process = process
-        self.config = config
         self.post_ui = post_ui
         self.apply = apply_state
         self.update_tray_status = update_tray_status
@@ -51,8 +42,7 @@ class StatusCoordinator:
 
     def start(self) -> None:
         self._readiness = self.readiness_factory(
-            lambda: bool(self.process.manager and self.process.manager.is_running),
-            self.config.get_server_url,
+            self.process.current_session,
             self.on_luker_state_change,
         )
         self._readiness.start()
@@ -64,21 +54,13 @@ class StatusCoordinator:
 
     def current_state(self) -> LukerState:
         """综合进程存活和本地服务探测结果，返回界面使用的三态。"""
-        manager = self.process.manager
-        if manager is None or not manager.is_running:
+        session = self.process.current_session()
+        if session is None:
             return LukerState.STOPPED
+        return LukerState.READY if session.ready.is_set() else LukerState.STARTING
 
-        readiness = self._readiness
-        if readiness is not None and readiness.state is LukerState.READY:
-            return LukerState.READY
-        return LukerState.STARTING
-
-    def on_luker_state_change(self, _state: LukerState) -> None:
-        """就绪探测线程回调；只唤醒主线程重新计算当前状态。
-
-        回调携带的状态可能已在队列中过期，不能直接应用，否则旧的
-        STARTING 会覆盖新的 READY。
-        """
+    def on_luker_state_change(self) -> None:
+        """只唤醒主线程，不携带可能已过期的探测状态。"""
         self.post_ui.post(self.refresh, UI_KEY_LUKER_STATE)
 
     def refresh(self) -> None:
@@ -90,23 +72,13 @@ class StatusCoordinator:
         self.last_state = state
         self.apply(state)
 
-    def reset(self) -> None:
-        """启动/重启前清空旧的就绪结果，避免沿用上一次的 READY。"""
-        self.last_state = None
-        readiness = self._readiness
-        if readiness is not None:
-            readiness.reset()
-
-    def clear_last_state(self) -> None:
-        """管理器切换后允许同一状态重新通知，但不中断当前就绪探测。"""
-        self.last_state = None
-
     def update(self) -> None:
         manager = self.process.manager
         if manager is None:
             return
-        self.update_tray_status(manager.is_running)
-        self.apply_state(self.current_state())
+        state = self.current_state()
+        self.update_tray_status(state is not LukerState.STOPPED)
+        self.apply_state(state)
 
     def schedule_poll(self) -> None:
         """在 Tk 主线程按固定间隔检查进程状态，不再单独占用监控线程。"""

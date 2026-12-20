@@ -9,7 +9,8 @@
 - **Coordinator**：只负责一类业务流程、通过构造函数注入依赖的对象。
 - **组装根**：只创建对象、接线和启动主循环，不写业务细节。
 - **UiDispatcher**：后台线程到 Tk 主线程的安全队列；完成回调走 control 队列。
-- **READY**：进程存活且 HTTP 连续成功，不是进程启动就算。
+- **RuntimeSession**：一次成功启动的受管进程及其地址、浏览器偏好与就绪事件。进程退出后失效。
+- **READY**：当前受管进程仍存活，且同一会话已连续两次收到 HTTP 响应。
 - **Job Object**：Windows 内核对象；`KILL_ON_JOB_CLOSE` 随句柄关闭终止子进程。
 - **GPG `G`**：`git log --format='%G?'` 输出 `G` 表示签名有效。
 - **onefile / `_MEIPASS`**：PyInstaller 单文件运行时资源解压目录。

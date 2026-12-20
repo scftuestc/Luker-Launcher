@@ -32,7 +32,8 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 **进程启停**
 
-- `ProcessCoordinator` 在主线程创建或复用管理器，后台执行启停。重启先停旧进程，成功后经 `post_control` 回主线程核对路径、重置就绪状态并接管管理器，然后排队启动。路径再次变化、投递失败或开始退出时取消重启。
+- `ProcessCoordinator` 在主线程创建或复用管理器，后台执行启停。重启先停旧进程，成功后经 `post_control` 回主线程核对路径并接管管理器，然后排队启动。路径再次变化、投递失败或开始退出时取消重启。
+- 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、路径、PID、端口、本机 HTTP 地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。端口使用 `LUKER_PORT`、`SILLYTAVERN_PORT`、顶层配置的优先顺序。
 - `LukerProcessManager` 直接运行 `node --require <shutdown.cjs> server.js`，PWA 加 `--browserLaunchEnabled false`。预加载文件由启动器提供，服务目录和应用参数保持原样。
 - 停止、重启、更新停服和退出均通过关闭专用 stdin 触发服务自己的 `SIGINT` 清理。等待上限 5 秒，超时则强制回收。非零退出或强制回收会记录警告并中止本次自动重启和更新。
 - 每次启动独占一个启用 `KILL_ON_JOB_CLOSE` 的 Job。监视线程等待主进程退出后关闭句柄，回收仍持有管道的后代。加入 Job 失败时，停止前用 psutil 记录后代身份，停止后核对回收结果。
@@ -41,7 +42,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 **三态就绪**
 
 - `STOPPED/STARTING/READY`；连续 2 次 HTTP 成功才 READY，4xx/5xx 也算已监听。
-- READY 保持到进程退出；探测线程只投递 `refresh`，主线程重新计算。`StatusCoordinator` 每 2 秒轮询。
+- 每个会话独享就绪事件。切换会话清零连续成功次数，HTTP 返回后复核当前会话身份，旧请求无法将新进程标记为 READY。READY 保持到进程退出。探测线程只投递 `refresh`，主线程重新读取当前会话。`StatusCoordinator` 每 2 秒轮询。
 
 **浏览器/PWA**
 
@@ -102,6 +103,6 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 普通队列 256 条、每 tick 最多 32 条、空闲 50ms；`post_control` 独立无界。后台线程不直接碰 Tk；进程/浏览器/更新/退出完成回调不能走会丢弃的普通队列。
 
-状态归属：`config.py` 管配置；`LifecycleCoordinator` 管退出；`ProcessCoordinator` 管 manager/busy；`StatusCoordinator` 管就绪；`UpdateCoordinator` 管缓存/序号；`LogController` 管日志管线；窗口和托盘各自管视觉状态。
+状态归属：`config.py` 管配置，`LifecycleCoordinator` 管退出，`ProcessCoordinator` 管进程、会话与忙碌标志，`StatusCoordinator` 从当前会话计算三态，`UpdateCoordinator` 管缓存与序号，`LogController` 管日志管线，窗口和托盘各自管视觉状态。
 
 [手册目录](README.md) · [文档地图](../README.md)
