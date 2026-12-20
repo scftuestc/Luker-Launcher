@@ -4,7 +4,7 @@
 
 ## 1. DEV 条目索引
 
-### 已归档条目（80 条）
+### 已归档条目（84 条）
 
 | DEV | 日期 | 原分册 | 提交/范围 | 状态 | 摘要 | 详情（新卷） |
 |---|---|---|---|---|---|---|
@@ -91,15 +91,15 @@
 | DEV-20261206-17 | 2026-12-06 | 09 | 见 Git | 已完成 | 哈基紫卡图内容放大 5%（94%→98%）；完成四主题尺寸与左右留白复核 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-17) |
 | DEV-20261206-18 | 2026-12-06 | 09 | 见 Git | 已完成 | 无忧蓝改用 DeepSeek/17.png 并放大 2%（内容占比 96%→98%）；其余三张未动 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-18) |
 | DEV-20261206-19 | 2026-12-06 | 09 | 见 Git | 已完成 | 哈基紫改用新 Gemini/1.png；纯黑底泛洪去背 + 放大 5%（内容占比 99%） | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-19) |
+| DEV-20261206-20 | 2026-12-06 | 10 | 见 Git | 已完成 | 9 条卡图 DEV 迁入 archive/09；ui-select 以 fast-forward 并入 ai-gijika（未推送） | [10](archive/10-v5-release-2026-12-07.md#dev-20261206-20) |
+| DEV-20261206-21 | 2026-12-06 | 10 | 见 Git | 已完成 | STATUS 收敛为当前台账；修正 ID registry/LSN 模板/ADR 定位并增强文档校验 | [10](archive/10-v5-release-2026-12-07.md#dev-20261206-21) |
+| DEV-20261207-01 | 2026-12-07 | 10 | 见 Git | 已完成 | 删除已合并的 ui-select；非强制推送 ai-gijika 至 origin（20 个提交） | [10](archive/10-v5-release-2026-12-07.md#dev-20261207-01) |
+| DEV-20261207-02 | 2026-12-07 | 10 | 见 Git | 已完成 | v5.0：main 快进并入 ai-gijika；版本、README、构建、签名标签与 GitHub Release 发布 | [10](archive/10-v5-release-2026-12-07.md#dev-20261207-02) |
 
-### 当前条目（未归档，30 条）
+### 当前条目（未归档，27 条）
 
 | DEV | 日期 | 类型 | 状态 | 证据 | 摘要 | 详情 |
 |---|---|---|---|---|---|---|
-| DEV-20261206-20 | 2026-12-06 | docs | 已完成 | [已验证] | 9 条卡图 DEV 迁入 archive/09；ui-select 以 fast-forward 并入 ai-gijika（未推送） | [current.md](current.md#dev-20261206-20) |
-| DEV-20261206-21 | 2026-12-06 | docs | 已完成 | [已验证] | STATUS 收敛为当前台账；修正 ID registry/LSN 模板/ADR 定位并增强文档校验 | [current.md](current.md#dev-20261206-21) |
-| DEV-20261207-01 | 2026-12-07 | chore | 已完成 | [已验证] | 删除已合并的 ui-select；非强制推送 ai-gijika 至 origin（20 个提交） | [current.md](current.md#dev-20261207-01) |
-| DEV-20261207-02 | 2026-12-07 | release | 已完成 | [已验证] | v5.0：main 快进并入 ai-gijika；版本、README、构建、签名标签与 GitHub Release 发布 | [current.md](current.md#dev-20261207-02) |
 | DEV-20261219-01 | 2026-12-19 | fix | 已完成 | [已验证] | 保护更新回滚期间的本地修改 | [current.md](current.md#dev-20261219-01) |
 | DEV-20261219-02 | 2026-12-19 | fix | 已完成 | [已验证] | 停服前复核 Luker 更新目标与本地基线 | [current.md](current.md#dev-20261219-02) |
 | DEV-20261219-03 | 2026-12-19 | fix | 已完成 | [已验证] | 阻止更新仍在运行的外部 Luker 实例 | [current.md](current.md#dev-20261219-03) |
@@ -126,6 +126,7 @@
 | DEV-20261220-12 | 2026-12-20 | test | 已完成 | [已验证] | 统一隔离 Luker 与 SillyTavern 测试环境 | [current.md](current.md#dev-20261220-12) |
 | DEV-20261220-13 | 2026-12-20 | test | 已完成 | [已验证] | 完整检查要求 Git 和 Node 可用 | [current.md](current.md#dev-20261220-13) |
 | DEV-20261220-14 | 2026-12-20 | fix | 已完成 | [已验证] | 阻止宿主 Git 环境指向其他仓库 | [current.md](current.md#dev-20261220-14) |
+| DEV-20261220-15 | 2026-12-20 | docs | 已完成 | [已验证] | 按 v5.0 发布边界轮转四条开发日志 | [current.md](current.md#dev-20261220-15) |
 
 ## 2. 版本坐标
 

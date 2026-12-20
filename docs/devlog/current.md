@@ -18,55 +18,6 @@
 >
 > **追加点（本行之后）**：
 
-<a id="dev-20261206-20"></a>
-#### DEV-20261206-20 | 归档 12-06 卡图日志并合并 ui-select 到 ai-gijika
-
-- 日期 / 提交：2026-12-06 / 随本次 docs 提交并快进合并（`ui-select` → `ai-gijika`）。
-- 类型 / 状态 / 关联：docs / 已完成 / 文档轮转、分支收口。
-- 目标：把已完成的 12-06 主题卡图迭代记录移出当前窗口，并将 `ui-select` 安全并入 `ai-gijika`。
-- 改动：新增 `archive/09-theme-card-art-2026-12-06.md`，原样迁入 `DEV-20261206-11`…`DEV-20261206-19` 共 9 条；`current.md` 只保留本条。
-- 改动：`INDEX.md` 归档表 71→80 条、当前表 9→1 条；`archive/README.md` 与 `check_docs.py` 登记 09 分册及 9 条计数。
-- 合并：`ai-gijika` 是 `ui-select` 的祖先，使用 `git merge --ff-only` 快进（14 个提交：13 个分支提交 + 本条 docs 提交），无冲突、无额外合并提交；`ui-select` 分支保留在同一提交。
-- 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
-- 风险/遗留：`ai-gijika` 本地领先 `origin/ai-gijika` 18 个提交，按约束未推送；TODO-01 发布与 TODO-14 系统明暗跟随仍待确认。
-
-<a id="dev-20261206-21"></a>
-#### DEV-20261206-21 | 精简文档台账并修正漂移记录
-
-- 日期 / 提交：2026-12-06 / 随本次 docs 提交。
-- 类型 / 状态 / 关联：docs / 已完成 / 文档系统审阅。
-- 目标：减少当前事实、历史记录与手册之间的重复，修正会误导后续维护的编号和定位。
-- 改动：`STATUS.md` 从 100 行收敛为 44 行，只保留当前事实、活跃 OPEN/TODO 与发布检查；完成记录交由 INDEX 和 archive/08 证据表承接。
-- 改动：`current.md` 删除需逐次同步的归档清单；`devlog/README.md` 的 TODO 下一号修正为 39；LSN 模板与 ADR 中已漂移的源码行号修正为稳定模块/函数定位；基线合并规则与当前协议对齐。
-- 校验：`check_docs.py` 的归档必需文件由 `ARCHIVE_COUNTS` 单源生成，新增追加点位置、同日连续编号及 OPEN/TODO 下一号防退化检查。
-- 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
-- 风险/遗留：未改写任何冻结归档正文；历史快照保留当时语境。TODO-01 与 TODO-14 仍待确认。
-
-<a id="dev-20261207-01"></a>
-#### DEV-20261207-01 | 移除 ui-select 并同步远程 ai-gijika
-
-- 日期 / 提交：2026-12-07 / 随本次 docs 提交推送至 `origin/ai-gijika`。
-- 类型 / 状态 / 关联：chore / 已完成 / 分支收口、远程同步。
-- 目标：在确认无独有提交后删除已合并的 `ui-select`，并把当前 `ai-gijika` 安全推送到远程。
-- 改动：`git fetch origin --prune` 后确认 `origin/ai-gijika` 是 HEAD 祖先且无远程新提交；`ui-select` 是 HEAD 祖先、无远程同名分支，使用非强制 `git branch -d ui-select` 删除。
-- 推送：`git push origin ai-gijika` 非强制快进更新远程，推送 20 个积压提交；本地 HEAD 与 `origin/ai-gijika` 一致，未推送标签。
-- 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（869 tests / 74%）。
-- 风险/遗留：仅同步分支，不发布、不 bump；TODO-01 与 TODO-14 仍待确认。
-
-<a id="dev-20261207-02"></a>
-#### DEV-20261207-02 | 发布 v5.0
-
-- 日期 / 提交：2026-12-07 / 随本次 release 提交（`main`）。
-- 类型 / 状态 / 关联：release / 已完成 / TODO-01、OPEN-01。
-- 目标：完成 TODO-01，将版本提升到 5.0，并把当前 `main` 构建为可在 Release 页面直接下载的正式版本。
-- 合并：`main` 从 `fc06d38` 快进至 `ai-gijika` 的 `46c6c95`，无冲突；发布前本地 `main` 相对 `origin/main` 领先 105 个提交。
-- 改动：`APP_VERSION` 与 `version_info.txt` 更新为 `5.0` / `5.0.0.0`；README 增加 v5.0 下载、版本对比入口和三条简洁亮点。
-- 构建：PyInstaller 6.22.2 生成 `Luker-Launcher.exe`，26,605,867 bytes，FileVersion/ProductVersion 均为 5.0.0.0，SHA-256 `6ab93b26bf69cb251ece45fe7c42bcf56c3971812c0fd3c03a033432d7d82ed1`。
-- 验证：隔离目录 + 假 Luker 启动 10 秒，HTTP 200、日志出现 `Luker Launcher v5.0 启动`、无 traceback；退出后 1803 端口释放。
-- 发布：签名标签 `v5.0` 推送后发布 GitHub Release，上传 `Luker-Launcher.exe`；说明包含 [v4.0 → v5.0 对比](https://github.com/scftuestc/Luker-Launcher/compare/v4.0...v5.0) 入口。
-- 验证：`check.bat` 通过（869 tests / 74%）；`python docs/tools/check_docs.py` 通过。
-- 风险/遗留：TODO-14 待产品确认；exe 未做代码签名，Windows SmartScreen 可能提示；125%/150% 实机验收留待发布后补做。
-
 <a id="dev-20261219-01"></a>
 #### DEV-20261219-01 | 保护更新回滚期间的本地修改
 
@@ -326,5 +277,15 @@
 - 改动：为 Git、代理重试和 npm 子进程过滤仓库路径、索引、对象库和临时 Git 配置，保留全局配置与协议限制，不改宿主环境。
 - 验证：隔离副本 `check.bat` 通过（1018 tests / 77%），`python docs/tools/check_docs.py` 通过。双临时仓库注入冲突路径，核对仅目标仓库切换发行版。另验证代理重试和 npm 环境。
 - 风险/遗留：只在临时仓库使用本地协议，未执行真实 npm 安装。
+
+<a id="dev-20261220-15"></a>
+#### DEV-20261220-15 | 按 v5.0 发布边界轮转四条开发日志
+
+- 日期 / 提交：2026-12-20 / 随本批提交（`ai-gijika`）。
+- 类型 / 状态 / 关联：docs / 已完成 / 日志轮转。
+- 目标：为后续开发保留当前日志空间。
+- 改动：将 DEV-20261206-20 至 DEV-20261207-02 原样迁入 archive/10，更新分册边界、归档计数、索引和发布证据链接。
+- 验证：`python docs/tools/check_docs.py` 通过。逐条核对迁移内容与原记录一致。
+- 风险/遗留：新分册正文已冻结，TODO-47 的就绪和重启修复继续进行。
 
 <!-- ===== 新开发日志追加点：请在本行之后追加下一条 DEV 记录（复制 README.md 模板） ===== -->

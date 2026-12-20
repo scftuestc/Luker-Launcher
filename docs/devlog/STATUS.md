@@ -6,11 +6,11 @@
 
 - **分支**：当前 `ai-gijika`，从 v5.0 基线 `98628b6` 开发，未推送。`main` 保持该发布提交。
 - **质量**：1018 tests / 77% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.0`。
-- **最近完成**：阻止宿主 Git 环境指向其他仓库。证据见 [`DEV-20261220-14`](current.md#dev-20261220-14)。
+- **最近完成**：按 v5.0 发布边界轮转四条开发日志。证据见 [`DEV-20261220-15`](current.md#dev-20261220-15)。
 - **待确认**：TODO-14 系统明暗跟随；v5.0 仅完成 100% 截图复核，125%/150% 实机验收留待发布后补做。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。日志立绘当前不启用，资产与渲染代码保留。
 - **工作区**：`UI Design/` 由 `.gitignore` 忽略；`launcher_config.json` 不得用于测试。验收 exe 仅保留在本地，不作为发布产物。
-- **下一条日志**：`DEV-20261220-15`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261220-16`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 
@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | OPEN-09 | 两个主 UI 文件仍较大 | 维护性 | 首轮提取完成；后续修改对应区域时按需继续 | 已接受 |
 
-OPEN-01 随 v5.0 发布关闭；证据见 [`DEV-20261207-02`](current.md#dev-20261207-02)。
+OPEN-01 随 v5.0 发布关闭；证据见 [`DEV-20261207-02`](archive/10-v5-release-2026-12-07.md#dev-20261207-02)。
 
 ## 3. 行动队列
 
@@ -41,7 +41,7 @@ TODO-41 已完成，见 [渠道准入](current.md#dev-20261219-07)、[版本标�
 
 TODO-40 已完成，见 [进程树回收](current.md#dev-20261219-04)、[正常停服](current.md#dev-20261219-05)、[重启与退出](current.md#dev-20261219-06)。
 
-TODO-39 已完成，见 [回滚保护](current.md#dev-20261219-01)、[过期目标](current.md#dev-20261219-02)、[外部实例](current.md#dev-20261219-03)。TODO-01 证据见 [`DEV-20261207-02`](current.md#dev-20261207-02)，其余已完成 TODO 查 [`archive/08` 的证据表](archive/08-ui-select-and-packaging-2026-12-06.md#completed-todos)。
+TODO-39 已完成，见 [回滚保护](current.md#dev-20261219-01)、[过期目标](current.md#dev-20261219-02)、[外部实例](current.md#dev-20261219-03)。TODO-01 证据见 [`DEV-20261207-02`](archive/10-v5-release-2026-12-07.md#dev-20261207-02)，其余已完成 TODO 查 [`archive/08` 的证据表](archive/08-ui-select-and-packaging-2026-12-06.md#completed-todos)。
 
 ## 4. 发布检查
 
