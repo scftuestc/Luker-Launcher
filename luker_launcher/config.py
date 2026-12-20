@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 # 修改版本号时同步更新 version_info.txt；tests/test_version.py 会校验一致性
-APP_VERSION = "5.0"
+APP_VERSION = "5.1"
 
 # 点击日志窗口关闭按钮时的行为：每次询问 / 隐藏到托盘 / 退出程序
 CLOSE_BEHAVIORS = ('ask', 'tray', 'exit')

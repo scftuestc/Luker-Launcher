@@ -373,4 +373,18 @@
 - 验证：`python docs/tools/check_docs.py` 输出 `docs structure: OK`；`check.bat` 通过（1020 tests / 79%）。
 - 风险/遗留：仅文档调整，未改动程序行为；下一步快进合并到 `main` 并发布 v5.1。
 
+<a id="dev-20261220-47"></a>
+#### DEV-20261220-47 | 发布 v5.1
+
+- 日期 / 提交：2026-12-20 / 随本次 release 提交（`main`）。
+- 类型 / 状态 / 关联：release / 已完成 / 发布准备、DEV-20261220-46。
+- 目标：将 `ai-gijika` 的第八阶段改进作为 v5.1 正式发布，并把精简后的 README 与版本信息同步到发布分支。
+- 合并：`main` 从 `98628b6` 快进至 `ai-gijika` 的 `ced7690`，无冲突；发布前本地 `main` 相对 `origin/main` 领先 58 个提交。
+- 改动：`APP_VERSION` 与 `version_info.txt` 更新为 `5.1` / `5.1.0.0`；README 增加 v5.1 更新、下载、版本对比入口并保留用户视角结构。
+- 构建：PyInstaller 6.22.2 生成 `Luker-Launcher.exe`，26,633,516 bytes，FileVersion/ProductVersion 均为 5.1.0.0，SHA-256 `c15415c48a1380a352a5886a84fab89f084b3018e5e4e1b150605dc2e42643b5`。
+- 验证：隔离目录 + 假 Luker 启动，HTTP 200、日志出现 `Luker Launcher v5.1 启动`、无 traceback；关闭日志窗口退出后启动器与 Node 子进程结束、回环端口关闭。
+- 发布：签名标签 `v5.1` 推送后发布 GitHub Release，上传 `Luker-Launcher.exe`；说明包含 [v5.0 → v5.1 对比](https://github.com/scftuestc/Luker-Launcher/compare/v5.0...v5.1) 入口。
+- 验证：`check.bat` 通过（1020 tests / 79%）；`python docs/tools/check_docs.py` 通过。
+- 风险/遗留：TODO-52 的 125%/150% 实机缩放验收仍待补测；exe 未做代码签名，Windows SmartScreen 可能提示；TODO-14 待产品确认。
+
 <!-- ===== 新开发日志追加点：请在本行之前追加下一条 DEV 记录，保留本行在文件末尾 ===== -->

@@ -10,11 +10,20 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078d4?style=flat-square&logo=windows11&logoColor=white)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
 
-[下载最新版](../../releases/latest) · [更新日志](../../releases) · [问题反馈](../../issues)
+**v5.1 已发布** · [下载最新版](../../releases/latest) · [更新说明](../../releases/tag/v5.1) · [版本对比](../../compare/v5.0...v5.1) · [问题反馈](../../issues)
 
 </div>
 
 ---
+
+## 🎉 v5.1 更新
+
+- **支持 SillyTavern**：自动识别 Luker 与 SillyTavern，按项目使用端口与启动方式；版本管理仅作用于 Luker。
+- **更稳的 Luker 更新**：停服前复核目标与基线，保护本地改动；失败时按条件恢复原版本与依赖。
+- **HTTPS 与 IPv6**：支持 HTTPS 探测与 IPv6 回环，本机探测地址和浏览器地址可分别配置。
+- **更可靠的进程与日志**：退出时回收进程树，长日志分页与跨页搜索高亮更稳定。
+
+详见 [v5.1 Release](../../releases/tag/v5.1) · [v5.0 → v5.1 对比](../../compare/v5.0...v5.1)。
 
 ## ✨ 能做什么
 
@@ -27,7 +36,7 @@
 
 ## 🚀 快速开始
 
-1. 从 [Releases](../../releases/latest) 下载最新版 `Luker-Launcher.exe`。
+1. 从 [Releases](../../releases/latest) 下载 **v5.1** 的 `Luker-Launcher.exe`。
 2. 放到 Luker 或 SillyTavern 根目录（与 `Start.bat` 同级），也可以启动后在设置里选择目录。
 3. 双击运行。首次启动会自动识别项目并拉起服务，窗口缩到系统托盘。
 

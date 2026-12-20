@@ -4,9 +4,10 @@
 
 ## 1. 当前事实
 
-- **分支**：当前 `ai-gijika`，已同步 `origin/ai-gijika`；`main` 保持 v5.0 发布提交 `98628b6`。
-- **质量**：1020 tests / 79% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.0`。
-- **最近完成**：完成第八阶段合并前验收，并精简用户视角的根 README。证据见 [`DEV-20261220-45`](current.md#dev-20261220-45)、[`DEV-20261220-46`](current.md#dev-20261220-46)。
+- **分支**：当前 `main`；已快进合入 `ai-gijika`（发布前提交 `ced7690`），本次发布后与 `origin/main` 同步。
+- **质量**：1020 tests / 79% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.1`。
+- **最近完成**：精简用户视角的根 README 并发布 v5.1，可从 [Releases](https://github.com/scftuestc/Luker-Launcher/releases/tag/v5.1) 直接下载。证据见 [`DEV-20261220-46`](current.md#dev-20261220-46)、[`DEV-20261220-47`](current.md#dev-20261220-47)。
+- **待确认**：TODO-52 v5.0/v5.1 的 125%/150% 实机验收；TODO-14 系统明暗跟随。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。日志立绘当前不启用，资产与渲染代码保留。
 - **工作区**：`UI Design/` 由 `.gitignore` 忽略；`launcher_config.json` 不得用于测试。验收 exe 仅保留在本地，不作为发布产物。
 
@@ -21,7 +22,7 @@
 
 | ID | 关联 | 优先级 | 任务与验收 | 依赖 | 状态 |
 |---|---|---|---|---|---|
-| TODO-52 | [v5.0 发布遗留](archive/10-v5-release-2026-12-07.md#dev-20261207-02) | P2 | v5.0 仅复核了 100% 截图。按[实机清单](../handbook/06-testing.md#dpi-acceptance)补测 125% 和 150% 下四主题的日志窗口、设置页与托盘菜单。两档均通过且有 DEV 记录后关闭。 | Windows 实机、v5.0 发布版 | 待实测 |
+| TODO-52 | [v5.0 发布遗留](archive/10-v5-release-2026-12-07.md#dev-20261207-02) | P2 | v5.0 仅复核了 100% 截图，v5.1 仅做隔离启动与退出验收。按[实机清单](../handbook/06-testing.md#dpi-acceptance)补测 125% 和 150% 下四主题的日志窗口、设置页与托盘菜单。两档均通过且有 DEV 记录后关闭。 | Windows 实机、v5.0/v5.1 发布版 | 待实测 |
 | TODO-14 | — | P3 | 系统明暗跟随按需评估；Pillow 真阴影已由 Material 改造承接 | 产品确认 | 部分承接 |
 
 <a id="release-check"></a>
