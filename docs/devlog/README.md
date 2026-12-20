@@ -19,7 +19,7 @@ Agent 工作协议见根 [`AGENTS.md`](../../AGENTS.md)。本文件只规定日�
 | `ADR-NN` | `handbook/03-decisions.md` | 见该文件 | 追加；取代时新增并标注 |
 | `LSN-NN` | `handbook/05-lessons.md` | 见该文件 | 追加，不重排 |
 | `OPEN-NN` | `STATUS.md` | `OPEN-14` | 未排期风险；排期后链接 TODO |
-| `TODO-NN` | `STATUS.md` | `TODO-52` | 可执行任务；完成后移出活跃队列 |
+| `TODO-NN` | `STATUS.md` | `TODO-53` | 可执行任务；完成后移出活跃队列 |
 
 更新 `STATUS.md` 的交接摘要和活跃 OPEN/TODO。风险排期后由 TODO 跟踪进度。关闭事项时从活跃表移除，在对应 DEV 正文保留证据，并将事项编号写入索引的关联列。不要在 `STATUS.md` 另列完成清单。
 
