@@ -13,7 +13,7 @@ python -m unittest -q tests.test_core_version tests.test_version_sources tests.t
 python -m unittest -q tests.test_update_channels
 ```
 
-日常也可运行 `python -m unittest discover -s tests -q`。单独运行 unittest 时，缺 Git 或 Node 会跳过相应集成用例，请查看 `skipped`。
+日常也可运行 `python -m unittest discover -s tests -q`。单独运行 unittest 时，缺 Git、Node 或 npm 会跳过相应用例。完整门禁预检 Git 和 Node，仍需查看 `skipped` 确认离线 npm 用例已执行。
 
 按 [工作协议](../../AGENTS.md) 在 `ai-gijika` 运行完整门禁。合入 `main` 前确认待合并提交已通过检查。
 
@@ -34,6 +34,7 @@ check.bat
 | 地址与就绪 | `test_config.py`、`test_readiness.py` | 环境变量、探测与浏览器地址、直连回环 HTTP 和重定向。HTTPS 证书错误由替身模拟 |
 | 浏览器 | `test_browser.py`、`test_application_browser_coordinator.py` | 模拟 APPX 和 Edge 配置，拦截浏览器启动，核对目标、回退、手动取消与超时 |
 | Git 工作区 | `test_update_channels.py` | 真实本地 Git 验证仓库隔离、标签检出、分支快进、文件冲突和失败恢复，模拟 GitHub 与 npm |
+| 依赖安装 | `test_npm.py` | 真实 npm 在独立配置和空缓存下离线安装本地依赖，验证跳过自动安装脚本、显式运行存储脚本。用例用标记文件代替原生模块编译 |
 | 更新流程 | `test_version_update.py`、`test_process_instances.py`、`test_application_update_*.py` | 模拟安装与进程状态，核对检查缓存、外部实例、项目身份变化、回滚和重启就绪 |
 | 界面与打包 | `test_log_*.py`、`test_settings_*.py`、`test_tray_*.py`、`test_packaging.py` | 日志重放与搜索、控件交互、托盘消息、打包资源清单与批处理失败传播 |
 
@@ -78,5 +79,11 @@ check.bat
 4. 启动前用 `detect_project(root)` 核对项目身份。缺少清单时会得到 `UNKNOWN`，跳过已知项目的入口依赖预检，也无法验证 Luker 更新。测试缺依赖时保留有效清单，单独构造缺项场景，确认 Node 和 npm 均未启动。
 
 此脚本仅在 `127.0.0.1` 提供 HTTP 服务。HTTPS、IPv6 和更新测试分别需要相应的临时服务或一次性 Git 副本。
+
+### 真实服务与更新回归
+
+1. 从可信提交创建临时副本，使用独立数据目录和项目默认配置。仅监听回环地址，禁用浏览器自启、插件自动更新和启动时检查更新。需要依赖时复制已安装依赖或用独立缓存按锁文件离线安装。
+2. 测试 HTTPS 时使用含回环 IP 的临时证书。先确认未受信时探测失败，再仅对测试进程设 `SSL_CERT_FILE`。分别验证 IPv6 和 IPv4，重启后核对旧端口释放、新会话地址和 `GET /version` 的 200 响应。将 Luker 的 `lukerVersion`、SillyTavern 的 `pkgVersion` 与各自清单比对。Luker 的 `pkgVersion` 表示兼容版本。
+3. 测试 Luker 更新时将副本的 `origin` 指向临时本地仓库，限制 Git 使用文件协议，按目标提交提供 GitHub 版本信息。仅给首次安装的 npm 子进程指定不存在的工作区，检查失败提示、原提交、依赖恢复及服务重新就绪。去掉故障后重新检查并更新，核对分支、提交、版本接口和测试数据。SillyTavern 不进入此流程。
 
 [手册目录](README.md) · [文档地图](../README.md)

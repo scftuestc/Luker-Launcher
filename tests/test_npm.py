@@ -1,5 +1,6 @@
 """Luker 依赖安装、SQLite 补装与超时回收。"""
 
+import json
 import os
 import subprocess
 import tempfile
@@ -161,6 +162,51 @@ class NpmTerminationTests(unittest.TestCase):
         ):
             parent.return_value.children.return_value = []
             npm._run_npm_process(["npm"], Path("C:/Luker"))
+
+
+@unittest.skipUnless(npm.executable(), "需要本机 npm")
+class OfflineNpmTests(unittest.TestCase):
+    def test_install_local_dependency_and_run_only_storage_script(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="offline npm ")))
+        self.enterContext(patch.dict(os.environ))
+        for name in list(os.environ):
+            if name.upper().startswith(("NPM_", "NODE_", "GIT_")):
+                del os.environ[name]
+        os.environ.update(
+            NPM_CONFIG_OFFLINE="true",
+            NPM_CONFIG_UPDATE_NOTIFIER="false",
+            NPM_CONFIG_CACHE=str(root / "cache"),
+            NPM_CONFIG_USERCONFIG=str(root / "user.npmrc"),
+            NPM_CONFIG_GLOBALCONFIG=str(root / "global.npmrc"),
+            GIT_ALLOW_PROTOCOL="file",
+        )
+        repo = root / "Luker"
+        package = repo / "fixture"
+        package.mkdir(parents=True)
+        (package / "package.json").write_text('{"name":"fixture","version":"1.0.0"}')
+        manifest = {
+            "name": "@funnycups/luker",
+            "dependencies": {"fixture": "file:./fixture"},
+            "scripts": {
+                "postinstall": "node -e \"process.exit(1)\"",
+                "storage:install-sqlite": "node storage.cjs",
+            },
+        }
+        (repo / "package.json").write_text(json.dumps(manifest))
+        (repo / "storage.cjs").write_text(
+            "require('node:fs').writeFileSync('storage.txt', process.env.NODE_ENV)"
+        )
+        marker = repo / "storage.txt"
+
+        def before_storage():
+            self.assertTrue((repo / "node_modules/fixture/package.json").is_file())
+            self.assertFalse(marker.exists())
+
+        guard = Mock(side_effect=before_storage)
+        npm.install(repo, before_storage=guard)
+        guard.assert_called_once_with()
+        self.assertEqual(marker.read_text(), "production")
+        self.assertEqual(json.loads((repo / "package.json").read_text()), manifest)
 
 
 if __name__ == "__main__":
