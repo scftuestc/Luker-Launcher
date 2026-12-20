@@ -51,6 +51,7 @@ check.bat
 ## 8.4 测试数据规则
 
 - 配置读写使用临时目录。入口与窗口测试在访问配置前替换被测模块的全局 `config`，测试发现和执行期间均不得读写用户的 `launcher_config.json`。
+- 地址解析与假服务测试使用 `tests.support.isolated_project_environment()` 隔离 `LUKER_*` 和 `SILLYTAVERN_*`，通过关键字参数注入用例所需值。保留 `PATH` 等系统变量，退出后恢复原环境。
 - 临时项目写 `Start.bat`、`server.js`，需要端口时写 `config.yaml`。模拟 Luker 或 SillyTavern 时在根目录写对应包名的 `package.json`，启动成功用例为三个入口依赖创建占位清单，缺依赖用例确认不会运行 Node 或 npm。
 - UI 测试用 fake 控件，不创建真实 Tk 窗口。
 - 批处理测试在临时目录放假 `python.bat`/`pyinstaller.bat`。

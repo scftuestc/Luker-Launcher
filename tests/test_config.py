@@ -8,6 +8,7 @@ from unittest.mock import patch
 from luker_launcher.config import DEFAULT_CLOSE_BEHAVIOR, DEFAULT_PORT, Config
 from luker_launcher.project import ProjectProfile
 from luker_launcher.theme import DEFAULT_THEME, LEGACY_THEME_ALIASES, PRESET_THEMES
+from tests.support import isolated_project_environment
 
 
 class ConfigTests(unittest.TestCase):
@@ -299,7 +300,7 @@ class ConfigTests(unittest.TestCase):
         package.write_text('{"name":"sillytavern"}', encoding="utf-8")
         self._write({"sillytavern_path": str(root)})
         config = Config(self.config_path)
-        with patch.dict(os.environ, clear=True, LUKER_PORT="8900", SILLYTAVERN_PORT="8700"):
+        with isolated_project_environment(LUKER_PORT="8900", SILLYTAVERN_PORT="8700"):
             self.assertEqual(
                 config.get_browser_target(), (ProjectProfile.SILLYTAVERN, "http://127.0.0.1:8700")
             )
@@ -318,7 +319,7 @@ class ConfigTests(unittest.TestCase):
         self._write({"luker_path": str(root)})
         return Config(self.config_path)
 
-    @patch.dict(os.environ, clear=True)
+    @isolated_project_environment()
     def test_https_browser_override_leaves_server_port_unchanged(self):
         for project in (ProjectProfile.LUKER, ProjectProfile.SILLYTAVERN):
             with self.subTest(project=project):
@@ -332,7 +333,7 @@ class ConfigTests(unittest.TestCase):
                 )
                 self.assertEqual(config.get_server_port(), 8123)
 
-    @patch.dict(os.environ, clear=True, SILLYTAVERN_PORT="9191")
+    @isolated_project_environment(SILLYTAVERN_PORT="9191")
     def test_ipv6_auto_browser_inherits_effective_server_port(self):
         config = self._browser_config(
             ProjectProfile.SILLYTAVERN,
@@ -343,7 +344,7 @@ class ConfigTests(unittest.TestCase):
             config.get_browser_target(), (ProjectProfile.SILLYTAVERN, "http://[::1]:9191")
         )
 
-    @patch.dict(os.environ, clear=True)
+    @isolated_project_environment()
     def test_luker_browser_environment_priority_is_rechecked_with_cached_yaml(self):
         config = self._browser_config(ProjectProfile.LUKER, "browserLaunch:\n  port: 8001\n")
         os.environ.update(
@@ -364,7 +365,7 @@ class ConfigTests(unittest.TestCase):
             config.get_browser_target(), (ProjectProfile.LUKER, "http://127.0.0.1:8001")
         )
 
-    @patch.dict(os.environ, clear=True)
+    @isolated_project_environment()
     def test_sillytavern_ignores_luker_browser_environment(self):
         config = self._browser_config(
             ProjectProfile.SILLYTAVERN, "browserLaunch:\n  hostname: local.example\n  port: 8123\n"
@@ -379,7 +380,7 @@ class ConfigTests(unittest.TestCase):
             config.get_browser_target(), (ProjectProfile.SILLYTAVERN, "http://st.example:8123")
         )
 
-    @patch.dict(os.environ, clear=True)
+    @isolated_project_environment()
     def test_browser_hostname_rejects_paths_and_user_info(self):
         for name in ("host.example/path", "local@host.example", "https://host.example"):
             with self.subTest(name=name):

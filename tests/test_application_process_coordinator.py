@@ -4,7 +4,7 @@ import socket
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
@@ -12,6 +12,7 @@ from luker_launcher.application.process_coordinator import ProcessCoordinator
 from luker_launcher.endpoints import resolve_server
 from luker_launcher.project import ProjectProfile
 from luker_launcher.services.readiness import LukerReadinessMonitor
+from tests.support import isolated_project_environment
 
 
 class FakeConfig:
@@ -121,9 +122,7 @@ class FakeManagerFactory:
 
 class ProcessCoordinatorTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ))
-        os.environ.pop('LUKER_PORT', None)
-        os.environ.pop('SILLYTAVERN_PORT', None)
+        self.enterContext(isolated_project_environment())
 
     def make_coordinator(
         self,
@@ -246,6 +245,17 @@ class ProcessCoordinatorTests(unittest.TestCase):
         self.assertFalse(current.ready.is_set())
         coordinator.manager.is_running = False
         self.assertIsNone(coordinator.current_session())
+
+    def test_environment_isolation_restores_host_settings(self):
+        os.environ.update(LUKER_BROWSERLAUNCH_PORT="8999", SILLYTAVERN_SSL_ENABLED="true")
+        path = os.environ.get("PATH")
+        with isolated_project_environment():
+            self.assertEqual(os.environ.get("PATH"), path)
+            for project in (ProjectProfile.LUKER, ProjectProfile.SILLYTAVERN):
+                port, address = resolve_server({}, project)
+                self.assertEqual(address.browser_url(port), "http://127.0.0.1:8000")
+        self.assertEqual(os.environ["LUKER_BROWSERLAUNCH_PORT"], "8999")
+        self.assertEqual(os.environ["SILLYTAVERN_SSL_ENABLED"], "true")
 
     def test_environment_override_is_shared_by_preflight_and_session(self):
         os.environ.update(LUKER_PORT="8101", SILLYTAVERN_PORT="8102")
@@ -593,9 +603,7 @@ class ProcessCoordinatorTests(unittest.TestCase):
 class RuntimeIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch.dict(os.environ, {"NO_PROXY": "127.0.0.1"}))
-        os.environ.pop("LUKER_PORT", None)
-        os.environ.pop("SILLYTAVERN_PORT", None)
+        self.enterContext(isolated_project_environment(NO_PROXY="127.0.0.1"))
         self.config = FakeConfig(luker_path=str(self.root), use_pwa_mode=True)
         self.poster = FakePoster()
         self.logs = []

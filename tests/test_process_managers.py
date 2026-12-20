@@ -14,6 +14,7 @@ from luker_launcher.endpoints import resolve_server
 from luker_launcher.process import managers
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.project import ProjectProfile
+from tests.support import isolated_project_environment
 
 
 def install_entry_packages(root: Path, *packages: str) -> None:
@@ -94,7 +95,7 @@ class ProcessManagerTests(unittest.TestCase):
         manager = LukerProcessManager(str(self.luker_dir))
         self.assertIsNone(manager._startup_error())
 
-    @patch.dict("os.environ", clear=True)
+    @isolated_project_environment()
     def test_ipv6_port_check_does_not_use_browser_override(self):
         project = ProjectProfile.SILLYTAVERN
         port, address = resolve_server(
@@ -263,6 +264,7 @@ class ProcessManagerTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("node"), "需要本机 Node 运行假服务")
 class NodeShutdownTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(isolated_project_environment())
         temp = tempfile.TemporaryDirectory(prefix="launcher node ")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)

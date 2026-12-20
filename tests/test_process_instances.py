@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import psutil
 
 from luker_launcher.process.instances import external_instance_error
+from tests.support import isolated_project_environment
 
 REPO = Path.cwd() / "Fake Luker"
 PORT = 8000
@@ -25,9 +26,7 @@ def node(pid, *args, cwd=REPO):
 
 class ExternalInstanceTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ))
-        os.environ.pop("LUKER_PORT", None)
-        os.environ.pop("SILLYTAVERN_PORT", None)
+        self.enterContext(isolated_project_environment())
         self.connections = self.enterContext(
             patch.object(psutil, "net_connections", return_value=[])
         )
