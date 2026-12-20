@@ -121,21 +121,21 @@ class BuildScriptBehaviorTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "check.bat 只在 Windows 上执行")
 class CheckScriptBehaviorTests(unittest.TestCase):
-    def test_python_failure_propagates_and_is_reported(self):
+    def _run_check(self, *, python_exit=0, tools=("git", "node")):
         with tempfile.TemporaryDirectory() as temp_dir:
             work = Path(temp_dir)
             (work / "check.bat").write_bytes((ROOT / "check.bat").read_bytes())
-            # 当前目录优先于 PATH，让 check.bat 的第一道门禁直接失败
             (work / "python.bat").write_text(
-                "@echo off\r\nexit /b 1\r\n",
+                f"@echo off\necho python %*\nexit /b {python_exit}\n",
                 encoding="ascii",
             )
-            env = os.environ.copy()
-            env["PATH"] = str(work) + os.pathsep + env.get("PATH", "")
-            completed = subprocess.run(
-                [os.environ.get("COMSPEC", "cmd.exe"), "/c", "check.bat"],
+            for name in tools:
+                (work / f"{name}.bat").write_text("@echo off\nexit /b 0\n", encoding="ascii")
+            # 只允许解析临时命令，缺失的工具不能从宿主 PATH 补齐。
+            return subprocess.run(
+                [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", "check.bat"],
                 cwd=work,
-                env=env,
+                env=dict(os.environ, PATH=str(work)),
                 input="\n",
                 capture_output=True,
                 text=True,
@@ -145,9 +145,27 @@ class CheckScriptBehaviorTests(unittest.TestCase):
                 check=False,
             )
 
-        self.assertNotEqual(completed.returncode, 0)
-        self.assertIn("Check failed", completed.stdout)
-        self.assertNotIn("All checks passed", completed.stdout)
+    def test_python_failure_propagates_and_is_reported(self):
+        result = self._run_check(python_exit=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Check failed", result.stdout)
+        self.assertNotIn("All checks passed", result.stdout)
+
+    def test_missing_integration_tool_blocks_full_check(self):
+        for tools, missing in ((("node",), "Git"), (("git",), "Node.js")):
+            with self.subTest(missing=missing):
+                result = self._run_check(tools=tools)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{missing} is required", result.stdout)
+                self.assertNotIn("coverage run", result.stdout)
+                self.assertNotIn("All checks passed", result.stdout)
+
+    def test_full_check_reaches_coverage_with_both_tools(self):
+        result = self._run_check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("coverage run -m unittest discover -s tests", result.stdout)
+        self.assertIn("coverage report", result.stdout)
+        self.assertIn("All checks passed", result.stdout)
 
 
 if __name__ == "__main__":

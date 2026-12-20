@@ -14,6 +14,16 @@ call python -m mypy .
 if errorlevel 1 goto fail
 
 echo [4/5] Running tests...
+call git --version
+if errorlevel 1 (
+    echo Git is required for the update integration tests.
+    goto fail
+)
+call node --version
+if errorlevel 1 (
+    echo Node.js is required for the process integration tests.
+    goto fail
+)
 call python -m coverage run -m unittest discover -s tests -q
 if errorlevel 1 goto fail
 

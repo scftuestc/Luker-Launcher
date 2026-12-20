@@ -14,7 +14,9 @@
 check.bat
 ```
 
-顺序：`ruff format --check` → `ruff check` → `mypy` → coverage 运行 unittest → coverage report（门槛 65%）。失败返回非零；文档校验由 `tests/test_docs.py` 调用 `docs/tools/check_docs.py`。
+合并到 `main` 前运行完整的 `check.bat`。依次执行格式检查、lint、mypy、Git 和 Node 可用性检查、coverage 下的 unittest 和覆盖率报告。任一步失败返回非零。覆盖率门槛见 `pyproject.toml` 的 `fail_under`，文档校验由 `tests/test_docs.py` 调用 `docs/tools/check_docs.py`。
+
+日常可单独运行 `python -m unittest discover -s tests -q`。缺 Git 或 Node 时会跳过相应集成用例，查看输出中的 `skipped` 数量。合并前需在工具齐全的环境完成检查。
 
 `build.bat` 使用 `pyinstaller launcher.spec --noconfirm --distpath .`，失败返回非零且不打印 `Done!`。两个 bat 末尾有 `pause`；自动化提供输入或调用底层命令。`check.bat` 会写已忽略的 `.coverage`。
 
@@ -54,7 +56,7 @@ check.bat
 - 地址解析与假服务测试使用 `tests.support.isolated_project_environment()` 隔离 `LUKER_*` 和 `SILLYTAVERN_*`，通过关键字参数注入用例所需值。保留 `PATH` 等系统变量，退出后恢复原环境。
 - 临时项目写 `Start.bat`、`server.js`，需要端口时写 `config.yaml`。模拟 Luker 或 SillyTavern 时在根目录写对应包名的 `package.json`，启动成功用例为三个入口依赖创建占位清单，缺依赖用例确认不会运行 Node 或 npm。
 - UI 测试用 fake 控件，不创建真实 Tk 窗口。
-- 批处理测试在临时目录放假 `python.bat`/`pyinstaller.bat`。
+- 批处理测试在临时目录放假命令。验证 `check.bat` 时将子进程的 `PATH` 限定在临时目录，分别模拟 Git 和 Node 缺失。
 - 不断言易漂移的精确像素/截图，优先断言行为和尺寸关系。
 
 [手册目录](README.md) · [文档地图](../README.md)
