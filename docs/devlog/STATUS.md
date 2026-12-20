@@ -6,11 +6,11 @@
 
 - **分支**：当前 `ai-gijika`，从 v5.0 基线 `98628b6` 开发，未推送。`main` 保持该发布提交。
 - **质量**：1023 tests / 77% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.0`。
-- **最近完成**：以 Luker ESM 假项目验证双环境启停。证据见 [`DEV-20261220-18`](current.md#dev-20261220-18)。
+- **最近完成**：归档 12 月 19 日的更新、进程和日志记录。证据见 [`DEV-20261220-19`](current.md#dev-20261220-19)。
 - **待确认**：TODO-14 系统明暗跟随；v5.0 仅完成 100% 截图复核，125%/150% 实机验收留待发布后补做。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。日志立绘当前不启用，资产与渲染代码保留。
 - **工作区**：`UI Design/` 由 `.gitignore` 忽略；`launcher_config.json` 不得用于测试。验收 exe 仅保留在本地，不作为发布产物。
-- **下一条日志**：`DEV-20261220-19`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261220-20`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 
@@ -37,13 +37,13 @@ TODO-44 已完成，见 [重复逻辑](current.md#dev-20261220-04)、[版本模�
 
 TODO-43 已完成，见 [运行会话](current.md#dev-20261220-01)、[浏览器联动](current.md#dev-20261220-02)、[更新后就绪确认](current.md#dev-20261220-03)。
 
-TODO-42 已完成，见 [单次重放](current.md#dev-20261219-10)、[隐藏期间的容量控制](current.md#dev-20261219-11)、[分页和搜索定位](current.md#dev-20261219-12)。
+TODO-42 已完成，见 [单次重放](archive/11-update-process-log-2026-12-19.md#dev-20261219-10)、[隐藏期间的容量控制](archive/11-update-process-log-2026-12-19.md#dev-20261219-11)、[分页和搜索定位](archive/11-update-process-log-2026-12-19.md#dev-20261219-12)。
 
-TODO-41 已完成，见 [渠道准入](current.md#dev-20261219-07)、[版本标签](current.md#dev-20261219-08)、[分支快进](current.md#dev-20261219-09)。
+TODO-41 已完成，见 [渠道准入](archive/11-update-process-log-2026-12-19.md#dev-20261219-07)、[版本标签](archive/11-update-process-log-2026-12-19.md#dev-20261219-08)、[分支快进](archive/11-update-process-log-2026-12-19.md#dev-20261219-09)。
 
-TODO-40 已完成，见 [进程树回收](current.md#dev-20261219-04)、[正常停服](current.md#dev-20261219-05)、[重启与退出](current.md#dev-20261219-06)。
+TODO-40 已完成，见 [进程树回收](archive/11-update-process-log-2026-12-19.md#dev-20261219-04)、[正常停服](archive/11-update-process-log-2026-12-19.md#dev-20261219-05)、[重启与退出](archive/11-update-process-log-2026-12-19.md#dev-20261219-06)。
 
-TODO-39 已完成，见 [回滚保护](current.md#dev-20261219-01)、[过期目标](current.md#dev-20261219-02)、[外部实例](current.md#dev-20261219-03)。TODO-01 证据见 [`DEV-20261207-02`](archive/10-v5-release-2026-12-07.md#dev-20261207-02)，其余已完成 TODO 查 [`archive/08` 的证据表](archive/08-ui-select-and-packaging-2026-12-06.md#completed-todos)。
+TODO-39 已完成，见 [回滚保护](archive/11-update-process-log-2026-12-19.md#dev-20261219-01)、[过期目标](archive/11-update-process-log-2026-12-19.md#dev-20261219-02)、[外部实例](archive/11-update-process-log-2026-12-19.md#dev-20261219-03)。TODO-01 证据见 [`DEV-20261207-02`](archive/10-v5-release-2026-12-07.md#dev-20261207-02)，其余已完成 TODO 查 [`archive/08` 的证据表](archive/08-ui-select-and-packaging-2026-12-06.md#completed-todos)。
 
 ## 4. 发布检查
 
