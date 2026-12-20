@@ -6,7 +6,7 @@ from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.update_coordinator import UpdateCoordinator
 from luker_launcher.services import version
 from luker_launcher.services.runtime import RuntimeSession
-from luker_launcher.services.version import (
+from luker_launcher.services.version_models import (
     CommitInfo,
     LocalVersion,
     TargetInfo,
@@ -177,9 +177,7 @@ def remote_targets() -> tuple[TargetInfo, TargetInfo]:
         published_at="2026-10-01",
         commit=CommitInfo(
             sha="b" * 40,
-            short_sha="bbbbbbb",
             date="2026-10-01",
-            subject="release commit",
         ),
         relation="behind",
         ahead=0,
@@ -196,9 +194,7 @@ def remote_targets() -> tuple[TargetInfo, TargetInfo]:
         published_at="",
         commit=CommitInfo(
             sha="c" * 40,
-            short_sha="ccccccc",
             date="2026-10-26",
-            subject="latest commit",
         ),
         relation="behind",
         ahead=0,

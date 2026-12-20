@@ -1,180 +1,39 @@
-"""Luker 版本检查与 Git 更新。
+"""检查 Luker 更新渠道，准备并执行可回滚的更新计划。"""
 
-只负责 Git、GitHub API 和 npm，不操作 Tk，也不负责启动/停止 Luker。
-"""
-
-import contextlib
-import json
 import logging
 import os
 import re
 import shutil
 import subprocess
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, Literal
 
-import psutil
+from luker_launcher.services import github, npm
+from luker_launcher.services.version_models import (
+    DEFAULT_BRANCH,
+    BranchBase,
+    LocalVersion,
+    Relation,
+    TargetInfo,
+    UnsafeRecovery,
+    UpdatePlan,
+    UpdateResult,
+    UpdateTarget,
+    VersionCheck,
+    VersionError,
+    is_valid_commit_sha,
+)
 
 logger = logging.getLogger(__name__)
 
-LUKER_REPO = "funnycups/Luker"
-DEFAULT_BRANCH = "release"
 # 与 Luker src/util.js 的 gitManageable 判定一致。
 VERSION_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
 # 更新目标还需通过 updater.js 的校验，预发布标识中不能有空段。
 RELEASE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
-API_ROOT = f"https://api.github.com/repos/{LUKER_REPO}"
-USER_AGENT = "Luker-Launcher"
-GITHUB_TIMEOUT = 8
 GIT_TIMEOUT = 60
 GIT_FETCH_TIMEOUT = 120
-NPM_TIMEOUT = 600
-MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-CREATE_NEW_PROCESS_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-NPM_INSTALL_ARGS = (
-    "install",
-    "--no-save",
-    "--no-audit",
-    "--no-fund",
-    "--loglevel=error",
-    "--no-progress",
-    "--omit=dev",
-    "--ignore-scripts",
-)
-STORAGE_INSTALL_ARGS = ("run", "storage:install-sqlite")
-SQLITE_NATIVE_PATH = (
-    Path("node_modules") / "better-sqlite3" / "build" / "Release" / "better_sqlite3.node"
-)
-
-Relation = Literal["up_to_date", "ahead", "behind", "diverged", "unknown"]
-TargetKind = Literal["release", "commit"]
-ProgressLevel = Literal["info", "success", "warning", "error"]
-
-
-class VersionError(Exception):
-    """可转换为界面提示的版本检查/更新错误。"""
-
-
-class _UnsafeRecovery(VersionError):
-    """无法确定可安全继续写入或重启，保留工作区等待人工检查。"""
-
-
-@dataclass(frozen=True)
-class CommitInfo:
-    sha: str
-    short_sha: str
-    date: str
-    subject: str
-
-
-@dataclass(frozen=True)
-class TargetInfo:
-    kind: TargetKind
-    label: str
-    tag: str | None
-    branch: str | None
-    published_at: str
-    commit: CommitInfo
-    relation: Relation
-    ahead: int
-    behind: int
-    actionable: bool
-    downgrade: bool
-    status: str
-
-
-@dataclass(frozen=True)
-class LocalVersion:
-    repo_path: str
-    git_available: bool
-    npm_available: bool
-    is_git_repo: bool
-    describe: str = ""
-    branch: str = ""
-    head: str = ""
-    short_head: str = ""
-    date: str = ""
-    subject: str = ""
-    current_tag: str | None = None
-    dirty: bool = False
-    path_matches: bool = True
-    error: str | None = None
-    default_branch: str = DEFAULT_BRANCH
-
-
-@dataclass(frozen=True)
-class _BranchBase:
-    """当前分支可能是分离头，另外记录本地默认分支是否存在及其跟踪状态。"""
-
-    head: str | None
-    tracked: bool
-
-
-@dataclass(frozen=True)
-class VersionCheck:
-    repo_path: str
-    local: LocalVersion
-    release: TargetInfo | None
-    commit: TargetInfo | None
-    error: str | None = None
-    branch_base: _BranchBase | None = None
-
-
-@dataclass(frozen=True)
-class UpdateTarget:
-    kind: TargetKind
-    label: str
-    sha: str
-    tag: str | None = None
-    branch: str | None = None
-
-
-@dataclass(frozen=True)
-class UpdatePlan:
-    """用户确认的目标和停服前复核过的工作区基线。"""
-
-    original: LocalVersion
-    target: UpdateTarget
-    branch_base: _BranchBase | None = None
-
-
-@dataclass(frozen=True)
-class UpdateProgress:
-    stage: str
-    message: str
-    level: ProgressLevel = "info"
-    busy: bool = True
-
-
-@dataclass(frozen=True)
-class UpdateResult:
-    success: bool
-    rolled_back: bool
-    message: str
-    code_changed: bool = False
-    # None 表示没有执行依赖恢复。
-    dependencies_restored: bool | None = None
-    manual_recovery: bool = False
-
-
-@dataclass(frozen=True)
-class _RemoteVersions:
-    default_branch: str
-    release_tag: str
-    release_published_at: str
-    release_commit: CommitInfo
-    latest_commit: CommitInfo
-
-
-def _cut(text: str, limit: int = 300) -> str:
-    text = " ".join(text.split())
-    return text if len(text) <= limit else text[:limit] + "..."
 
 
 def _run(
@@ -245,8 +104,7 @@ def _git(
 def _git_output(repo: Path, *args: str, timeout: int = GIT_TIMEOUT, network: bool = False) -> str:
     result = _git(repo, *args, timeout=timeout, network=network)
     if result.returncode != 0:
-        detail = _cut(result.stderr or result.stdout)
-        raise VersionError(f"Git 操作失败：{detail}" if detail else "Git 操作失败")
+        raise VersionError.command_failed("Git 操作失败", result.stderr or result.stdout)
     return result.stdout.strip()
 
 
@@ -256,8 +114,7 @@ def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
         return True
     if result.returncode == 1:
         return False
-    detail = _cut(result.stderr or result.stdout)
-    raise VersionError(f"Git 比较提交失败：{detail}" if detail else "Git 比较提交失败")
+    raise VersionError.command_failed("Git 比较提交失败", result.stderr or result.stdout)
 
 
 def _count_commits(repo: Path, revision_range: str) -> int:
@@ -282,142 +139,11 @@ def _relation(repo: Path, head: str, target: str) -> tuple[Relation, int, int]:
     return "diverged", 0, 0
 
 
-def _short_sha(sha: str) -> str:
-    return sha[:7] if sha else ""
-
-
-COMMIT_SHA_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
-
-
-def is_valid_commit_sha(value: object) -> bool:
-    """判断值是否为完整的 40 位十六进制提交号。"""
-    return isinstance(value, str) and COMMIT_SHA_PATTERN.fullmatch(value) is not None
-
-
-def _commit_from_api(data: object) -> CommitInfo:
-    if not isinstance(data, dict):
-        raise VersionError("GitHub 提交数据格式异常")
-    try:
-        sha = data["sha"]
-        if not is_valid_commit_sha(sha):
-            raise ValueError
-        commit = data["commit"]
-        if not isinstance(commit, dict):
-            raise TypeError
-        date = str(commit["committer"]["date"])[:10]
-        subject = str(commit["message"]).splitlines()[0]
-    except (KeyError, TypeError, IndexError, ValueError) as error:
-        raise VersionError("GitHub 提交数据格式异常") from error
-    return CommitInfo(
-        sha=str(sha),
-        short_sha=_short_sha(str(sha)),
-        date=date,
-        subject=subject,
-    )
-
-
-def _github_payload(path: str) -> Any:
-    request = urllib.request.Request(
-        API_ROOT + path,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": USER_AGENT,
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=GITHUB_TIMEOUT) as response:
-            payload = response.read(MAX_RESPONSE_BYTES)
-    except urllib.error.HTTPError as error:
-        with contextlib.suppress(Exception):
-            error.close()
-        if error.code in (403, 429):
-            raise VersionError("GitHub API 请求受限，请稍后再试") from error
-        if error.code == 404:
-            raise VersionError("GitHub 上找不到 Luker 的版本信息") from error
-        raise VersionError(f"GitHub API 返回 {error.code}") from error
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise VersionError(f"无法连接 GitHub：{error}") from error
-
-    try:
-        return json.loads(payload)
-    except (json.JSONDecodeError, UnicodeDecodeError) as error:
-        raise VersionError("GitHub API 返回了无法解析的数据") from error
-
-
-def _github_json(path: str) -> dict[str, Any]:
-    data = _github_payload(path)
-    if not isinstance(data, dict):
-        raise VersionError("GitHub API 返回了意外的数据结构")
-    return data
-
-
-def _github_json_list(path: str) -> list[Any]:
-    data = _github_payload(path)
-    if not isinstance(data, list):
-        raise VersionError("GitHub API 返回了意外的数据结构")
-    return data
-
-
-def _fetch_remote_versions() -> _RemoteVersions:
-    repo_data = _github_json("")
-    default_branch = repo_data.get("default_branch") or DEFAULT_BRANCH
-    if not isinstance(default_branch, str):
-        raise VersionError("GitHub 仓库信息缺少默认分支")
-
-    release_data = _github_json("/releases/latest")
-    release_tag = release_data.get("tag_name")
-    if not isinstance(release_tag, str) or not release_tag:
-        raise VersionError("GitHub 上没有可用的 Luker 发行版")
-    published_at = str(release_data.get("published_at") or "")[:10]
-
-    encoded_tag = urllib.parse.quote(release_tag, safe="")
-    ref_data = _github_json(f"/git/ref/tags/{encoded_tag}")
-    ref_object = ref_data.get("object")
-    if not isinstance(ref_object, dict):
-        raise VersionError("GitHub 标签数据格式异常")
-    object_type = ref_object.get("type")
-    object_sha = ref_object.get("sha")
-    if not isinstance(object_sha, str):
-        raise VersionError("GitHub 标签数据缺少提交")
-
-    if object_type == "tag":
-        tag_data = _github_json(f"/git/tags/{object_sha}")
-        tag_target = tag_data.get("object")
-        if not isinstance(tag_target, dict):
-            raise VersionError("GitHub 标签目标格式异常")
-        release_commit_sha = tag_target.get("sha")
-        if not isinstance(release_commit_sha, str):
-            raise VersionError("GitHub 标签没有指向有效提交")
-    else:
-        release_commit_sha = object_sha
-
-    release_commit = _commit_from_api(_github_json(f"/commits/{release_commit_sha}"))
-
-    encoded_branch = urllib.parse.quote(default_branch, safe="")
-    latest_data = _github_json_list(f"/commits?per_page=1&sha={encoded_branch}")
-    if not latest_data:
-        raise VersionError("GitHub 上没有可用的 Luker 提交")
-    latest_commit = _commit_from_api(latest_data[0])
-
-    return _RemoteVersions(
-        default_branch=default_branch,
-        release_tag=release_tag,
-        release_published_at=published_at,
-        release_commit=release_commit,
-        latest_commit=latest_commit,
-    )
-
-
 def same_path(first: str, second: str) -> bool:
     try:
         return os.path.normcase(os.path.abspath(first)) == os.path.normcase(os.path.abspath(second))
     except OSError:
         return first == second
-
-
-def _npm_executable() -> str | None:
-    return shutil.which("npm") or shutil.which("npm.cmd")
 
 
 def _default_branch(repo: Path) -> str:
@@ -436,7 +162,7 @@ def read_local_version(
     """读取本地 Luker 的 Git 信息；不访问网络。"""
     path = Path(repo_path) if repo_path else None
     git_available = shutil.which("git") is not None
-    npm_available = _npm_executable() is not None
+    npm_available = npm.executable() is not None
     is_git_repo = bool(path is not None and path.is_dir() and (path / ".git").exists())
     path_matches = running_path is None or not repo_path or same_path(repo_path, running_path)
     local = LocalVersion(
@@ -521,7 +247,7 @@ def _blockers(
 
 def _release_target(
     local: LocalVersion,
-    remote: _RemoteVersions,
+    remote: github.RemoteVersions,
     relation: Relation,
     ahead: int,
     behind: int,
@@ -572,7 +298,7 @@ def _release_target(
 
 def _commit_target(
     local: LocalVersion,
-    remote: _RemoteVersions,
+    remote: github.RemoteVersions,
     relation: Relation,
     ahead: int,
     behind: int,
@@ -618,7 +344,7 @@ def _commit_target(
     )
 
 
-def _branch_base(repo: Path, name: str, target_sha: str) -> _BranchBase:
+def _branch_base(repo: Path, name: str, target_sha: str) -> BranchBase:
     """一次读取两个精确引用，避免将同名前缀的子分支误当默认分支。"""
     local_ref = f"refs/heads/{name}"
     origin_ref = f"refs/remotes/origin/{name}"
@@ -629,7 +355,7 @@ def _branch_base(repo: Path, name: str, target_sha: str) -> _BranchBase:
         local_ref,
         origin_ref,
     )
-    base = _BranchBase(None, False)
+    base = BranchBase(None, False)
     remote_head = None
     for row in rows.splitlines():
         ref, head, upstream, worktree, symbolic = row.split("\0")
@@ -640,13 +366,13 @@ def _branch_base(repo: Path, name: str, target_sha: str) -> _BranchBase:
                 raise VersionError(f"默认分支 {name} 指向其他引用或上游，已保留原状")
             if worktree and not same_path(worktree, str(repo)):
                 raise VersionError(f"默认分支 {name} 正由其他工作树使用")
-            base = _BranchBase(head, bool(upstream))
+            base = BranchBase(head, bool(upstream))
     if remote_head != target_sha:
         raise VersionError(f"远端跟踪分支 origin/{name} 与目标不一致，请重新检查更新")
     return base
 
 
-def _check_fast_forward(repo: Path, local: LocalVersion, target_sha: str) -> _BranchBase:
+def _check_fast_forward(repo: Path, local: LocalVersion, target_sha: str) -> BranchBase:
     base = _branch_base(repo, local.default_branch, target_sha)
     # 已比较当前 HEAD 与目标。分离头下的本地默认分支可能停在另一个提交。
     if (
@@ -693,7 +419,7 @@ def check_luker_versions(
         git_error = str(error)
 
     try:
-        remote = _fetch_remote_versions()
+        remote = github.fetch_remote_versions()
     except VersionError as error:
         message = str(error)
         if git_error:
@@ -736,129 +462,6 @@ def check_luker_versions(
         error=git_error,
         branch_base=base,
     )
-
-
-def _terminate_process_tree(pid: int) -> bool:
-    """超时后强制结束 npm 及其 Node 子进程，避免残留进程继续改 node_modules。"""
-    taskkill = shutil.which("taskkill")
-    if taskkill is not None:
-        try:
-            result = subprocess.run(
-                [taskkill, "/F", "/T", "/PID", str(pid)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=10,
-                creationflags=CREATE_NO_WINDOW,
-                check=False,
-            )
-            if result.returncode == 0:
-                return True
-        except (OSError, subprocess.TimeoutExpired):
-            logger.debug("taskkill 终止 npm 进程树失败", exc_info=True)
-
-    # taskkill 不可用或失败时，用 psutil 兜底清理整棵进程树
-    try:
-        parent = psutil.Process(pid)
-        children = parent.children(recursive=True)
-        for child in children:
-            with contextlib.suppress(psutil.Error):
-                child.kill()
-        with contextlib.suppress(psutil.Error):
-            parent.kill()
-        _, alive = psutil.wait_procs([*children, parent], timeout=5)
-        return not alive
-    except psutil.Error:
-        logger.debug("psutil 终止 npm 进程树失败", exc_info=True)
-        return False
-
-
-def _run_npm_process(
-    command: list[str],
-    repo: Path,
-    env: dict[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    try:
-        process = subprocess.Popen(
-            command,
-            cwd=str(repo),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
-        )
-    except FileNotFoundError as error:
-        raise VersionError("未找到 npm，无法安装依赖") from error
-    except OSError as error:
-        raise VersionError(f"执行 npm 失败：{error}") from error
-
-    try:
-        stdout, stderr = process.communicate(timeout=NPM_TIMEOUT)
-    except (subprocess.TimeoutExpired, OSError) as error:
-        stopped = _terminate_process_tree(process.pid)
-        try:
-            process.communicate(timeout=5)
-        except (OSError, subprocess.TimeoutExpired):
-            stopped = False
-            with contextlib.suppress(OSError):
-                process.kill()
-            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                process.communicate(timeout=5)
-        reason = (
-            f"npm 超时（{NPM_TIMEOUT // 60} 分钟）"
-            if isinstance(error, subprocess.TimeoutExpired)
-            else f"执行 npm 失败：{error}"
-        )
-        if not stopped:
-            raise _UnsafeRecovery(f"{reason}，无法确认 npm 及其子进程已退出") from error
-        raise VersionError(f"{reason}，已终止 npm 及其子进程") from error
-
-    return subprocess.CompletedProcess(
-        command,
-        process.returncode if process.returncode is not None else -1,
-        stdout,
-        stderr,
-    )
-
-
-def _needs_storage_install(repo: Path) -> bool:
-    """Start.bat 只在 better-sqlite3 原生模块缺失时补装存储扩展。"""
-    return not (repo / SQLITE_NATIVE_PATH).is_file()
-
-
-def _run_storage_install(
-    repo: Path,
-    npm: str,
-    env: dict[str, str],
-) -> None:
-    command = [npm, *STORAGE_INSTALL_ARGS]
-    result = _run_npm_process(command, repo, env=env)
-    if result.returncode != 0:
-        detail = _cut(result.stderr or result.stdout)
-        raise VersionError(
-            f"SQLite 存储扩展安装失败：{detail}" if detail else "SQLite 存储扩展安装失败"
-        )
-
-
-def _run_npm(repo: Path, *, before_storage: Callable[[], None]) -> None:
-    npm = _npm_executable()
-    if npm is None:
-        raise VersionError("未找到 npm，无法安装依赖")
-    command = [npm, *NPM_INSTALL_ARGS]
-    # Start.bat 在安装前设置 NODE_ENV=production；这里只对齐 npm 安装步骤。
-    env = os.environ.copy()
-    env["NODE_ENV"] = "production"
-    result = _run_npm_process(command, repo, env=env)
-    if result.returncode != 0:
-        detail = _cut(result.stderr or result.stdout)
-        raise VersionError(f"npm install 失败：{detail}" if detail else "npm install 失败")
-    if _needs_storage_install(repo):
-        before_storage()
-        _run_storage_install(repo, npm, env)
 
 
 def _verify_checkout(repo: Path, head: str, branch: str) -> None:
@@ -989,7 +592,7 @@ def prepare_luker_update(
     return UpdatePlan(local, target, base)
 
 
-def _verify_branch_base(repo: Path, plan: UpdatePlan) -> _BranchBase:
+def _verify_branch_base(repo: Path, plan: UpdatePlan) -> BranchBase:
     name = plan.original.default_branch
     if plan.target.branch != name or _default_branch(repo) != name:
         raise VersionError("默认分支已变化，请重新检查更新")
@@ -1018,11 +621,11 @@ def _attach_branch(repo: Path, plan: UpdatePlan, ensure_idle: Callable[[], None]
     _verify_checkout(repo, sha, name)
     if not base.tracked:
         # 仅补齐缺失的上游，绝不替换用户指定的其他跟踪关系。
-        if _branch_base(repo, name, sha) != _BranchBase(sha, False):
+        if _branch_base(repo, name, sha) != BranchBase(sha, False):
             raise VersionError("默认分支或上游已变化，已保留现场")
         ensure_idle()
         _git_output(repo, "branch", f"--set-upstream-to=refs/remotes/origin/{name}", name)
-    if _branch_base(repo, name, sha) != _BranchBase(sha, True) or _default_branch(repo) != name:
+    if _branch_base(repo, name, sha) != BranchBase(sha, True) or _default_branch(repo) != name:
         raise VersionError("默认分支跟踪状态异常，请手动检查")
 
 
@@ -1055,10 +658,10 @@ def apply_luker_update(
                 ensure_idle()
             except VersionError as error:
                 # 外部实例或并发改动不能按普通安装失败处理，否则回滚还会写入。
-                raise _UnsafeRecovery(str(error)) from error
+                raise UnsafeRecovery(str(error)) from error
 
         verify()
-        _run_npm(repo, before_storage=verify)
+        npm.install(repo, before_storage=verify)
         verify()
 
     stage("switching", f"正在切换到 {target.label}...")
@@ -1090,7 +693,7 @@ def apply_luker_update(
         if code_changed:
             stage("installing", "正在安装依赖（可能需要几分钟）...")
             install(target.sha, "HEAD")
-    except _UnsafeRecovery as error:
+    except UnsafeRecovery as error:
         return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
     except VersionError as error:
         try:

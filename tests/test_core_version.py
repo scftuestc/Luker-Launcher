@@ -7,8 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from luker_launcher.services import version
-from luker_launcher.services.version import (
+from luker_launcher.services import github, version
+from luker_launcher.services import npm as npm_service
+from luker_launcher.services.version_models import (
     CommitInfo,
     LocalVersion,
     UpdateTarget,
@@ -58,22 +59,18 @@ def local_version(**overrides) -> LocalVersion:
     return replace(base, **overrides)
 
 
-def remote_versions() -> version._RemoteVersions:
-    return version._RemoteVersions(
+def remote_versions() -> github.RemoteVersions:
+    return github.RemoteVersions(
         default_branch="release",
         release_tag="v2.8.0",
         release_published_at="2026-10-01",
         release_commit=CommitInfo(
             sha="b" * 40,
-            short_sha="bbbbbbb",
             date="2026-10-01",
-            subject="release commit",
         ),
         latest_commit=CommitInfo(
             sha="c" * 40,
-            short_sha="ccccccc",
             date="2026-10-26",
-            subject="latest commit",
         ),
     )
 
@@ -95,14 +92,14 @@ class FakeResponse:
 class CommitShaValidationTests(unittest.TestCase):
     def test_rejects_short_sha(self):
         with self.assertRaises(VersionError):
-            version._commit_from_api(commit_json("abc"))
+            github._commit_from_api(commit_json("abc"))
 
     def test_rejects_non_hex_sha(self):
         with self.assertRaises(VersionError):
-            version._commit_from_api(commit_json("g" * 40))
+            github._commit_from_api(commit_json("g" * 40))
 
     def test_accepts_full_sha(self):
-        info = version._commit_from_api(commit_json("a" * 40))
+        info = github._commit_from_api(commit_json("a" * 40))
 
         self.assertEqual(info.sha, "a" * 40)
         self.assertEqual(info.short_sha, "aaaaaaa")
@@ -110,8 +107,8 @@ class CommitShaValidationTests(unittest.TestCase):
 
 class ShortShaTests(unittest.TestCase):
     def test_short_sha(self):
-        self.assertEqual(version._short_sha("abcdef123456"), "abcdef1")
-        self.assertEqual(version._short_sha(""), "")
+        self.assertEqual(CommitInfo("abcdef123456", "").short_sha, "abcdef1")
+        self.assertEqual(CommitInfo("", "").short_sha, "")
 
 
 class GitProxyFallbackTests(unittest.TestCase):
@@ -218,11 +215,11 @@ class CountCommitsTests(unittest.TestCase):
 class GithubJsonTests(unittest.TestCase):
     def test_reads_json_and_sets_headers(self):
         with patch.object(
-            version.urllib.request,
+            github.urllib.request,
             "urlopen",
             return_value=FakeResponse(b'{"default_branch": "release"}'),
         ) as urlopen:
-            data = version._github_json("/repos")
+            data = github._github_json("/repos")
 
         self.assertEqual(data["default_branch"], "release")
         request = urlopen.call_args.args[0]
@@ -231,53 +228,53 @@ class GithubJsonTests(unittest.TestCase):
 
     def test_reads_list_payload(self):
         with patch.object(
-            version.urllib.request,
+            github.urllib.request,
             "urlopen",
             return_value=FakeResponse(b'[{"sha": "abc"}]'),
         ):
-            data = version._github_json_list("/commits")
+            data = github._github_json_list("/commits")
 
         self.assertEqual(data[0]["sha"], "abc")
 
     def test_rate_limit_error(self):
         error = urllib.error.HTTPError("https://api.github.com", 403, "rate", {}, io.BytesIO(b""))
         with (
-            patch.object(version.urllib.request, "urlopen", side_effect=error),
+            patch.object(github.urllib.request, "urlopen", side_effect=error),
             self.assertRaisesRegex(VersionError, "请求受限"),
         ):
-            version._github_json("/repos")
+            github._github_json("/repos")
 
     def test_not_found_error(self):
         error = urllib.error.HTTPError(
             "https://api.github.com", 404, "missing", {}, io.BytesIO(b"")
         )
         with (
-            patch.object(version.urllib.request, "urlopen", side_effect=error),
+            patch.object(github.urllib.request, "urlopen", side_effect=error),
             self.assertRaisesRegex(VersionError, "找不到"),
         ):
-            version._github_json("/repos")
+            github._github_json("/repos")
 
     def test_network_error(self):
         with (
             patch.object(
-                version.urllib.request,
+                github.urllib.request,
                 "urlopen",
                 side_effect=urllib.error.URLError("refused"),
             ),
             self.assertRaisesRegex(VersionError, "无法连接 GitHub"),
         ):
-            version._github_json("/repos")
+            github._github_json("/repos")
 
     def test_invalid_json(self):
         with (
             patch.object(
-                version.urllib.request,
+                github.urllib.request,
                 "urlopen",
                 return_value=FakeResponse(b"not json"),
             ),
             self.assertRaisesRegex(VersionError, "无法解析"),
         ):
-            version._github_json("/repos")
+            github._github_json("/repos")
 
 
 class FetchRemoteVersionsTests(unittest.TestCase):
@@ -296,8 +293,8 @@ class FetchRemoteVersionsTests(unittest.TestCase):
             "/commits?per_page=1&sha=release": [latest_commit],
         }
 
-        with patch.object(version, "_github_payload", side_effect=responses.__getitem__):
-            remote = version._fetch_remote_versions()
+        with patch.object(github, "_github_payload", side_effect=responses.__getitem__):
+            remote = github.fetch_remote_versions()
 
         self.assertEqual(remote.default_branch, "release")
         self.assertEqual(remote.release_tag, "v2.8.0")
@@ -314,21 +311,21 @@ class FetchRemoteVersionsTests(unittest.TestCase):
             "/commits?per_page=1&sha=release": [commit_json("c" * 40)],
         }
 
-        with patch.object(version, "_github_payload", side_effect=responses.__getitem__):
-            remote = version._fetch_remote_versions()
+        with patch.object(github, "_github_payload", side_effect=responses.__getitem__):
+            remote = github.fetch_remote_versions()
 
         self.assertEqual(remote.release_commit.sha, "b" * 40)
 
     def test_missing_release_tag(self):
         with (
             patch.object(
-                version,
+                github,
                 "_github_payload",
                 side_effect=lambda path: {"default_branch": "release"} if path == "" else {},
             ),
             self.assertRaisesRegex(VersionError, "发行版"),
         ):
-            version._fetch_remote_versions()
+            github.fetch_remote_versions()
 
 
 class ReadLocalVersionTests(unittest.TestCase):
@@ -444,7 +441,7 @@ class CheckVersionsTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(
             patch.object(
-                version, "_check_fast_forward", return_value=version._BranchBase(None, False)
+                version, "_check_fast_forward", return_value=version.BranchBase(None, False)
             )
         )
 
@@ -455,8 +452,8 @@ class CheckVersionsTests(unittest.TestCase):
                 patch.object(version, "read_local_version", return_value=local_version()),
                 patch.object(version, "_git_output", return_value=""),
                 patch.object(
-                    version,
-                    "_fetch_remote_versions",
+                    github,
+                    "fetch_remote_versions",
                     return_value=replace(remote_versions(), release_tag=tag),
                 ),
                 patch.object(version, "_relation", return_value=("behind", 0, 1)),
@@ -481,7 +478,7 @@ class CheckVersionsTests(unittest.TestCase):
                 self.subTest(local=local),
                 patch.object(version, "read_local_version", return_value=local),
                 patch.object(version, "_git_output", return_value=local.current_tag or ""),
-                patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+                patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
                 patch.object(version, "_relation", return_value=("behind", 0, 2)),
             ):
                 check = version.check_luker_versions(local.repo_path)
@@ -494,7 +491,7 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=local),
             patch.object(version, "_git_output", side_effect=["", "note\nv2.7.0-rc.1"]),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(version, "_relation", return_value=("behind", 0, 2)),
         ):
             check = version.check_luker_versions(local.repo_path)
@@ -507,7 +504,7 @@ class CheckVersionsTests(unittest.TestCase):
                 self.subTest(relation=relation),
                 patch.object(version, "read_local_version", return_value=local_version()),
                 patch.object(version, "_git_output", return_value=""),
-                patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+                patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
                 patch.object(version, "_relation", side_effect=[("ahead", 3, 0), (relation, 1, 0)]),
             ):
                 check = version.check_luker_versions("C:/Luker")
@@ -519,7 +516,7 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
             patch.object(version, "_git_output", return_value=""),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(
                 version,
                 "_relation",
@@ -545,7 +542,7 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
             patch.object(version, "_git_output", return_value=""),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(
                 version,
                 "_relation",
@@ -563,7 +560,7 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
             patch.object(version, "_git_output", return_value=""),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(
                 version,
                 "_relation",
@@ -580,7 +577,7 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=dirty),
             patch.object(version, "_git_output", return_value=""),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(version, "_relation", return_value=("behind", 0, 1)),
         ):
             check = version.check_luker_versions("C:/Luker")
@@ -594,7 +591,7 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=no_npm),
             patch.object(version, "_git_output", return_value=""),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(version, "_relation", return_value=("behind", 0, 1)),
         ):
             check = version.check_luker_versions("C:/Luker")
@@ -607,7 +604,7 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=mismatch),
             patch.object(version, "_git_output", return_value=""),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(version, "_relation", return_value=("behind", 0, 1)),
         ):
             check = version.check_luker_versions("C:/Luker")
@@ -623,7 +620,7 @@ class CheckVersionsTests(unittest.TestCase):
                 "_git_output",
                 side_effect=VersionError("git fetch failed"),
             ),
-            patch.object(version, "_fetch_remote_versions", return_value=remote_versions()),
+            patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(version, "_relation", return_value=("unknown", 0, 0)),
         ):
             check = version.check_luker_versions("C:/Luker")
@@ -637,8 +634,8 @@ class CheckVersionsTests(unittest.TestCase):
             patch.object(version, "read_local_version", return_value=local_version()),
             patch.object(version, "_git_output", return_value=""),
             patch.object(
-                version,
-                "_fetch_remote_versions",
+                github,
+                "fetch_remote_versions",
                 side_effect=VersionError("api failed"),
             ),
         ):
@@ -652,7 +649,7 @@ class CheckVersionsTests(unittest.TestCase):
         broken = local_version(is_git_repo=False, error="not a repo")
         with (
             patch.object(version, "read_local_version", return_value=broken),
-            patch.object(version, "_fetch_remote_versions") as remote,
+            patch.object(github, "fetch_remote_versions") as remote,
         ):
             check = version.check_luker_versions("C:/Luker")
 
@@ -676,7 +673,7 @@ class ApplyUpdateTests(unittest.TestCase):
         self.dirty = False
         self.calls = []
         self.stages = []
-        self.npm = self.enterContext(patch.object(version, "_run_npm"))
+        self.npm = self.enterContext(patch.object(npm_service, "install"))
         self.ensure_idle = Mock()
         self.original = local_version()
         self.remote_sha = self.TARGET.sha
@@ -855,7 +852,7 @@ class ApplyUpdateTests(unittest.TestCase):
         self.npm.assert_called_once()
 
     def test_unconfirmed_npm_exit_blocks_rollback(self):
-        self.npm.side_effect = version._UnsafeRecovery("npm still running")
+        self.npm.side_effect = version.UnsafeRecovery("npm still running")
         result = self.apply()
         self.assertTrue(result.code_changed)
         self.assertFalse(result.rolled_back)
@@ -1039,18 +1036,18 @@ class RunNpmTests(unittest.TestCase):
     def test_storage_install_rechecks_exclusive_access(self):
         guard = Mock(side_effect=VersionError("外部实例"))
         with (
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
-            patch.object(version, "_needs_storage_install", return_value=True),
-            patch.object(version, "_run_npm_process", return_value=completed()) as run,
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
+            patch.object(npm_service, "_needs_storage_install", return_value=True),
+            patch.object(npm_service, "_run_npm_process", return_value=completed()) as run,
             self.assertRaisesRegex(VersionError, "外部实例"),
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=guard)
+            npm_service.install(Path("C:/Luker"), before_storage=guard)
         run.assert_called_once()
         guard.assert_called_once()
 
     def test_install_args_match_release_start_bat(self):
         self.assertEqual(
-            version.NPM_INSTALL_ARGS,
+            npm_service.NPM_INSTALL_ARGS,
             (
                 "install",
                 "--no-save",
@@ -1067,11 +1064,11 @@ class RunNpmTests(unittest.TestCase):
         process = FakeNpmProcess()
         npm = "C:/Program Files/nodejs/npm.CMD"
         with (
-            patch.object(version, "_npm_executable", return_value=npm),
-            patch.object(version, "_needs_storage_install", return_value=False),
-            patch.object(version.subprocess, "Popen", return_value=process) as popen,
+            patch.object(npm_service, "executable", return_value=npm),
+            patch.object(npm_service, "_needs_storage_install", return_value=False),
+            patch.object(npm_service.subprocess, "Popen", return_value=process) as popen,
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
         command = popen.call_args.args[0]
         self.assertEqual(command[0], npm)
@@ -1084,12 +1081,12 @@ class RunNpmTests(unittest.TestCase):
     def test_sets_production_node_env_for_npm_install(self):
         process = FakeNpmProcess()
         with (
-            patch.dict(version.os.environ, {"LUKER_TEST_SENTINEL": "1"}),
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
-            patch.object(version, "_needs_storage_install", return_value=False),
-            patch.object(version.subprocess, "Popen", return_value=process) as popen,
+            patch.dict(npm_service.os.environ, {"LUKER_TEST_SENTINEL": "1"}),
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
+            patch.object(npm_service, "_needs_storage_install", return_value=False),
+            patch.object(npm_service.subprocess, "Popen", return_value=process) as popen,
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
         env = popen.call_args.kwargs["env"]
         self.assertEqual(env["NODE_ENV"], "production")
@@ -1098,32 +1095,32 @@ class RunNpmTests(unittest.TestCase):
     def test_failure_raises(self):
         process = FakeNpmProcess(returncode=1, stderr="boom")
         with (
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
-            patch.object(version.subprocess, "Popen", return_value=process),
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
+            patch.object(npm_service.subprocess, "Popen", return_value=process),
             self.assertRaisesRegex(VersionError, "npm install 失败"),
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
     def test_needs_storage_install_checks_native_module_path(self):
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
-            self.assertTrue(version._needs_storage_install(repo))
-            native = repo / version.SQLITE_NATIVE_PATH
+            self.assertTrue(npm_service._needs_storage_install(repo))
+            native = repo / npm_service.SQLITE_NATIVE_PATH
             native.parent.mkdir(parents=True)
             native.write_bytes(b"")
-            self.assertFalse(version._needs_storage_install(repo))
+            self.assertFalse(npm_service._needs_storage_install(repo))
 
     def test_runs_storage_install_when_native_module_missing(self):
         with (
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
-            patch.object(version, "_needs_storage_install", return_value=True),
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
+            patch.object(npm_service, "_needs_storage_install", return_value=True),
             patch.object(
-                version,
+                npm_service,
                 "_run_npm_process",
                 side_effect=[completed(), completed()],
             ) as run,
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
         self.assertEqual(run.call_count, 2)
         self.assertEqual(run.call_args_list[0].args[0][1], "install")
@@ -1135,20 +1132,20 @@ class RunNpmTests(unittest.TestCase):
 
     def test_skips_storage_install_when_native_module_present(self):
         with (
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
-            patch.object(version, "_needs_storage_install", return_value=False),
-            patch.object(version, "_run_npm_process", return_value=completed()) as run,
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
+            patch.object(npm_service, "_needs_storage_install", return_value=False),
+            patch.object(npm_service, "_run_npm_process", return_value=completed()) as run,
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
         run.assert_called_once()
 
     def test_storage_install_failure_raises(self):
         with (
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
-            patch.object(version, "_needs_storage_install", return_value=True),
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
+            patch.object(npm_service, "_needs_storage_install", return_value=True),
             patch.object(
-                version,
+                npm_service,
                 "_run_npm_process",
                 side_effect=[
                     completed(),
@@ -1157,17 +1154,17 @@ class RunNpmTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(VersionError, "SQLite 存储扩展安装失败"),
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
     def test_timeout_kills_process_tree(self):
         process = FakeNpmProcess(timeout_once=True)
         with (
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
-            patch.object(version.subprocess, "Popen", return_value=process),
-            patch.object(version, "_terminate_process_tree") as terminate,
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
+            patch.object(npm_service.subprocess, "Popen", return_value=process),
+            patch.object(npm_service, "_terminate_process_tree") as terminate,
             self.assertRaisesRegex(VersionError, "超时"),
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
         terminate.assert_called_once_with(process.pid)
         self.assertEqual(process.communicate_calls, 2)
@@ -1175,13 +1172,13 @@ class RunNpmTests(unittest.TestCase):
     def test_terminate_process_tree_uses_taskkill(self):
         with (
             patch.object(
-                version.shutil,
+                npm_service.shutil,
                 "which",
                 return_value="C:/Windows/System32/taskkill.exe",
             ),
-            patch.object(version.subprocess, "run", return_value=completed()) as run,
+            patch.object(npm_service.subprocess, "run", return_value=completed()) as run,
         ):
-            version._terminate_process_tree(1234)
+            npm_service._terminate_process_tree(1234)
 
         command = run.call_args.args[0]
         self.assertIn("/T", command)
@@ -1190,35 +1187,37 @@ class RunNpmTests(unittest.TestCase):
 
     def test_missing_npm_raises(self):
         with (
-            patch.object(version, "_npm_executable", return_value=None),
+            patch.object(npm_service, "executable", return_value=None),
             self.assertRaisesRegex(VersionError, "未找到 npm"),
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
     def test_popen_missing_raises(self):
         with (
-            patch.object(version, "_npm_executable", return_value="npm.cmd"),
+            patch.object(npm_service, "executable", return_value="npm.cmd"),
             patch.object(
-                version.subprocess,
+                npm_service.subprocess,
                 "Popen",
                 side_effect=FileNotFoundError("missing"),
             ),
             self.assertRaisesRegex(VersionError, "未找到 npm"),
         ):
-            version._run_npm(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
 
 class NpmTerminationTests(unittest.TestCase):
     def test_unconfirmed_process_tree_stop_requires_manual_recovery(self):
         process = FakeNpmProcess(timeout_once=True)
         with (
-            patch.object(version.subprocess, "Popen", return_value=process),
-            patch.object(version.shutil, "which", return_value=None),
-            patch.object(version.psutil, "Process") as parent,
-            patch.object(version.psutil, "wait_procs", return_value=([], [parent.return_value])),
-            self.assertRaisesRegex(version._UnsafeRecovery, "无法确认"),
+            patch.object(npm_service.subprocess, "Popen", return_value=process),
+            patch.object(npm_service.shutil, "which", return_value=None),
+            patch.object(npm_service.psutil, "Process") as parent,
+            patch.object(
+                npm_service.psutil, "wait_procs", return_value=([], [parent.return_value])
+            ),
+            self.assertRaisesRegex(npm_service.UnsafeRecovery, "无法确认"),
         ):
-            version._run_npm_process(["npm"], Path("C:/Luker"))
+            npm_service._run_npm_process(["npm"], Path("C:/Luker"))
 
 
 class SamePathTests(unittest.TestCase):

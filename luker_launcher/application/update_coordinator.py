@@ -13,17 +13,19 @@ from luker_launcher.process.instances import external_instance_error
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.services.runtime import RuntimeSession
 from luker_launcher.services.version import (
+    apply_luker_update,
+    check_luker_versions,
+    prepare_luker_update,
+    read_local_version,
+    same_path,
+)
+from luker_launcher.services.version_models import (
     LocalVersion,
     UpdateProgress,
     UpdateResult,
     UpdateTarget,
     VersionCheck,
     VersionError,
-    apply_luker_update,
-    check_luker_versions,
-    prepare_luker_update,
-    read_local_version,
-    same_path,
 )
 
 logger = logging.getLogger(__name__)

@@ -40,6 +40,9 @@
 | 运行实例 | `services/runtime.py` / `RuntimeSession` | 从 `ProcessCoordinator.current_session()` 获取存活实例。启动快照按对象身份区分，同一 PID 可跨代复用 |
 | 就绪探测 | `services/readiness.py` | 当前会话连续 2 次 HTTP 成功才置位 `ready` 事件 |
 | PWA / APPX | `services/browser.py` | 复用校验和回退顺序 |
+| 版本数据与更新计划 | `services/version_models.py` | UI 和协调器共用不可变数据类型，目标使用完整 SHA，短 SHA 仅用于展示 |
+| 远端版本 | `services/github.py` / `fetch_remote_versions()` | 查询 Luker 默认分支、最新发行版和分支最新提交，解析轻量及附注标签 |
+| 依赖安装与恢复 | `services/npm.py` / `install()` | 安装和回滚恢复共用同一套参数，补装 SQLite 前重新确认工作区和实例状态，超时清理进程树 |
 | 版本读取 / 检查 / 更新 | `services/version.py` | 本地读取无网络；停服前 `prepare_luker_update()` 复核目标，停服后 `apply_luker_update()` 按计划切换 |
 | 路径比较 | `services/version.py` / `same_path()` | 统一大小写/分隔符 |
 

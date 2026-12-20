@@ -8,7 +8,7 @@ from luker_launcher.application import launcher as launcher_app
 from luker_launcher.application.launcher import LukerLauncher
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.services.readiness import LukerState
-from luker_launcher.services.version import (
+from luker_launcher.services.version_models import (
     CommitInfo,
     LocalVersion,
     TargetInfo,
@@ -272,9 +272,7 @@ def make_local(**overrides) -> LocalVersion:
 def make_commit(**overrides) -> CommitInfo:
     base = CommitInfo(
         sha="b" * 40,
-        short_sha="bbbbbbb",
         date="2026-10-01",
-        subject="remote subject",
     )
     return replace(base, **overrides)
 
@@ -619,13 +617,13 @@ class UpdateUiTests(unittest.TestCase):
             "release",
             "behind",
             actionable=True,
-            commit=make_commit(sha="b" * 40, short_sha="bbbbbbb", date="2026-10-01"),
+            commit=make_commit(sha="b" * 40, date="2026-10-01"),
         )
         commit = make_target(
             "commit",
             "behind",
             actionable=True,
-            commit=make_commit(sha="c" * 40, short_sha="ccccccc", date="2026-10-26"),
+            commit=make_commit(sha="c" * 40, date="2026-10-26"),
         )
 
         release_summary = SettingsWindow._summary_text(release)

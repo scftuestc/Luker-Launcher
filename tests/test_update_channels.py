@@ -8,7 +8,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from luker_launcher.services import version
+from luker_launcher.services import github, version
+from luker_launcher.services import npm as npm_service
+from luker_launcher.services.version_models import CommitInfo, UpdateTarget, VersionError
 
 
 def git(repo, *args):
@@ -71,17 +73,17 @@ class UpdateChannelTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.repo = shutil.copytree(self.template, root / "Luker")
-        commit = version.CommitInfo(self.tip, self.tip[:7], "", "")
-        remote = version._RemoteVersions("release", "v1.1.0", "", commit, commit)
-        self.enterContext(patch.object(version, "_fetch_remote_versions", return_value=remote))
-        self.enterContext(patch.object(version, "_npm_executable", return_value="npm"))
-        self.npm = self.enterContext(patch.object(version, "_run_npm"))
+        commit = CommitInfo(self.tip, "")
+        remote = github.RemoteVersions("release", "v1.1.0", "", commit, commit)
+        self.enterContext(patch.object(github, "fetch_remote_versions", return_value=remote))
+        self.enterContext(patch.object(npm_service, "executable", return_value="npm"))
+        self.npm = self.enterContext(patch.object(npm_service, "install"))
 
     def check(self, *, release=False):
         check = version.check_luker_versions(str(self.repo))
         self.assertIsNone(check.error)
         choice = check.release if release else check.commit
-        target = version.UpdateTarget(
+        target = UpdateTarget(
             choice.kind, choice.label, choice.commit.sha, choice.tag, choice.branch
         )
         return check, target
@@ -104,7 +106,7 @@ class UpdateChannelTests(unittest.TestCase):
 
     def assert_refused(self):
         previous = git(self.repo, "rev-parse", "HEAD", "refs/heads/release")
-        with self.assertRaises(version.VersionError):
+        with self.assertRaises(VersionError):
             self.prepare()
         self.assertEqual(git(self.repo, "rev-parse", "HEAD", "refs/heads/release"), previous)
         self.assertEqual(git(self.repo, "branch", "--show-current"), "")
@@ -161,7 +163,7 @@ class UpdateChannelTests(unittest.TestCase):
         check, target = self.check()
         self.assertTrue(check.commit.actionable)
         git(self.repo, "branch", "release")
-        with self.assertRaisesRegex(version.VersionError, "默认分支已变化"):
+        with self.assertRaisesRegex(VersionError, "默认分支已变化"):
             version.prepare_luker_update(check.local, check, target)
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.old)
         self.npm.assert_not_called()
@@ -192,7 +194,7 @@ class UpdateChannelTests(unittest.TestCase):
 
     def test_failed_install_preserves_original_branch_and_files(self):
         git(self.repo, "switch", "-c", "release")
-        self.npm.side_effect = [version.VersionError("npm failed"), None]
+        self.npm.side_effect = [VersionError("npm failed"), None]
         result = self.apply()
         self.assertFalse(result.success)
         self.assertTrue(result.rolled_back, result.message)

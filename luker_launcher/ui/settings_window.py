@@ -9,7 +9,12 @@ import customtkinter as ctk
 from PIL import Image
 
 from luker_launcher.config import config
-from luker_launcher.services.version import TargetInfo, UpdateProgress, UpdateTarget, VersionCheck
+from luker_launcher.services.version_models import (
+    TargetInfo,
+    UpdateProgress,
+    UpdateTarget,
+    VersionCheck,
+)
 from luker_launcher.theme import (
     PRESET_THEMES,
     ThemeColorKey,
