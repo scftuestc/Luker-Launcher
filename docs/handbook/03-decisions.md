@@ -1,6 +1,6 @@
 # 关键设计决策（ADR）
 
-> `HB-03`，旧 §3。历史论证从[开发索引](../devlog/INDEX.md)定位。新决策追加到表末，保留旧决策并标注取代关系。
+> `HB-03`，旧 §3。历史论证从[开发索引](../devlog/INDEX.md)定位。新决策按[编号规则](../devlog/README.md#id-rules)追加到表末，保留旧决策并标注取代关系。
 
 <a id="sec-3"></a>
 
@@ -37,8 +37,6 @@
 - ADR-01 的启动命令省略了 ADR-17 所需的退出脚本。完整参数和 ADR-04 的 HTTP 就绪判定见[关键流程](02-architecture.md#runtime-flow)。
 - ADR-10 与 [LSN-19](05-lessons.md#lsn-19) 的“只颜色过渡”记录了回滚时的效果。ADR-16 增加了[悬停海拔变化](04-components.md#ui-components)，仍禁止缩放。它允许在不透明浅色主题上绘制卡片阴影，禁止为阴影引入整窗透明，保留既有毛玻璃效果。
 - ADR-13 中的 CTk 私有属性应为 `_textbox`。`LogWindow._get_textbox()` 是本项目的包装方法，通过 `ctk_adapter.get_textbox()` 访问该属性。
-
-> 新 ADR 追加到表末；下一条 `ADR-20`。模板：`| ADR-20 | 决策 | 原因/后果 | 不要做 | 证据 |`；被取代时新增 ADR 并写“取代 ADR-xx”。
 
 ---
 

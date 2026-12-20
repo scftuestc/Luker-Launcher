@@ -2,17 +2,8 @@
 
 <a id="devlog-current"></a>
 
-> **文档类型**：只追加开发日志（当前窗口，日常写入目标）
-> **写作规范**：[`README.md`](README.md)（ID、词表、模板、轮转）
-> **条目索引**：[`INDEX.md`](INDEX.md)
-> **历史归档**：[`archive/README.md`](archive/README.md)
->
-> 本文件只保留尚未归档的 `DEV` 条目；已归档条目与分册范围见 [`INDEX.md`](INDEX.md)、[`archive/README.md`](archive/README.md)。
-> 历史 `§N` 对照见 [`../README.md#legacy-numbering`](../README.md#legacy-numbering)。
-
----
-
-> 从 [`STATUS.md`](STATUS.md) 领取下一条 DEV ID，在文件末尾的注释标记前追加，再更新交接摘要和 [`INDEX.md`](INDEX.md)。
+> 按[日志规范](README.md)取号并在末尾注释标记前追加 DEV，同步更新[当前状态](STATUS.md)与[条目索引](INDEX.md)。
+> 查阅[归档目录](archive/README.md)或[旧章节映射](../README.md#legacy-numbering)。
 
 <a id="dev-20261220-11"></a>
 #### DEV-20261220-11 | 隔离测试发现与启动用例的用户配置
@@ -304,5 +295,15 @@
 - 改动：约 80 条时优先按月份或主版本分卷。从归档目录读取卷名和条数，跨卷检查日期和连续编号，逐条核对标题、锚点、索引顺序和目标，补查 Markdown 表头。
 - 验证：隔离副本 `check.bat` 通过（1012 tests / 79%），`python docs/tools/check_docs.py` 通过。新增 9 项测试覆盖模拟轮转、跨日、错链、缺卷与表头等情况。
 - 风险/遗留：当前条目未达到轮转规模，未移动记录或改写冻结正文。历史表述和提交范围仍需按证据人工复核。
+
+<a id="dev-20261220-40"></a>
+#### DEV-20261220-40 | 自动计算文档编号并校验最新交接记录
+
+- 日期 / 提交：2026-12-20 / 随本批提交（`ai-gijika`）。
+- 类型 / 状态 / 关联：docs / 已完成 / 文档审查 P3。
+- 目标：消除分散维护的下一号，避免跨日或并行写入后交接信息失效。
+- 改动：`check_docs.py --next` 按本机日期和现有记录显示五类编号。移除手写计数，校验最近完成链接、ADR/LSN 序号及锚点和活跃事项重号。排除代码围栏示例，识别索引空格和表格转义。
+- 验证：隔离副本 `check.bat` 通过（1019 tests / 79%）。17 项文档测试、`python docs/tools/check_docs.py` 及 `--next` 均通过。
+- 风险/遗留：查询不预留编号，并行写入前需重新核对。系统日期早于最后一条 DEV 时取号会报错。
 
 <!-- ===== 新开发日志追加点：请在本行之前追加下一条 DEV 记录，保留本行在文件末尾 ===== -->
