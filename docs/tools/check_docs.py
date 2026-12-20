@@ -41,6 +41,7 @@ ARCHIVE_COUNTS = {
     "09-theme-card-art-2026-12-06.md": 9,
     "10-v5-release-2026-12-07.md": 4,
     "11-update-process-log-2026-12-19.md": 12,
+    "12-runtime-version-project-2026-12-20.md": 10,
 }
 REQUIRED.extend(ARCHIVE / name for name in ARCHIVE_COUNTS)
 DEV_RE = r"DEV-\d{8}-\d{2}"

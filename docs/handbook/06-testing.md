@@ -10,7 +10,13 @@
 
 架构检查静态解析绝对和相对导入。对 `from 包 import 名称`，按项目模块清单补入实际子模块，再检查分层与循环依赖。普通成员和别名不产生额外的模块依赖。`theme.py` 和 `paths.py` 的导入按 Python 标准库顶层模块名检查。
 
-本机有 Git 时，`tests/test_update_channels.py` 使用临时仓库和本地文件协议验证项目目录边界、本地展示与更新基线、分离头及多标签、标签检出、默认分支快进、上游、工作树占用、并发修改与安装失败恢复。GitHub 响应和 npm 安装由测试替身提供。
+修改版本或更新流程时，可先快速验证渠道判断、更新计划、安装参数和协调器状态。下列单元测试不创建 Git 仓库。
+
+```bat
+python -m unittest -q tests.test_core_version tests.test_version_sources tests.test_version_update tests.test_npm tests.test_application_update_coordinator tests.test_application_update_execution
+```
+
+涉及 Git 命令、引用或工作区时，再用 `python -m unittest -q tests.test_update_channels` 单独验证真实 Git。需要本机 Git，缺失时该组会跳过。日常选跑不替代下列完整门禁。
 
 ```bat
 check.bat
@@ -61,6 +67,9 @@ check.bat
 
 - 配置读写使用临时目录。入口与窗口测试在访问配置前替换被测模块的全局 `config`，测试发现和执行期间均不得读写用户的 `launcher_config.json`。
 - 版本测试按职责分到 `test_core_version.py`（本地版本与渠道）、`test_version_sources.py`（Git 与 GitHub）、`test_version_update.py`（检出与恢复）和 `test_npm.py`（安装与进程清理）。`tests.support.versions` 每次构造独立的本地版本、远端版本或双渠道目标。
+- `test_update_channels.py` 只通过本地文件协议访问临时仓库。每个测试复制独立工作区和 Git 元数据，模板只读。GitHub 响应和 npm 安装使用替身。
+- 项目目录边界、本地版本、多标签分离头、分支分叉和工作树占用可直接验证对应的读取或快进检查。标签检出、默认分支快进、接回分支和仓库隔离保留完整的检查、准备与执行流程。
+- 只验证停服后异常的用例从当前副本读取真实基线与分支状态，直接构造更新计划，验证并发改动、文件冲突和安装失败恢复。涉及远端引用、渠道准入或停服前变化时仍需运行对应的检查和准备步骤。
 - 协调器测试从 `tests.support.runners` 选用记录任务的 `RecordingRunner`、同步执行的 `ImmediateRunner` 和分开记录普通与控制回调的 `FakePoster`。每个场景独立创建，测试按需调用 `run_controls()`。
 - 更新检查与缓存见 `test_application_update_coordinator.py`。停服、更新、恢复与重启见 `test_application_update_execution.py`，用真实进程协调器和模拟的进程管理器控制会话就绪及 PID 复用。两组共用 `tests.support.updates` 的设置窗口替身和版本检查结果。
 - 地址解析与假服务测试使用 `tests.support.projects.isolated_project_environment()` 隔离 `LUKER_*` 和 `SILLYTAVERN_*`，通过关键字参数注入用例所需值。保留 `PATH` 等系统变量，退出后恢复原环境。

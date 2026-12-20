@@ -6,11 +6,11 @@
 
 - **分支**：当前 `ai-gijika`，从 v5.0 基线 `98628b6` 开发，未推送。`main` 保持该发布提交。
 - **质量**：1003 tests / 79% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.0`。
-- **最近完成**：合并 Git 状态核对并直接验证快进拒绝原因。证据见 [`DEV-20261220-30`](current.md#dev-20261220-30)。
+- **最近完成**：精简停服后场景的更新准备并说明日常快速测试。证据见 [`DEV-20261220-31`](current.md#dev-20261220-31)。
 - **待确认**：TODO-14 系统明暗跟随；v5.0 仅完成 100% 截图复核，125%/150% 实机验收留待发布后补做。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。日志立绘当前不启用，资产与渲染代码保留。
 - **工作区**：`UI Design/` 由 `.gitignore` 忽略；`launcher_config.json` 不得用于测试。验收 exe 仅保留在本地，不作为发布产物。
-- **下一条日志**：`DEV-20261220-31`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261220-32`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 
@@ -25,7 +25,8 @@ OPEN-01 随 v5.0 发布关闭；证据见 [`DEV-20261207-02`](archive/10-v5-rele
 | ID | 关联 | 优先级 | 任务与验收 | 依赖 | 状态 |
 |---|---|---|---|---|---|
 | TODO-14 | — | P3 | 系统明暗跟随按需评估；Pillow 真阴影已由 Material 改造承接 | 产品确认 | 部分承接 |
-| TODO-51 | — | P2 | 降低 Git 渠道测试的子进程开销，保留真实工作区与更新恢复验证 | — | 已合并查询，待精简重复更新准备和说明日常检查方式 |
+
+TODO-51 已完成，见 [Git 查询与分支保护](current.md#dev-20261220-30)、[更新计划与快速测试](current.md#dev-20261220-31)。
 
 TODO-50 已完成，见 [共享测试工具](current.md#dev-20261220-25)、[版本服务](current.md#dev-20261220-26)、[更新协调器](current.md#dev-20261220-27)、[日志与托盘](current.md#dev-20261220-28)、[设置窗口](current.md#dev-20261220-29)。
 
@@ -37,11 +38,11 @@ TODO-47 已完成，见 [仓库环境隔离](current.md#dev-20261220-14)、[就�
 
 TODO-46 已完成，见 [配置隔离](current.md#dev-20261220-11)、[项目环境隔离](current.md#dev-20261220-12)、[完整检查](current.md#dev-20261220-13)。
 
-TODO-45 已完成，见 [项目与更新边界](current.md#dev-20261220-07)、[启动检查](current.md#dev-20261220-08)、[运行会话与浏览器](current.md#dev-20261220-09)、[探测与访问地址](current.md#dev-20261220-10)。
+TODO-45 已完成，见 [项目与更新边界](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-07)、[启动检查](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-08)、[运行会话与浏览器](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-09)、[探测与访问地址](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-10)。
 
-TODO-44 已完成，见 [重复逻辑](current.md#dev-20261220-04)、[版本模块](current.md#dev-20261220-05)、[Git 查询](current.md#dev-20261220-06)。
+TODO-44 已完成，见 [重复逻辑](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-04)、[版本模块](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-05)、[Git 查询](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-06)。
 
-TODO-43 已完成，见 [运行会话](current.md#dev-20261220-01)、[浏览器联动](current.md#dev-20261220-02)、[更新后就绪确认](current.md#dev-20261220-03)。
+TODO-43 已完成，见 [运行会话](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-01)、[浏览器联动](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-02)、[更新后就绪确认](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-03)。
 
 TODO-42 已完成，见 [单次重放](archive/11-update-process-log-2026-12-19.md#dev-20261219-10)、[隐藏期间的容量控制](archive/11-update-process-log-2026-12-19.md#dev-20261219-11)、[分页和搜索定位](archive/11-update-process-log-2026-12-19.md#dev-20261219-12)。
 

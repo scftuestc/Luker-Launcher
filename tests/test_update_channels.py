@@ -11,7 +11,12 @@ from unittest.mock import patch
 from luker_launcher.services import git as git_service
 from luker_launcher.services import github, version
 from luker_launcher.services import npm as npm_service
-from luker_launcher.services.version_models import CommitInfo, UpdateTarget, VersionError
+from luker_launcher.services.version_models import (
+    CommitInfo,
+    UpdatePlan,
+    UpdateTarget,
+    VersionError,
+)
 
 
 def git(repo, *args):
@@ -94,8 +99,17 @@ class UpdateChannelTests(unittest.TestCase):
         check, target = self.check(release=release)
         return version.prepare_luker_update(check.local, check, target)
 
-    def apply(self, *, release=False):
-        plan = self.prepare(release=release)
+    def post_stop_plan(self):
+        """仅测试停服后的异常路径。读真实工作区和分支，省去重复的远端检查与抓取。"""
+        local = version.read_update_baseline(str(self.repo))
+        self.assertIsNone(local.error)
+        self.assertEqual(local.head, self.old)
+        self.assertFalse(local.dirty)
+        base = git_service.check_fast_forward(self.repo, local, self.tip)
+        target = UpdateTarget("commit", "最新提交", self.tip, branch="release")
+        return UpdatePlan(local, target, base)
+
+    def apply(self, plan):
         return version.apply_luker_update(plan, ensure_idle=lambda: None)
 
     def assert_release_branch(self, head, upstream=""):
@@ -108,7 +122,7 @@ class UpdateChannelTests(unittest.TestCase):
         self.assertEqual(state, f"*:{head}:{upstream}")
 
     def assert_attached(self):
-        result = self.apply()
+        result = self.apply(self.prepare())
         self.assertTrue(result.success, result.message)
         self.assert_release_branch(self.tip, "refs/remotes/origin/release")
         self.assertEqual((self.repo / "server.js").read_text(), "v1.1.0")
@@ -126,7 +140,7 @@ class UpdateChannelTests(unittest.TestCase):
         check, target = self.check()
         (self.repo / "package.json").write_text('{"name":"sillytavern"}', encoding="utf-8")
         with (
-            patch.object(version.git, "fetch") as fetch,
+            patch.object(git_service, "fetch") as fetch,
             self.assertRaisesRegex(VersionError, "SillyTavern"),
         ):
             version.prepare_luker_update(check.local, check, target)
@@ -134,7 +148,7 @@ class UpdateChannelTests(unittest.TestCase):
         self.npm.assert_not_called()
 
     def test_project_changed_after_stop_cannot_checkout(self):
-        plan = self.prepare()
+        plan = self.post_stop_plan()
 
         def replace_project():
             (self.repo / "package.json").write_text('{"name":"another"}', encoding="utf-8")
@@ -196,9 +210,9 @@ class UpdateChannelTests(unittest.TestCase):
             GIT_INDEX_FILE=str(other_git / "index"),
             GIT_OBJECT_DIRECTORY=str(other_git / "objects"),
         ):
-            local = version.read_update_baseline(str(self.repo))
-            self.assertEqual((local.head, local.branch), (self.old, "HEAD"), local.error)
-            result = self.apply(release=True)
+            plan = self.prepare(release=True)
+            self.assertEqual((plan.original.head, plan.original.branch), (self.old, "HEAD"))
+            result = self.apply(plan)
             self.assertTrue(result.success, result.message)
             self.assertEqual(os.environ["GIT_DIR"], str(other_git))
 
@@ -223,7 +237,7 @@ class UpdateChannelTests(unittest.TestCase):
 
     def test_release_detaches_at_annotated_tag_without_moving_default_branch(self):
         git(self.repo, "switch", "-c", "release")
-        result = self.apply(release=True)
+        result = self.apply(self.prepare(release=True))
         self.assertTrue(result.success, result.message)
         self.assertEqual(git(self.repo, "branch", "--show-current"), "")
         refs = git(
@@ -291,9 +305,10 @@ class UpdateChannelTests(unittest.TestCase):
 
     def test_branch_moved_during_stop_cancels_checkout(self):
         git(self.repo, "branch", "release")
-        plan = self.prepare()
+        plan = self.post_stop_plan()
+        self.assertEqual(plan.branch_base.head, self.old)
         git(self.repo, "update-ref", "refs/heads/release", self.tip)
-        result = version.apply_luker_update(plan, ensure_idle=lambda: None)
+        result = self.apply(plan)
         self.assertTrue(result.manual_recovery)
         self.assertIn("默认分支已变化", result.message)
         self.assert_detached_with_release(self.tip)
@@ -305,9 +320,10 @@ class UpdateChannelTests(unittest.TestCase):
         exclude = self.repo / ".git/info/exclude"
         exclude.parent.mkdir(exist_ok=True)
         exclude.write_text("new-file.txt\n", encoding="utf-8")
-        result = self.apply()
+        result = self.apply(self.post_stop_plan())
         self.assertFalse(result.success)
         self.assertFalse(result.rolled_back)
+        self.assertFalse(result.manual_recovery)
         self.assertEqual(conflict.read_text(encoding="utf-8"), "user data")
         self.assert_release_branch(self.old)
         self.npm.assert_not_called()
@@ -315,11 +331,14 @@ class UpdateChannelTests(unittest.TestCase):
     def test_failed_install_preserves_original_branch_and_files(self):
         git(self.repo, "switch", "-c", "release")
         self.npm.side_effect = [VersionError("npm failed"), None]
-        result = self.apply()
+        result = self.apply(self.post_stop_plan())
         self.assertFalse(result.success)
         self.assertTrue(result.rolled_back, result.message)
+        self.assertTrue(result.dependencies_restored)
+        self.assertEqual(self.npm.call_count, 2)
         self.assert_release_branch(self.old)
         self.assertEqual((self.repo / "server.js").read_text(), "v1.0.0")
+        self.assertFalse((self.repo / "new-file.txt").exists())
 
     def test_branch_changed_during_install_is_not_overwritten(self):
         git(self.repo, "switch", "-c", "release")
@@ -327,7 +346,8 @@ class UpdateChannelTests(unittest.TestCase):
         self.npm.side_effect = lambda *_args, **_kw: git(
             self.repo, "update-ref", "refs/heads/release", other
         )
-        result = self.apply()
+        result = self.apply(self.post_stop_plan())
         self.assertFalse(result.success)
         self.assertFalse(result.rolled_back)
+        self.npm.assert_called_once()
         self.assertEqual(git(self.repo, "rev-parse", "refs/heads/release"), other)

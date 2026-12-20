@@ -168,7 +168,7 @@ check.bat
 
 合并到 `main` 前运行完整检查，需安装 Git 和 Node.js。脚本检查格式、lint、类型、工具可用性、测试和覆盖率。
 
-日常可单独运行 `python -m unittest discover -s tests -q`、`mypy .` 或 `ruff check .`。单独运行 unittest 时，缺少 Git 或 Node.js 会跳过相关集成测试。
+日常可单独运行 `python -m unittest discover -s tests -q`、`mypy .` 或 `ruff check .`。修改更新功能时可先[快速验证版本和更新逻辑](docs/handbook/06-testing.md#sec-8)。单独运行 unittest 时，缺少 Git 或 Node.js 会跳过相关集成测试。
 
 ---
 
