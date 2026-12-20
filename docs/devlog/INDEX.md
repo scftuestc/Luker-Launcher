@@ -1,154 +1,150 @@
 # Luker Launcher 开发日志索引
 
-> 只导航 DEV 与版本历史；ADR/LSN 直接查 `handbook/03`/`05`，提交详情用 `git show`。当前事实以 [`STATUS.md`](STATUS.md) 为准。
+按编号或关键词查找，点击主题打开原始记录。查 [当前任务](STATUS.md)、[版本范围](#version-ranges) 或 [早期任务证据表](archive/08-ui-select-and-packaging-2026-12-06.md#completed-todos)。
 
 ## 1. DEV 条目索引
 
-### 已归档条目（106 条）
+### 已归档条目
 
-| DEV | 日期 | 原分册 | 提交/范围 | 状态 | 摘要 | 详情（新卷） |
-|---|---|---|---|---|---|---|
-| DEV-20261002-01 | 2026-10-02 | 01 | `cb75d8b` | 已发布 | v1.0 原型导入；14 文件/3733 行；托盘/日志/进程/PWA/GCL/6 主题 | [01](archive/01-v1.0-v3.3.md#dev-20261002-01) |
-| DEV-20261002-02 | 2026-10-02 | 01 | `206c1d1` | 已完成 | 清理死代码/裸 except；新增配置模板 | [01](archive/01-v1.0-v3.3.md#dev-20261002-02) |
-| DEV-20261018-01 | 2026-10-18 | 01 | `v1.0..v1.1` | 已发布 | v1.1：日志/GCL/进程/PWA/托盘修复；注释/README | [01](archive/01-v1.0-v3.3.md#dev-20261018-01) |
-| DEV-20261018-02 | 2026-10-18 | 01 | `v1.1..v1.2` | 已发布 | v1.2：日志/UI 资源优化、自动路径、清空队列 | [01](archive/01-v1.0-v3.3.md#dev-20261018-02) |
-| DEV-20261018-03 | 2026-10-18 | 01 | `v1.2..v2.0` | 已发布 | v2.0：合并进程管理器、拆日志/主题/配置、UI 队列、单实例/Job Object、文件日志、首批测试 | [01](archive/01-v1.0-v3.3.md#dev-20261018-03) |
-| DEV-20261019-01 | 2026-10-19 | 02 | `v2.0..v2.1` | 已发布 | v2.1：ruff/CI/LICENSE、托盘菜单/设置拆分、类型注解 | [01](archive/01-v1.0-v3.3.md#dev-20261019-01) |
-| DEV-20261019-02 | 2026-10-19 | 02 | `v2.1..v2.2` | 已发布 | v2.2：高 DPI 跨屏、托盘/进程生命周期 | [01](archive/01-v1.0-v3.3.md#dev-20261019-02) |
-| DEV-20261020-01 | 2026-10-20 | 02 | `v2.2..v2.3` | 已发布 | v2.3：GCL/PWA 竞态、APPX 校验、日志窗口最小尺寸、队列/重放上限 | [01](archive/01-v1.0-v3.3.md#dev-20261020-01) |
-| DEV-20261021-01 | 2026-10-21 | 02 | `v2.3..v2.4` | 已发布 | v2.4：日志队列/搜索/显示/重放拆分、窗口缩放、UI 调度器、覆盖率门禁 | [01](archive/01-v1.0-v3.3.md#dev-20261021-01) |
-| DEV-20261022-01 | 2026-10-22 | 02 | `v2.4..v3.0` | 已发布 | v3.0：主题/毛玻璃/圆角/按钮/呼吸 logo/关闭确认/托盘图标 | [01](archive/01-v1.0-v3.3.md#dev-20261022-01) |
-| DEV-20261024-01 | 2026-10-24 | 02 | `v3.0..v3.1` | 已发布 | v3.1：应用主体拆分、日志/搜索拆分、目录分包 | [01](archive/01-v1.0-v3.3.md#dev-20261024-01) |
-| DEV-20261025-01 | 2026-10-25 | 02 | `v3.1..v3.2` | 已发布 | v3.2：关闭行为记忆、版本检查/更新、设置页、本地门禁 | [01](archive/01-v1.0-v3.3.md#dev-20261025-01) |
-| DEV-20261030-01 | 2026-10-30 | 02 | `v3.2..v3.3` | 已发布 | v3.3：托盘句柄、配置边界、构建失败、npm 生产环境、Job/单实例测试 | [01](archive/01-v1.0-v3.3.md#dev-20261030-01) |
-| DEV-20261102-01 | 2026-11-02 | 03 | `v3.3..v3.4` | 已发布 | v3.4：设计令牌、窗口淡入、日志状态、托盘键盘、**移除 GCL** | [02](archive/02-v3.4-v4.0.md#dev-20261102-01) |
-| DEV-20261103-01 | 2026-11-03 | 03 | `ca08bb9` | 已发布 | v3.4.1 版本补丁 | [02](archive/02-v3.4-v4.0.md#dev-20261103-01) |
-| DEV-20261103-02 | 2026-11-03 | 03 | `v3.4.1..v3.5` | 已发布 | v3.5：雾灰毛玻璃、图标/字体、配置 BOM、Win32 声明、CTk 适配层 | [02](archive/02-v3.4-v4.0.md#dev-20261103-02) |
-| DEV-20261105-01 | 2026-11-05 | 04 | `v3.5..v4.0` | 已发布 | v4.0：Coordinator + 单一包 + 架构测试 | [02](archive/02-v3.4-v4.0.md#dev-20261105-01) |
-| DEV-20261108-01 | 2026-11-08 | 04 | `64f1a06^..9834b5e` | 已完成 | DeepSeek 主题/卡片/日志立绘 | [02](archive/02-v3.4-v4.0.md#dev-20261108-01) |
-| DEV-20261109-01 | 2026-11-09 | 04 | `2d6acda^..00dec31` | 已完成 | 图片重做、主题卡片、固定日志窗口/立绘/座右铭 | [02](archive/02-v3.4-v4.0.md#dev-20261109-01) |
-| DEV-20261109-02 | 2026-11-09 | 04 | `707dd44^..3ad154f` | 已完成 | P2 退出/DPI 修复；打包/门禁测试；低风险清理 | [02](archive/02-v3.4-v4.0.md#dev-20261109-02) |
-| DEV-20261109-03 | 2026-11-09 | 04 | `e9bc44f`、`0bafc11`、`a512226`、`7af004a` | 部分废弃 | 回滚悬停放大、加宽面板/左渐隐、座右铭浮层/一行 | [02](archive/02-v3.4-v4.0.md#dev-20261109-03) |
-| DEV-20261110-01 | 2026-11-10 | 04 | `157f22a`、`a7a1c68` | 已完成 | 方案 A 布局；移除座右铭；滚动条最右 | [02](archive/02-v3.4-v4.0.md#dev-20261110-01) |
-| DEV-20261114-01 | 2026-11-14 | 04 | 未提交 | 已完成 | 历史文档重构为可持续日志 | [02](archive/02-v3.4-v4.0.md#dev-20261114-01) |
+| DEV | 主题与原文 | 关联 |
+|---|---|---|
+| DEV-20261002-01 | [Luker 启动器原型](archive/01-v1.0-v3.3.md#dev-20261002-01) | v1.0 |
+| DEV-20261002-02 | [清理死代码与配置模板](archive/01-v1.0-v3.3.md#dev-20261002-02) | `206c1d1` |
+| DEV-20261018-01 | [日志、进程、托盘与 PWA 修复](archive/01-v1.0-v3.3.md#dev-20261018-01) | v1.1 |
+| DEV-20261018-02 | [日志资源与自动路径识别](archive/01-v1.0-v3.3.md#dev-20261018-02) | v1.2 |
+| DEV-20261018-03 | [进程管理、单实例与首批测试](archive/01-v1.0-v3.3.md#dev-20261018-03) | v2.0 |
+| DEV-20261019-01 | [工程化、托盘菜单与设置拆分](archive/01-v1.0-v3.3.md#dev-20261019-01) | v2.1 |
+| DEV-20261019-02 | [跨屏 DPI 与进程生命周期](archive/01-v1.0-v3.3.md#dev-20261019-02) | v2.2 |
+| DEV-20261020-01 | [PWA 竞态、APPX 校验与队列上限](archive/01-v1.0-v3.3.md#dev-20261020-01) | v2.3 |
+| DEV-20261021-01 | [日志拆分、UI 调度与覆盖率门禁](archive/01-v1.0-v3.3.md#dev-20261021-01) | v2.4 |
+| DEV-20261022-01 | [毛玻璃、主题与窗口交互](archive/01-v1.0-v3.3.md#dev-20261022-01) | v3.0 |
+| DEV-20261024-01 | [应用、日志与搜索分包](archive/01-v1.0-v3.3.md#dev-20261024-01) | v3.1 |
+| DEV-20261025-01 | [关闭行为记忆、更新与本地门禁](archive/01-v1.0-v3.3.md#dev-20261025-01) | v3.2 |
+| DEV-20261030-01 | [托盘句柄、配置、npm 与构建修复](archive/01-v1.0-v3.3.md#dev-20261030-01) | v3.3 |
+| DEV-20261102-01 | [移除 GCL，引入设计令牌](archive/02-v3.4-v4.0.md#dev-20261102-01) | v3.4 |
+| DEV-20261103-01 | [版本补丁](archive/02-v3.4-v4.0.md#dev-20261103-01) | v3.4.1 |
+| DEV-20261103-02 | [主题、BOM、Win32 与 CTk 适配](archive/02-v3.4-v4.0.md#dev-20261103-02) | v3.5 |
+| DEV-20261105-01 | [Coordinator、单包与架构测试](archive/02-v3.4-v4.0.md#dev-20261105-01) | v4.0 |
+| DEV-20261108-01 | [DeepSeek 主题、卡片与日志立绘](archive/02-v3.4-v4.0.md#dev-20261108-01) | `64f1a06^..9834b5e` |
+| DEV-20261109-01 | [主题卡片与固定日志窗口](archive/02-v3.4-v4.0.md#dev-20261109-01) | `2d6acda^..00dec31` |
+| DEV-20261109-02 | [退出、DPI、打包与门禁修复](archive/02-v3.4-v4.0.md#dev-20261109-02) | `707dd44^..3ad154f` |
+| DEV-20261109-03 | [悬停回滚与立绘布局（部分废弃）](archive/02-v3.4-v4.0.md#dev-20261109-03) | `e9bc44f`、`0bafc11`、`a512226`、`7af004a` |
+| DEV-20261110-01 | [移除座右铭，滚动条右移](archive/02-v3.4-v4.0.md#dev-20261110-01) | `157f22a`、`a7a1c68` |
+| DEV-20261114-01 | [历史文档转为开发日志](archive/02-v3.4-v4.0.md#dev-20261114-01) | 未提交 |
+| DEV-20261114-02 | [精简主文档并归档细节](archive/03-docs-workflow-2026-11-14.md#dev-20261114-02) | — |
+| DEV-20261114-03 | [迁入 docs，拆分归档](archive/03-docs-workflow-2026-11-14.md#dev-20261114-03) | — |
+| DEV-20261114-04 | [删除 dev 分支](archive/03-docs-workflow-2026-11-14.md#dev-20261114-04) | — |
+| DEV-20261114-05 | [追加点、读写规则与版本坐标](archive/03-docs-workflow-2026-11-14.md#dev-20261114-05) | — |
+| DEV-20261114-06 | [退出回调、SQLite 与 CTk 适配](archive/03-docs-workflow-2026-11-14.md#dev-20261114-06) | `c8cf48d^..f3ffd54` |
+| DEV-20261114-07 | [术语、编号、任务与测试数据](archive/03-docs-workflow-2026-11-14.md#dev-20261114-07) | — |
+| DEV-20261114-08 | [文档入口与索引去重](archive/03-docs-workflow-2026-11-14.md#dev-20261114-08) | — |
+| DEV-20261114-09 | [归档锚点与索引规则](archive/03-docs-workflow-2026-11-14.md#dev-20261114-09) | — |
+| DEV-20261114-10 | [文档校验器与门禁测试](archive/03-docs-workflow-2026-11-14.md#dev-20261114-10) | — |
+| DEV-20261114-11 | [拆分手册和日志，合并旧卷](archive/03-docs-workflow-2026-11-14.md#dev-20261114-11) | — |
+| DEV-20261114-12 | [建立 AGENTS.md](archive/03-docs-workflow-2026-11-14.md#dev-20261114-12) | — |
+| DEV-20261114-13 | [同步 12 个提交](archive/03-docs-workflow-2026-11-14.md#dev-20261114-13) | `5c65144` |
+| DEV-20261115-01 | [DPI、构建、真实更新与固定窗口](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261115-01) | `24bc343`、TODO-02…06 |
+| DEV-20261129-01 | [精简为四主题，重排主题卡](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-01) | `4070e58` |
+| DEV-20261129-02 | [立绘、克己橙配色与重建](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-02) | `3d51bc5` |
+| DEV-20261129-03 | [精简阅读顺序，轮转旧日志](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-03) | `edcc72d` |
+| DEV-20261129-04 | [同步 ai-gijika 的 7 个提交](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-04) | `3a43472` |
+| DEV-20261130-01 | [归档主题与验收记录](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-01) | — |
+| DEV-20261130-02 | [滚动绑定清理与悬停动画复用](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-02) | `8627207`、TODO-07/08、OPEN-07/08/12 |
+| DEV-20261130-03 | [提取滚动、主题卡与日志辅助组件](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-03) | `fde99a5^..8fc4852`、TODO-09 |
+| DEV-20261201-01 | [深浅样稿、圆角与线性图标](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-01) | TODO-10/11 |
+| DEV-20261201-02 | [样式注册与原地换色](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-02) | `2284a58`、TODO-12 |
+| DEV-20261201-03 | [组合根注入生命周期对话框](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-03) | `8e66e54`、TODO-13 |
+| DEV-20261201-04 | [万象白更名、边界与滑块调整](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-04) | `2533430^..ccd8eae` |
+| DEV-20261201-05 | [缩窄滚动条并限制滑块长度](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-05) | `6b6c0d7` |
+| DEV-20261201-06 | [归档 UI 改造，定位边框残留](archive/06-material-redesign-2026-12-04.md#dev-20261201-06) | — |
+| DEV-20261201-07 | [设置页换色与素材授权](archive/06-material-redesign-2026-12-04.md#dev-20261201-07) | TODO-15、OPEN-13 |
+| DEV-20261201-08 | [同步 ai-gijika 的 24 个提交](archive/06-material-redesign-2026-12-04.md#dev-20261201-08) | — |
+| DEV-20261204-01 | [new-ui 与 Material 方案 B 排期](archive/06-material-redesign-2026-12-04.md#dev-20261204-01) | 登记 TODO-16…28 |
+| DEV-20261204-02 | [Material 令牌、海拔与阴影](archive/06-material-redesign-2026-12-04.md#dev-20261204-02) | TODO-16…20、ADR-16 |
+| DEV-20261204-03 | [窗口、对话框与托盘接入 Material](archive/06-material-redesign-2026-12-04.md#dev-20261204-03) | TODO-21…26 |
+| DEV-20261204-04 | [E4 海拔与截图矩阵验收](archive/06-material-redesign-2026-12-04.md#dev-20261204-04) | TODO-27 |
+| DEV-20261204-05 | [业务与 UI 审查排期](archive/06-material-redesign-2026-12-04.md#dev-20261204-05) | 登记 TODO-29…34 |
+| DEV-20261205-01 | [更新恢复、依赖与焦点环](archive/07-material-delivery-2026-12-05.md#dev-20261205-01) | TODO-29/30 |
+| DEV-20261205-02 | [五张截图验收与设计稿忽略](archive/07-material-delivery-2026-12-05.md#dev-20261205-02) | TODO-31 |
+| DEV-20261205-03 | [按钮样式与路径重启状态](archive/07-material-delivery-2026-12-05.md#dev-20261205-03) | TODO-33/34 |
+| DEV-20261205-04 | [Windows 动画开关实测](archive/07-material-delivery-2026-12-05.md#dev-20261205-04) | TODO-32 |
+| DEV-20261205-05 | [Material 界面交付](archive/07-material-delivery-2026-12-05.md#dev-20261205-05) | TODO-28 |
+| DEV-20261206-01 | [归档 Material 改造](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-01) | — |
+| DEV-20261206-02 | [主题卡品牌图标](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-02) | — |
+| DEV-20261206-03 | [长日志显示与搜索性能排期](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-03) | 登记 TODO-35…38 |
+| DEV-20261206-04 | [长行折叠、导出与滚动合并](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-04) | TODO-35/36 |
+| DEV-20261206-05 | [有界显示、增量搜索与跨页定位](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-05) | TODO-37/38 |
+| DEV-20261206-06 | [归档 Material 交付记录](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-06) | — |
+| DEV-20261206-07 | [切换到 ui-select，日志区全宽](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-07) | — |
+| DEV-20261206-08 | [补齐四张卡图，精分紫更名哈基紫](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-08) | — |
+| DEV-20261206-09 | [哈基紫 ID 改为 haji_purple](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-09) | — |
+| DEV-20261206-10 | [托盘退出、打包与隔离启动验证](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-10) | OPEN-03/11 |
+| DEV-20261206-11 | [归档 UI 与打包验收](archive/09-theme-card-art-2026-12-06.md#dev-20261206-11) | — |
+| DEV-20261206-12 | [克己橙换图与四卡渐隐修正](archive/09-theme-card-art-2026-12-06.md#dev-20261206-12) | — |
+| DEV-20261206-13 | [卡图改为仅底部 10% 渐隐](archive/09-theme-card-art-2026-12-06.md#dev-20261206-13) | — |
+| DEV-20261206-14 | [四卡渐隐加深至 20%](archive/09-theme-card-art-2026-12-06.md#dev-20261206-14) | — |
+| DEV-20261206-15 | [克己橙与无忧蓝渐隐加深至 40%](archive/09-theme-card-art-2026-12-06.md#dev-20261206-15) | — |
+| DEV-20261206-16 | [三主题改用 30% smoothstep](archive/09-theme-card-art-2026-12-06.md#dev-20261206-16) | — |
+| DEV-20261206-17 | [哈基紫放大与四主题留白复核](archive/09-theme-card-art-2026-12-06.md#dev-20261206-17) | — |
+| DEV-20261206-18 | [无忧蓝换图并放大](archive/09-theme-card-art-2026-12-06.md#dev-20261206-18) | — |
+| DEV-20261206-19 | [哈基紫换图、去背并放大](archive/09-theme-card-art-2026-12-06.md#dev-20261206-19) | — |
+| DEV-20261206-20 | [归档卡图，ui-select 合入 ai-gijika](archive/10-v5-release-2026-12-07.md#dev-20261206-20) | — |
+| DEV-20261206-21 | [精简台账并加强文档校验](archive/10-v5-release-2026-12-07.md#dev-20261206-21) | — |
+| DEV-20261207-01 | [删除 ui-select，同步 ai-gijika](archive/10-v5-release-2026-12-07.md#dev-20261207-01) | — |
+| DEV-20261207-02 | [将 `ai-gijika` 快进合入 `main`，在 `main` 发布 v5.0](archive/10-v5-release-2026-12-07.md#dev-20261207-02) | `98628b6`、TODO-01、OPEN-01 |
+| DEV-20261219-01 | [回滚时保留本地改动](archive/11-update-process-log-2026-12-19.md#dev-20261219-01) | TODO-39 |
+| DEV-20261219-02 | [停服前复核目标与基线](archive/11-update-process-log-2026-12-19.md#dev-20261219-02) | TODO-39 |
+| DEV-20261219-03 | [拦截外部实例运行时的更新](archive/11-update-process-log-2026-12-19.md#dev-20261219-03) | TODO-39 |
+| DEV-20261219-04 | [按实例回收进程树与日志管道](archive/11-update-process-log-2026-12-19.md#dev-20261219-04) | TODO-40 |
+| DEV-20261219-05 | [两种项目的正常退出清理](archive/11-update-process-log-2026-12-19.md#dev-20261219-05) | TODO-40 |
+| DEV-20261219-06 | [重启接管与退出清理](archive/11-update-process-log-2026-12-19.md#dev-20261219-06) | TODO-40 |
+| DEV-20261219-07 | [更新渠道准入检查](archive/11-update-process-log-2026-12-19.md#dev-20261219-07) | TODO-41 |
+| DEV-20261219-08 | [校验并检出发行版标签](archive/11-update-process-log-2026-12-19.md#dev-20261219-08) | TODO-41 |
+| DEV-20261219-09 | [接回并快进默认分支](archive/11-update-process-log-2026-12-19.md#dev-20261219-09) | TODO-41 |
+| DEV-20261219-10 | [日志重放索引与分批绘制](archive/11-update-process-log-2026-12-19.md#dev-20261219-10) | TODO-42 |
+| DEV-20261219-11 | [限制隐藏期通知，清理失效搜索](archive/11-update-process-log-2026-12-19.md#dev-20261219-11) | TODO-42 |
+| DEV-20261219-12 | [按预览字节分页并修正高亮](archive/11-update-process-log-2026-12-19.md#dev-20261219-12) | TODO-42 |
+| DEV-20261220-01 | [会话绑定启动参数与就绪状态](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-01) | TODO-43 |
+| DEV-20261220-02 | [首次 PWA 打开复用就绪事件](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-02) | TODO-43 |
+| DEV-20261220-03 | [更新和恢复等待新会话就绪](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-03) | TODO-43 |
+| DEV-20261220-04 | [进程模板、配置通知和更新结果复用](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-04) | TODO-44 |
+| DEV-20261220-05 | [拆分版本模型、GitHub 与 npm](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-05) | TODO-44 |
+| DEV-20261220-06 | [拆分 Git 查询，精简更新基线](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-06) | TODO-44 |
+| DEV-20261220-07 | [按项目身份限定更新](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-07) | TODO-45 |
+| DEV-20261220-08 | [启动依赖与端口预检](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-08) | TODO-45 |
+| DEV-20261220-09 | [按项目选择沉浸窗口和地址](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-09) | TODO-45 |
+| DEV-20261220-10 | [分离本机探测与浏览器地址](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-10) | TODO-45 |
 
-> “原分册”是 2026-11-14 合并前的编号；详情列链接到合并后的新卷（原 `01`+`02` → 新 `01`，原 `03`+`04` → 新 `02`）。
+### 当前条目
 
-| DEV | 日期 | 分册 | 提交/范围 | 状态 | 摘要 | 详情 |
-|---|---|---|---|---|---|---|
-| DEV-20261114-02 | 2026-11-14 | 03 | 见 Git | 已完成 | 精简主文档；完整细节归档 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-02) |
-| DEV-20261114-03 | 2026-11-14 | 03 | 见 Git | 已完成 | 文档迁入 docs；归档拆分与写入目标 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-03) |
-| DEV-20261114-04 | 2026-11-14 | 03 | 见 Git | 已完成 | 删除 dev 分支；更新分支与交接状态 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-04) |
-| DEV-20261114-05 | 2026-11-14 | 03 | 见 Git | 已完成 | 追加点、读写契约与版本坐标修正 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-05) |
-| DEV-20261114-06 | 2026-11-14 | 03 | `c8cf48d^..f3ffd54` | 已完成 | lifecycle 控制通道、SQLite 步骤、CTk 适配 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-06) |
-| DEV-20261114-07 | 2026-11-14 | 03 | 见 Git | 已完成 | 词表、ID registry、工作队列与测试数据规则 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-07) |
-| DEV-20261114-08 | 2026-11-14 | 03 | 见 Git | 已完成 | 文档入口、日志索引与去重 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-08) |
-| DEV-20261114-09 | 2026-11-14 | 03 | 见 Git | 已完成 | 归档锚点、索引和归档契约 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-09) |
-| DEV-20261114-10 | 2026-11-14 | 03 | 见 Git | 已完成 | 文档结构校验器与门禁测试 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-10) |
-| DEV-20261114-11 | 2026-11-14 | 03 | 见 Git | 已完成 | 拆分为 handbook + devlog；合并旧归档 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-11) |
-| DEV-20261114-12 | 2026-11-14 | 03 | 见 Git | 已完成 | 固化 Agent 开工说明 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-12) |
-| DEV-20261114-13 | 2026-11-14 | 03 | `5c65144` | 已完成 | 按用户授权同步 12 个提交到远程 | [03](archive/03-docs-workflow-2026-11-14.md#dev-20261114-13) |
-| DEV-20261115-01 | 2026-11-15 | 04 | `24bc343` | 已完成 | TODO-02–06：真实 DPI、构建、npm 更新、固定窗口、跨屏重排 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261115-01) |
-| DEV-20261129-01 | 2026-11-29 | 04 | `4070e58` | 已完成 | 主题精简为 4 套并改 ID/名称；主题卡 2×2、立绘 200×200 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-01) |
-| DEV-20261129-02 | 2026-11-29 | 04 | `3d51bc5` | 已完成 | DeepSeek/Claude 新立绘；克己橙橙红配色；exe 重建 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-02) |
-| DEV-20261129-03 | 2026-11-29 | 04 | `edcc72d` | 已完成 | 默认按需阅读；STATUS/手册/索引去重；12 条旧日志轮转 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-03) |
-| DEV-20261129-04 | 2026-11-29 | 04 | `3a43472` | 已完成 | 同步 7 个提交到 origin/ai-gijika，远程与本地一致 | [04](archive/04-theme-art-acceptance-2026-11-29.md#dev-20261129-04) |
-| DEV-20261130-01 | 2026-11-30 | 05 | 见 Git | 已完成 | 5 条已完成 DEV 迁入 archive/04；当前窗口只留本条 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-01) |
-| DEV-20261130-02 | 2026-11-30 | 05 | `8627207` | 已完成 | 滚动绑定实例级清理；悬停复用 StepTicker；关闭 OPEN-07/08/12 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-02) |
-| DEV-20261130-03 | 2026-11-30 | 05 | `fde99a5^..8fc4852` | 已完成 | 首轮小步提取：scrollable_frame、theme_cards、log_view 辅助函数 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261130-03) |
-| DEV-20261201-01 | 2026-12-01 | 05 | 见 Git | 已完成 | TODO-10/11：深浅色样稿、轻量视觉层级、统一圆角与线性图标 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-01) |
-| DEV-20261201-02 | 2026-12-01 | 05 | `2284a58` | 已完成 | TODO-12：共享主题样式注册；设置页/托盘原地换色并保留状态 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-02) |
-| DEV-20261201-03 | 2026-12-01 | 05 | `8e66e54` | 已完成 | TODO-13：Lifecycle 对话框由组合根注入；补架构约束 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-03) |
-| DEV-20261201-04 | 2026-12-01 | 05 | `2533430^..ccd8eae` | 已完成 | 日志/立绘去多余边界；滑块限长与拖动适配；主题换色 64ms；更名万象白 | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-04) |
-| DEV-20261201-05 | 2026-12-01 | 05 | `6b6c0d7` | 已完成 | 滚动条改为 6px 细条、3px 圆角，滑块上限缩短至 64px | [05](archive/05-ui-modernization-and-refactor-2026-12-01.md#dev-20261201-05) |
-| DEV-20261201-06 | 2026-12-01 | 06 | 见 Git | 已完成 | 8 条已完成 DEV 迁入 archive/05；定位主题切换残留边框原因 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261201-06) |
-| DEV-20261201-07 | 2026-12-01 | 06 | 见 Git | 已完成 | 设置页换色刷新滚动容器背景；关闭 OPEN-13 素材授权 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261201-07) |
-| DEV-20261201-08 | 2026-12-01 | 06 | 见 Git | 已完成 | 同步 24 个本地提交到 origin/ai-gijika | [06](archive/06-material-redesign-2026-12-04.md#dev-20261201-08) |
-| DEV-20261204-01 | 2026-12-04 | 06 | 见 Git | 已完成 | 新建 new-ui 分支；登记 Material 方案 B 的 TODO-16…28 与取舍 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-01) |
-| DEV-20261204-02 | 2026-12-04 | 06 | 见 Git | 已完成 | TODO-16…20：Material 令牌、主题海拔、Pillow 阴影层与 ADR-16 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-02) |
-| DEV-20261204-03 | 2026-12-04 | 06 | 见 Git | 已完成 | TODO-21…26：主窗口/设置页/按钮/对话框/托盘接入 Material | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-03) |
-| DEV-20261204-04 | 2026-12-04 | 06 | 见 Git | 已完成 | TODO-27：compact E4/tonal 海拔、24 场景截图矩阵、交互冒烟与验收 exe | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-04) |
-| DEV-20261204-05 | 2026-12-04 | 06 | 见 Git | 已完成 | 根据业务与 UI 审查登记 TODO-29…34；减弱动效先验证，截图先人工验收 | [06](archive/06-material-redesign-2026-12-04.md#dev-20261204-05) |
-| DEV-20261205-01 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-29/30：更新失败安全恢复、依赖状态阻止坏启动；主题换色保持按钮焦点环 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-01) |
-| DEV-20261205-02 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-31：五张代表场景截图逐张通过；本地设计稿忽略 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-02) |
-| DEV-20261205-03 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-33/34：按钮样式登记和路径重启就绪重置各一次 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-03) |
-| DEV-20261205-04 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-32：Windows 动画开关实测；应用动效仍播放，未改实现 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-04) |
-| DEV-20261205-05 | 2026-12-05 | 07 | 见 Git | 已完成 | TODO-28：Material 界面交付收尾，验收产物仅本地保留 | [07](archive/07-material-delivery-2026-12-05.md#dev-20261205-05) |
-| DEV-20261206-01 | 2026-12-06 | 08 | 见 Git | 已完成 | 归档 Material 日志与已完成 TODO；新增 archive/06 并精简当前窗口 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-01) |
-| DEV-20261206-02 | 2026-12-06 | 08 | 见 Git | 已完成 | 设置页主题卡改用 Claude/DeepSeek/Gemini/OpenAI 品牌图标 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-02) |
-| DEV-20261206-03 | 2026-12-06 | 08 | 见 Git | 已完成 | 登记 TODO-35～38：长日志显示预算、滚动刷新、渲染窗口、搜索与性能验收 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-03) |
-| DEV-20261206-04 | 2026-12-06 | 08 | 见 Git | 已完成 | TODO-35/36：512 字符长日志折叠与原文导出；滚动合并且不再强制空闲刷新 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-04) |
-| DEV-20261206-05 | 2026-12-06 | 08 | 见 Git | 已完成 | TODO-37/38：有界显示窗口、稳定 ID、历史阅读、增量搜索与跨窗口定位 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-05) |
-| DEV-20261206-06 | 2026-12-06 | 08 | 见 Git | 已完成 | 归档 12-05 交付日志与已完成 TODO；新增 archive/07 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-06) |
-| DEV-20261206-07 | 2026-12-06 | 08 | 见 Git | 已完成 | 删除 new-ui、新建 ui-select；克己橙/无忧蓝日志立绘下线，四主题日志区统一全宽 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-07) |
-| DEV-20261206-08 | 2026-12-06 | 08 | 见 Git | 已完成 | 万象白/哈基紫新增设置页立绘；四卡图统一 1024px 与四边渐隐；精分紫更名哈基紫 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-08) |
-| DEV-20261206-09 | 2026-12-06 | 08 | 见 Git | 已完成 | 哈基紫主题 ID 改为 haji_purple；未发布旧 ID 不保留兼容别名 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-09) |
-| DEV-20261206-10 | 2026-12-06 | 08 | 见 Git | 已完成 | 关闭 OPEN-11；当前 HEAD 完整打包、资源哈希和隔离启动通过，关闭 OPEN-03 | [08](archive/08-ui-select-and-packaging-2026-12-06.md#dev-20261206-10) |
-| DEV-20261206-11 | 2026-12-06 | 09 | 见 Git | 已完成 | 归档 12-06 的 10 条 DEV 与已完成 TODO 台账；新增 archive/08 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-11) |
-| DEV-20261206-12 | 2026-12-06 | 09 | 见 Git | 已完成 | 克己橙改用 Claude/20.png；修正四卡 5% 线性渐隐；新增防退化测试 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-12) |
-| DEV-20261206-13 | 2026-12-06 | 09 | 见 Git | 已完成 | 四张主题卡图改为仅底部 10% 渐隐；顶部与左右保留原图 alpha | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-13) |
-| DEV-20261206-14 | 2026-12-06 | 09 | 见 Git | 已完成 | 四张主题卡图底部渐隐由 10% 加深至 20%；三边保持不淡化 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-14) |
-| DEV-20261206-15 | 2026-12-06 | 09 | 见 Git | 已完成 | 克己橙/无忧蓝底部渐隐提高到 40%，哈基紫/万象白保持 20%；附 smoothstep 对比 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-15) |
-| DEV-20261206-16 | 2026-12-06 | 09 | 见 Git | 已完成 | 克己橙/无忧蓝/哈基紫切换为 30% smoothstep；万象白保持 20% 线性 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-16) |
-| DEV-20261206-17 | 2026-12-06 | 09 | 见 Git | 已完成 | 哈基紫卡图内容放大 5%（94%→98%）；完成四主题尺寸与左右留白复核 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-17) |
-| DEV-20261206-18 | 2026-12-06 | 09 | 见 Git | 已完成 | 无忧蓝改用 DeepSeek/17.png 并放大 2%（内容占比 96%→98%）；其余三张未动 | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-18) |
-| DEV-20261206-19 | 2026-12-06 | 09 | 见 Git | 已完成 | 哈基紫改用新 Gemini/1.png；纯黑底泛洪去背 + 放大 5%（内容占比 99%） | [09](archive/09-theme-card-art-2026-12-06.md#dev-20261206-19) |
-| DEV-20261206-20 | 2026-12-06 | 10 | 见 Git | 已完成 | 9 条卡图 DEV 迁入 archive/09；ui-select 以 fast-forward 并入 ai-gijika（未推送） | [10](archive/10-v5-release-2026-12-07.md#dev-20261206-20) |
-| DEV-20261206-21 | 2026-12-06 | 10 | 见 Git | 已完成 | STATUS 收敛为当前台账；修正 ID registry/LSN 模板/ADR 定位并增强文档校验 | [10](archive/10-v5-release-2026-12-07.md#dev-20261206-21) |
-| DEV-20261207-01 | 2026-12-07 | 10 | 见 Git | 已完成 | 删除已合并的 ui-select；非强制推送 ai-gijika 至 origin（20 个提交） | [10](archive/10-v5-release-2026-12-07.md#dev-20261207-01) |
-| DEV-20261207-02 | 2026-12-07 | 10 | `98628b6` | 已完成 | 将 `ai-gijika` 快进合入 `main`，在 `main` 完成 v5.0 版本更新、README、构建、签名标签与 GitHub Release 发布 | [10](archive/10-v5-release-2026-12-07.md#dev-20261207-02) |
-| DEV-20261219-01 | 2026-12-19 | 11 | 见 Git | 已完成 | 保护更新回滚期间的本地修改 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-01) |
-| DEV-20261219-02 | 2026-12-19 | 11 | 见 Git | 已完成 | 停服前复核 Luker 更新目标与本地基线 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-02) |
-| DEV-20261219-03 | 2026-12-19 | 11 | 见 Git | 已完成 | 阻止更新仍在运行的外部 Luker 实例 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-03) |
-| DEV-20261219-04 | 2026-12-19 | 11 | 见 Git | 已完成 | 按运行实例回收进程树与日志管道 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-04) |
-| DEV-20261219-05 | 2026-12-19 | 11 | 见 Git | 已完成 | 触发 Luker 与 SillyTavern 的正常退出清理 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-05) |
-| DEV-20261219-06 | 2026-12-19 | 11 | 见 Git | 已完成 | 统一重启接管与退出清理 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-06) |
-| DEV-20261219-07 | 2026-12-19 | 11 | 见 Git | 已完成 | 按 Luker 原生渠道规则检查更新资格 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-07) |
-| DEV-20261219-08 | 2026-12-19 | 11 | 见 Git | 已完成 | 按已验证的发行版标签检出 Luker | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-08) |
-| DEV-20261219-09 | 2026-12-19 | 11 | 见 Git | 已完成 | 最新提交接回并安全快进 Luker 默认分支 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-09) |
-| DEV-20261219-10 | 2026-12-19 | 11 | 见 Git | 已完成 | 日志重放只建一次历史索引并分批绘制当前页 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-10) |
-| DEV-20261219-11 | 2026-12-19 | 11 | 见 Git | 已完成 | 限制隐藏期间的淘汰通知并清理失效搜索记录 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-11) |
-| DEV-20261219-12 | 2026-12-19 | 11 | 见 Git | 已完成 | 按预览字节预算分页并校正跨页搜索高亮 | [11](archive/11-update-process-log-2026-12-19.md#dev-20261219-12) |
-| DEV-20261220-01 | 2026-12-20 | 12 | 见 Git | 已完成 | 按运行会话固定启动参数与就绪状态 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-01) |
-| DEV-20261220-02 | 2026-12-20 | 12 | 见 Git | 已完成 | 首次 PWA 自动打开复用当前会话的就绪事件 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-02) |
-| DEV-20261220-03 | 2026-12-20 | 12 | 见 Git | 已完成 | 更新和回滚恢复按新会话确认服务就绪 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-03) |
-| DEV-20261220-04 | 2026-12-20 | 12 | 见 Git | 已完成 | 合并进程管理模板，复用配置通知与更新结果处理 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-04) |
-| DEV-20261220-05 | 2026-12-20 | 12 | 见 Git | 已完成 | 分离版本模型、GitHub 查询和 npm 安装 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-05) |
-| DEV-20261220-06 | 2026-12-20 | 12 | 见 Git | 已完成 | 分离 Git 查询，精简本地展示和更新基线 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-06) |
-| DEV-20261220-07 | 2026-12-20 | 12 | 见 Git | 已完成 | 识别项目并限定 Luker 的更新范围 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-07) |
-| DEV-20261220-08 | 2026-12-20 | 12 | 见 Git | 已完成 | 复用进程管理并按项目检查启动依赖和端口 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-08) |
-| DEV-20261220-09 | 2026-12-20 | 12 | 见 Git | 已完成 | 按运行项目选择沉浸窗口和手动访问地址 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-09) |
-| DEV-20261220-10 | 2026-12-20 | 12 | 见 Git | 已完成 | 分离本机就绪探测与浏览器访问地址 | [12](archive/12-runtime-version-project-2026-12-20.md#dev-20261220-10) |
-
-### 当前条目（未归档，25 条）
-
-| DEV | 日期 | 类型 | 状态 | 证据 | 摘要 | 详情 |
-|---|---|---|---|---|---|---|
-| DEV-20261220-11 | 2026-12-20 | test | 已完成 | [已验证] | 隔离测试发现与启动用例的用户配置 | [current.md](current.md#dev-20261220-11) |
-| DEV-20261220-12 | 2026-12-20 | test | 已完成 | [已验证] | 统一隔离 Luker 与 SillyTavern 测试环境 | [current.md](current.md#dev-20261220-12) |
-| DEV-20261220-13 | 2026-12-20 | test | 已完成 | [已验证] | 完整检查要求 Git 和 Node 可用 | [current.md](current.md#dev-20261220-13) |
-| DEV-20261220-14 | 2026-12-20 | fix | 已完成 | [已验证] | 阻止宿主 Git 环境指向其他仓库 | [current.md](current.md#dev-20261220-14) |
-| DEV-20261220-15 | 2026-12-20 | docs | 已完成 | [已验证] | 按 v5.0 发布边界轮转四条开发日志 | [current.md](current.md#dev-20261220-15) |
-| DEV-20261220-16 | 2026-12-20 | fix | 已完成 | [已验证] | 就绪探测直连本机服务并忽略代理响应 | [current.md](current.md#dev-20261220-16) |
-| DEV-20261220-17 | 2026-12-20 | fix | 已完成 | [已验证] | 更新或回滚后复核自动启动的项目身份 | [current.md](current.md#dev-20261220-17) |
-| DEV-20261220-18 | 2026-12-20 | test | 已完成 | [已验证] | 以 Luker ESM 假项目验证双环境启停 | [current.md](current.md#dev-20261220-18) |
-| DEV-20261220-19 | 2026-12-20 | docs | 已完成 | [已验证] | 归档 12 月 19 日的更新、进程和日志记录 | [current.md](current.md#dev-20261220-19) |
-| DEV-20261220-20 | 2026-12-20 | fix | 已完成 | [已验证] | 按两套项目的布尔环境变量规则选择 HTTPS 与浏览器地址 | [current.md](current.md#dev-20261220-20) |
-| DEV-20261220-21 | 2026-12-20 | test | 已完成 | [已验证] | 让浏览器、SQLite 和日志断言捕获实际回归 | [current.md](current.md#dev-20261220-21) |
-| DEV-20261220-22 | 2026-12-20 | test | 已完成 | [已验证] | 补齐架构检查中的子模块依赖与标准库限制 | [current.md](current.md#dev-20261220-22) |
-| DEV-20261220-23 | 2026-12-20 | fix | 已完成 | [已验证] | 修正 Luker 和 SillyTavern 监听安全错误的日志分类 | [current.md](current.md#dev-20261220-23) |
-| DEV-20261220-24 | 2026-12-20 | fix | 已完成 | [已验证] | 使用实际安装 Luker PWA 的 Edge 配置文件启动 | [current.md](current.md#dev-20261220-24) |
-| DEV-20261220-25 | 2026-12-20 | refactor | 已完成 | [已验证] | 共享协调器测试工具并分离 Node 会话集成测试 | [current.md](current.md#dev-20261220-25) |
-| DEV-20261220-26 | 2026-12-20 | refactor | 已完成 | [已验证] | 拆分版本服务测试并合并重复的渠道阻断场景 | [current.md](current.md#dev-20261220-26) |
-| DEV-20261220-27 | 2026-12-20 | refactor | 已完成 | [已验证] | 分离更新检查和执行测试并复用进程协调器 | [current.md](current.md#dev-20261220-27) |
-| DEV-20261220-28 | 2026-12-20 | refactor | 已完成 | [已验证] | 共享界面控件替身并整理日志与托盘状态测试 | [current.md](current.md#dev-20261220-28) |
-| DEV-20261220-29 | 2026-12-20 | refactor | 已完成 | [已验证] | 通过设置窗口构造和控件回调验证更新行为 | [current.md](current.md#dev-20261220-29) |
-| DEV-20261220-30 | 2026-12-20 | test | 已完成 | [已验证] | 合并 Git 状态核对并直接验证快进拒绝原因 | [current.md](current.md#dev-20261220-30) |
-| DEV-20261220-31 | 2026-12-20 | test | 已完成 | [已验证] | 精简停服后场景的更新准备并说明日常快速测试 | [current.md](current.md#dev-20261220-31) |
-| DEV-20261220-32 | 2026-12-20 | docs | 已完成 | [已验证] | 统一开发日志的追加位置 | [current.md](current.md#dev-20261220-32) |
-| DEV-20261220-33 | 2026-12-20 | docs | 已完成 | [已验证] | 明确开发与发布分工，区分 v5.0 和开发版能力 | [current.md](current.md#dev-20261220-33) |
-| DEV-20261220-34 | 2026-12-20 | docs | 已完成 | [已验证] | 修正项目识别、运行流程与临时项目验证说明 | [current.md](current.md#dev-20261220-34) |
-| DEV-20261220-35 | 2026-12-20 | docs | 已完成 | [已验证] | 更正历史提交范围并登记冻结归档勘误 | [current.md](current.md#dev-20261220-35) |
+| DEV | 主题与原文 | 关联 |
+|---|---|---|
+| DEV-20261220-11 | [隔离测试发现和启动配置](current.md#dev-20261220-11) | TODO-46 |
+| DEV-20261220-12 | [隔离双项目环境变量](current.md#dev-20261220-12) | TODO-46 |
+| DEV-20261220-13 | [完整门禁检查 Git 和 Node](current.md#dev-20261220-13) | TODO-46 |
+| DEV-20261220-14 | [隔离宿主 Git 仓库环境](current.md#dev-20261220-14) | TODO-47 |
+| DEV-20261220-15 | [按 v5.0 发布边界归档](current.md#dev-20261220-15) | — |
+| DEV-20261220-16 | [就绪探测绕过代理](current.md#dev-20261220-16) | TODO-47 |
+| DEV-20261220-17 | [自动重启前复核项目身份](current.md#dev-20261220-17) | TODO-47 |
+| DEV-20261220-18 | [ESM 假项目验证双环境启停](current.md#dev-20261220-18) | TODO-48 |
+| DEV-20261220-19 | [归档更新、进程与日志记录](current.md#dev-20261220-19) | — |
+| DEV-20261220-20 | [SSL 与浏览器布尔环境变量](current.md#dev-20261220-20) | TODO-48 |
+| DEV-20261220-21 | [浏览器、SQLite 与日志断言](current.md#dev-20261220-21) | TODO-49 |
+| DEV-20261220-22 | [子模块依赖与标准库约束](current.md#dev-20261220-22) | TODO-49 |
+| DEV-20261220-23 | [监听安全错误的日志分类](current.md#dev-20261220-23) | TODO-49 |
+| DEV-20261220-24 | [匹配已安装 PWA 的 Edge 配置](current.md#dev-20261220-24) | TODO-49 |
+| DEV-20261220-25 | [共享协调器工具，分离 Node 集成测试](current.md#dev-20261220-25) | TODO-50 |
+| DEV-20261220-26 | [拆分版本服务测试，合并渠道用例](current.md#dev-20261220-26) | TODO-50 |
+| DEV-20261220-27 | [分离更新检查与执行测试](current.md#dev-20261220-27) | TODO-50 |
+| DEV-20261220-28 | [共享控件替身，整理日志和托盘测试](current.md#dev-20261220-28) | TODO-50 |
+| DEV-20261220-29 | [验证设置窗口构造与更新回调](current.md#dev-20261220-29) | TODO-50 |
+| DEV-20261220-30 | [合并 Git 状态核对，验证快进限制](current.md#dev-20261220-30) | TODO-51 |
+| DEV-20261220-31 | [精简更新测试准备与快速选跑](current.md#dev-20261220-31) | TODO-51 |
+| DEV-20261220-32 | [统一日志追加位置](current.md#dev-20261220-32) | 审查 P1 |
+| DEV-20261220-33 | [开发与发布分工、版本说明](current.md#dev-20261220-33) | 审查 P1 |
+| DEV-20261220-34 | [运行流程与临时项目验证](current.md#dev-20261220-34) | 审查 P1 |
+| DEV-20261220-35 | [历史提交区间勘误](current.md#dev-20261220-35) | 审查 P2 |
+| DEV-20261220-36 | [精简台账与开发索引](current.md#dev-20261220-36) | 审查 P2 |
 
 <a id="version-ranges"></a>
 ## 2. 版本坐标
@@ -182,5 +178,4 @@
 
 - ADR：[`../handbook/03-decisions.md`](../handbook/03-decisions.md)；旧完整论证查 `archive/00`。
 - LSN：[`../handbook/05-lessons.md`](../handbook/05-lessons.md)。
-- 当前 OPEN/TODO：[`STATUS.md`](STATUS.md)。
 - 分册边界与轮转：[`archive/README.md`](archive/README.md)。

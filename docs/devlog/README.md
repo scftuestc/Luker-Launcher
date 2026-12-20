@@ -6,7 +6,7 @@ Agent 工作协议见根 [`AGENTS.md`](../../AGENTS.md)。本文件只规定日�
 
 1. 从 [`STATUS.md`](STATUS.md) 确认当前事实，领取下一条 DEV ID；当天从 `01` 开始，不跳号、不复用。
 2. 将新 DEV 写在 [`current.md`](current.md) 最后一条记录之后、末尾的 HTML 注释标记之前。保留该标记作为最后一个非空行。
-3. 在 [`INDEX.md`](INDEX.md) 添加一行导航；更新 `STATUS.md` 的交接摘要和 OPEN/TODO。
+3. 在 [`INDEX.md`](INDEX.md) 的“当前条目”追加一行，依次填 DEV ID、链接到正文锚点的简短主题、关联编号（无则填 `—`）。日期由 ID 表示，验证细节留在 DEV 正文。
 4. 只有稳定知识变化时才改 `handbook/`；易变状态只写 `STATUS.md`。
 5. 默认日志控制在 10～20 行：目标、改动、验证、风险/遗留。完整输出、哈希和一次性参数只在确有追溯价值时记录。
 6. 文档随任务提交，签名和作者规则见根 `AGENTS.md`。
@@ -21,7 +21,7 @@ Agent 工作协议见根 [`AGENTS.md`](../../AGENTS.md)。本文件只规定日�
 | `OPEN-NN` | `STATUS.md` | `OPEN-14` | 未排期风险；排期后链接 TODO |
 | `TODO-NN` | `STATUS.md` | `TODO-52` | 可执行任务；完成后移出活跃队列 |
 
-`OPEN` 与 `TODO` 不重复维护两份状态；`TODO` 关闭后由 DEV 保留证据。
+更新 `STATUS.md` 的交接摘要和活跃 OPEN/TODO。风险排期后由 TODO 跟踪进度。关闭事项时从活跃表移除，在对应 DEV 正文保留证据，并将事项编号写入索引的关联列。不要在 `STATUS.md` 另列完成清单。
 
 ## 3. 简洁 DEV 模板
 
