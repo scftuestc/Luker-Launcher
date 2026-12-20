@@ -23,17 +23,17 @@
 
 ## 9.2 配置 schema
 
-| 键 | 类型 | 默认 | 说明 |
+| 键 | JSON 类型 | 读取缺省值 | 说明 |
 |---|---|---|---|
-| `luker_path` | string | `""` | Luker 或 SillyTavern 根目录，需含 `Start.bat` + `server.js` |
+| `luker_path` | string | 回退旧键，仍缺失时为 `None` | Luker 或 SillyTavern 根目录，需含 `Start.bat` + `server.js` |
 | `sillytavern_path` | string | 无 | 旧版兼容，写入新键后清理 |
 | `use_pwa_mode` | bool | `false` | 沉浸应用模式 |
-| `blur_enabled` | bool | `true` | 毛玻璃；万象白固定关闭 |
+| `blur_enabled` | bool | 偏好为 `true` | 万象白不启用毛玻璃，保留用户偏好 |
 | `close_behavior` | string | `"ask"` | `ask`/`tray`/`exit` |
 | `theme` | string | `"keji_orange"` | `keji_orange`/`haji_purple`/`dagong_white`/`deepseek`；历史旧 ID 自动迁移 |
-| `pwa_app_id` | string | `""` | Edge PWA App ID（可选） |
-| `pwa_appx_family_name` | string | `""` | APPX PackageFamilyName（可选） |
+| `pwa_app_id` | string | `None` | Edge PWA App ID（可选） |
+| `pwa_appx_family_name` | string | `None` | APPX PackageFamilyName（可选） |
 
-未知键和错误类型丢弃；字符串键去空白；主题和关闭行为走白名单。具体实现以 `config.py` 为准。
+`None` 表示 Python 读取接口未取得值。[示例配置](../../launcher_config.example.json) 中的空字符串是占位符。加载时 [`Config._normalize()`](../../luker_launcher/config.py) 丢弃未知键和类型错误的值，只对路径及 PWA 字段去除首尾空白，并丢弃处理后的空值。`theme` 先映射历史别名再检查白名单，`close_behavior` 直接检查白名单，两者均不去除首尾空白。
 
 [手册目录](README.md) · [文档地图](../README.md)

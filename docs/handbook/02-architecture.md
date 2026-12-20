@@ -9,9 +9,9 @@
 ```text
 main.py → bootstrap.entrypoint → application.launcher（组装根）
   ├─ application：5 个 Coordinator、TaskRunner、LifecycleState
-  ├─ services：browser / readiness / version
+  ├─ services：runtime / readiness / browser / version / version_models / git / github / npm
   ├─ process / log / tray / ui / infrastructure
-  └─ config / theme / paths / ui.tokens
+  └─ config / project / endpoints / theme / paths / ui.tokens
 ```
 
 `tests/test_architecture.py` 强制：
@@ -28,10 +28,12 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 3. `run()`：路径引导 → 日志窗口 → UI 泵 → 进程管理器 → 状态探测 → 托盘 → 排队首次启动 → `mainloop()`。首次启动成功后在主线程登记 PWA 自动打开。
 4. 主循环返回后由 `LifecycleCoordinator.shutdown()` 幂等清理。
 
+<a id="runtime-flow"></a>
 ## 2.3 关键流程
 
 **进程启停**
 
+- 目录校验要求 `Start.bat` 和 `server.js` 均为普通文件。`detect_project()` 按根目录 `package.json` 的 `name` 区分 `@funnycups/luker` 和 `sillytavern`。清单缺失、不可读、格式错误或包名不匹配时归为 `UNKNOWN`，不启用 Luker 版本管理。
 - `ProcessCoordinator` 在主线程创建或复用管理器，后台执行启停。重启先停旧进程，成功后经 `post_control` 回主线程核对路径并接管管理器，然后排队启动。路径再次变化、投递失败或开始退出时取消重启。
 - 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、项目、路径、PID、端口、探测地址、浏览器地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。停服后即使路径没变也重新识别项目。SillyTavern 只用 `SILLYTAVERN_PORT` 覆盖顶层配置，Luker 优先使用 `LUKER_PORT`，其次使用 `SILLYTAVERN_PORT`。
 - 对已识别的两个项目，启动前检查 `src/command-line.js` 依赖的 `yargs`、`ip-regex` 和 `env-paths`，允许上级目录安装。缺项时提示用户用项目自己的 `Start.bat` 修复。普通启动不执行 npm，不要求 SQLite 原生模块，不改 Node 环境变量。
@@ -52,9 +54,9 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 - 首次启动成功且启用 PWA 时，浏览器等待该会话的 READY 通知，最多 30 秒。由主线程处理通知和超时，打开前复核会话与退出状态。浏览器不再发送独立 HTTP 探测。
 - `RuntimeSession.browser_url` 用于打开页面。对已识别项目，`browserLaunch.hostname` 与 `browserLaunch.port` 可覆盖浏览器目标，端口为 `-1` 时继承服务端口。双栈显式启用时自动主机使用 localhost 或按 `avoidLocalhost` 使用 IPv6 回环地址。
 - 手动打开取消待执行的自动请求，使用运行会话的地址与 PWA 偏好。没有受管实例时，按当前路径识别项目和有效端口。服务端口覆盖值无效时提示检查配置，不打开其他地址。
-- Luker 按以下顺序打开。配置/自动发现 APPX → Edge `--app-id` → Edge `--app` → 默认浏览器。APPX 名称先校验。已安装应用由系统或浏览器决定启动页，`--app` 和默认浏览器直接使用传入地址。
-- 配置了 `pwa_app_id` 时，在 Edge 的 `Web Applications` 下按完整 ID 或 `_crx_<ID>` 查找应用目录。优先选择 `Default`，再按目录名顺序检查 `Profile*`。用匹配的配置目录名启动 `--app-id`，找不到时使用 `Default` 打开 `--app=<地址>`。
-- SillyTavern 和未知项目跳过 Luker 的 APPX 和 Edge 应用 ID。沉浸模式直接向 Edge `--app` 传入当前地址，失败时回退默认浏览器。普通模式直接使用默认浏览器。
+- 普通模式直接使用默认浏览器。沉浸模式下，Luker 先尝试已配置且通过校验的 APPX，再尝试自动发现的 APPX，均未启动时再选 Edge 启动方式。
+- Edge 只尝试一种方式。若配置了 `pwa_app_id`，在各配置文件的 `Web Applications` 下按完整 ID 或 `_crx_<ID>` 查找目录，先查 `Default` 再按名称查 `Profile*`。命中时使用对应配置文件及 `--app-id`，否则用 `Default` 和 `--app=<地址>`。SillyTavern 和未知项目跳过 APPX 和应用 ID，直接使用 `--app=<地址>`。
+- 找不到 Edge 或无法创建 Edge 进程时直接回退默认浏览器。注册应用的启动页由系统或浏览器决定，`--app` 和默认浏览器使用传入地址。
 
 **关闭/退出**
 
@@ -98,20 +100,20 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 - `PRESET_THEMES` 分离颜色和元数据；`ui/theme_styles.py` 统一注册控件样式和调色板过渡，主窗口、设置页与托盘均原地换色，不销毁控件。
 - 当前 4 套主题：`keji_orange`（克己橙）、`haji_purple`（哈基紫）、`dagong_white`（万象白）、`deepseek`（无忧蓝）；历史旧 ID 由 `LEGACY_THEME_ALIASES` 迁移。未发布阶段的 `jingfen_purple` 不保留兼容别名，按未知主题回退默认主题。
-- `dagong_white` 关闭毛玻璃；四套主题均有设置页主题卡图，资源统一为 1024×1024 RGBA、仅底部 alpha 渐隐（克己橙/无忧蓝/哈基紫 30% smoothstep、万象白 20% 线性；顶部与左右保留原图 alpha），以 200×200 逻辑像素显示。四套主题的日志区当前都不显示立绘；日志立绘资产（3:4、圆角、左 16% 渐隐）与渲染代码保留，待后续重新接入。
+- 四套主题均有设置页主题卡图，以 200×200 逻辑像素显示。悬停时只改变颜色和海拔，图片与卡片尺寸不变。日志窗口已接入立绘面板和渲染逻辑，四套主题均未声明 `log_image`，因此面板隐藏，日志区占满全宽。立绘资产（3:4、圆角、左 16% 渐隐）保留。
 - 日志窗口固定 960×640，设置窗口 600×720；跨屏使用 `refit_window_to_monitor()`。
 - Tk `winfo_*`/Win32 坐标是物理像素；CTk 几何和 `CTkImage(size)` 是逻辑像素。立绘缓存包含 scale；负坐标用 `+-100` 绝对格式。
-- CustomTkinter 负责控件圆角、语义色板和控件样式；顶层窗口圆角/毛玻璃继续由 `ui/window_utils.py` 的 Win32 适配负责。Material 改造（原 `new-ui`，已并入 `ai-gijika`）按 ADR-16 采用 Material 海拔语言：浅色不透明主题用 `ui/elevation.py` 的 Pillow 双层卡片阴影，深色/毛玻璃主题用 E2/E4/E8 tonal 表面色阶；不引入整窗透明，4 套主题、窗口尺寸与原地换色不变。
+- CustomTkinter 负责控件圆角、语义色板和样式，`ui/window_utils.py` 通过 Win32 适配顶层窗口圆角和毛玻璃。按 ADR-16，浅色且不支持毛玻璃的主题（万象白）用 `ui/elevation.py` 绘制 Pillow 双层卡片阴影，其他主题使用表面色阶。手动关闭毛玻璃不切换阴影模式。
 - 当前四套应用配色不等于系统 Light/Dark/System 模式；增加跟随系统外观属于独立配置与主题设计任务。
 
 ## 2.4 线程与状态
 
 | 执行体 | 工作 | 与主线程通信 |
 |---|---|---|
-| Tk 主线程 / UI 泵 | 控件、mainloop、执行 UI 回调 | 直接执行 / queue + coalesce + control |
+| Tk 主线程 / UI 泵 | 控件、托盘菜单的创建与显示、mainloop、执行 UI 回调 | 直接执行 / queue + coalesce + control |
 | 日志读取 | 读 stdout | `BoundedLogQueue` |
 | 就绪探测 | HTTP 探测 | 只 `post(refresh)` |
-| 托盘线程 | Win32 消息、图标、菜单 | 回调只投递 UI |
+| 托盘线程 | 处理 Win32 消息和图标，右键时记录光标位置与前台窗口 | 经 `UiDispatcher.post()` 请求主线程更新并显示菜单 |
 | 进程/更新/浏览器/退出 worker | 启停、Git/npm、打开、清理 | `post_ui` / `post_control` |
 | 动画 | 淡入、渐变、呼吸灯 | Tk `after` / `StepTicker` |
 

@@ -38,7 +38,7 @@ check.bat
 
 ## 8.3 手工冒烟清单
 
-使用临时目录和假 Luker，不改用户配置：
+使用临时目录和独立的启动器配置。涉及项目识别、启动和浏览器行为时，先按 [临时 Node 项目](#node-fixture) 准备假服务。
 
 1. 窗口/托盘/日志/按钮/主题/设置。
    - 用假日志反复隐藏和恢复窗口。核对历史计数、搜索结果与当前页，清空后计数应归零。混合长中文、表情符号、多行文本和跨分钟日志，验证加载前文、跨页搜索、最近错误与回到最新的定位。
@@ -73,11 +73,21 @@ check.bat
 - 协调器测试从 `tests.support.runners` 选用记录任务的 `RecordingRunner`、同步执行的 `ImmediateRunner` 和分开记录普通与控制回调的 `FakePoster`。每个场景独立创建，测试按需调用 `run_controls()`。
 - 更新检查与缓存见 `test_application_update_coordinator.py`。停服、更新、恢复与重启见 `test_application_update_execution.py`，用真实进程协调器和模拟的进程管理器控制会话就绪及 PID 复用。两组共用 `tests.support.updates` 的设置窗口替身和版本检查结果。
 - 地址解析与假服务测试使用 `tests.support.projects.isolated_project_environment()` 隔离 `LUKER_*` 和 `SILLYTAVERN_*`，通过关键字参数注入用例所需值。保留 `PATH` 等系统变量，退出后恢复原环境。
-- 真实 Node 测试用 `tests.support.projects.prepare_node_project()` 创建临时 ESM 项目，默认模拟 Luker，传入 `sillytavern` 切换项目。它写入 `Start.bat`、带包名和 `type: module` 的清单及三个入口依赖占位。缺依赖用例单独构造项目，确认不会运行 Node 或 npm。
-- `tests/test_runtime_integration.py` 将 `tests/fixtures/server.js` 复制到临时项目。启动器使用临时配置，Node 独立读取单行 `config.yaml` 和项目端口环境变量。验证 Luker 冷启动、兼容端口回退、双环境冲突及重启后改用新地址，不向服务脚本写入预期端口。
 - UI 单元测试优先用 `tests.support.widgets` 记录控件配置和文本标签。`test_log_display.py` 需要真实 Tk Text 验证标签范围与增量渲染，创建隐藏的 Tk 根窗口并在用例结束时销毁。
 - 设置页用 `tests.support.settings.make_settings_window()` 执行真实构造流程，只构建 Luker 区域。用例通过控件的 `invoke()` 验证回调、文案和禁用状态，配置、控件和显示器信息由测试替身提供。
 - 批处理测试在临时目录放假命令。验证 `check.bat` 时将子进程的 `PATH` 限定在临时目录，分别模拟 Git 和 Node 缺失。
 - 不断言易漂移的精确像素/截图，优先断言行为和尺寸关系。
+
+<a id="node-fixture"></a>
+### 临时 Node 项目
+
+按 [会话集成测试](../../tests/test_runtime_integration.py) 准备启停和地址冒烟环境。
+
+1. 用临时目录作为项目根目录 `root`。创建独立的 `Config(root / "launcher_config.json")`，把 `luker_path` 设为 `str(root)`。用 [`isolated_project_environment()`](../../tests/support/projects.py) 隔离两个项目的环境变量。
+2. 调用 `tests.support.projects.prepare_node_project(root)` 模拟 Luker，或传入 `name="sillytavern"` 模拟 SillyTavern。它创建 `Start.bat`、含完整包名与 `type: module` 的 `package.json`，并为 `yargs`、`ip-regex`、`env-paths` 创建依赖占位。
+3. 将 [假服务脚本](../../tests/fixtures/server.js) 复制为根目录的 `server.js`，在同目录的 `config.yaml` 写一行 `port: <空闲端口号>`，冒号后保留一个空格。脚本独立读取配置与环境变量。将临时配置的 `use_pwa_mode` 设为 `True`，脚本会断言收到 `--browserLaunchEnabled false`。自动化测试用替身拦截浏览器调用。
+4. 启动前用 `detect_project(root)` 核对项目身份。缺少清单时会得到 `UNKNOWN`，跳过已知项目的入口依赖预检，也无法验证 Luker 更新。测试缺依赖时保留有效清单，单独构造缺项场景，确认 Node 和 npm 均未启动。
+
+此脚本仅在 `127.0.0.1` 提供 HTTP 服务。HTTPS、IPv6 和更新测试分别需要相应的临时服务或一次性 Git 副本。
 
 [手册目录](README.md) · [文档地图](../README.md)

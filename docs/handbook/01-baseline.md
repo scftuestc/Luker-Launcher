@@ -6,7 +6,9 @@
 
 ## 1. 产品
 
-Luker Launcher 是 Windows 10/11 x64 上管理 Luker（`node server.js`）的常驻托盘启动器，不包含 Luker 本体。负责进程启停、日志、PWA/浏览器、托盘与关闭行为、主题与窗口、版本更新、单实例和子进程清理。Luker 目录需含 `Start.bat`、`server.js`，端口从 `config.yaml` 读取。
+Luker Launcher 是 Windows 10/11 x64 上的常驻托盘启动器。使用前需安装 Node.js 和所选项目（Luker 或 SillyTavern）。两个项目共用进程启停、日志和页面打开流程。启动器负责单实例控制和子进程清理，只有 Luker 支持版本管理和启动已注册的 Luker 应用。
+
+选择目录时检查 `Start.bat` 和 `server.js`，项目身份由根目录 `package.json` 的完整包名决定。启动器直接用 Node.js 预加载退出脚本后运行 `server.js`。服务端口优先使用项目适用的环境变量，其次读取 `config.yaml` 的顶层 `port`。优先级和启动参数见 [关键流程](02-architecture.md#runtime-flow)。
 
 ## 2. 运行环境与依赖
 
@@ -20,7 +22,7 @@ Luker Launcher 是 Windows 10/11 x64 上管理 Luker（`node server.js`）的常
 | 质量工具 | ruff `0.16.10`、mypy `2.4.0`、coverage `7.16.2` |
 | 许可证 | MIT，Copyright (c) 2026 Yaoyao |
 
-依赖版本以 `pyproject.toml` / 构建配置为最终依据。
+运行与开发依赖版本分别见 [`requirements.txt`](../../requirements.txt) 和 [`requirements-dev.txt`](../../requirements-dev.txt)。检查工具配置见 [`pyproject.toml`](../../pyproject.toml)，打包工具安装说明见 [根 README](../../README.md)，打包参数和资源清单见 [`launcher.spec`](../../launcher.spec)。
 
 ## 3. 长期约束
 
