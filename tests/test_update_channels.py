@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from luker_launcher.services import git as git_service
 from luker_launcher.services import github, version
 from luker_launcher.services import npm as npm_service
 from luker_launcher.services.version_models import CommitInfo, UpdateTarget, VersionError
@@ -44,28 +45,28 @@ class UpdateChannelTests(unittest.TestCase):
         )
         origin = root / "origin"
         origin.mkdir()
-        git(origin, "init", "-b", "release")
+        git(origin, "init", "--template=", "-b", "release")
         (origin / "Start.bat").touch()
+        (origin / "package.json").write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
 
         def revision(tag, *parents):
             (origin / "server.js").write_text(tag, encoding="utf-8")
-            (origin / "package.json").write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
-            git(origin, "add", "Start.bat", "server.js", "package.json")
+            git(origin, "add", ".")
             tree = git(origin, "write-tree")
             sha = git(origin, "commit-tree", tree, *parents, "-m", tag)
             git(origin, "tag", "-a", "--no-sign", tag, "-m", tag, sha)
-            return sha
+            return sha, tree
 
-        cls.old = revision("v1.0.0")
+        cls.old, cls.old_tree = revision("v1.0.0")
         (origin / "new-file.txt").write_text("from upstream", encoding="utf-8")
-        git(origin, "add", "new-file.txt")
-        cls.tip = revision("v1.1.0", "-p", cls.old)
+        cls.tip, _ = revision("v1.1.0", "-p", cls.old)
         git(origin, "update-ref", "refs/heads/release", cls.tip)
 
         # 每个用例从已检出旧发行版、尚无本地默认分支的副本开始。
         cls.template = root / "template"
         cls.template.mkdir()
-        git(cls.template, "init", "-b", "fixture")
+        # 不向每个工作副本复制 Git 自带的示例钩子。
+        git(cls.template, "init", "--template=", "-b", "fixture")
         git(cls.template, "remote", "add", "origin", str(origin))
         git(cls.template, "fetch", "--tags", "origin")
         git(cls.template, "remote", "set-head", "origin", "release")
@@ -97,25 +98,29 @@ class UpdateChannelTests(unittest.TestCase):
         plan = self.prepare(release=release)
         return version.apply_luker_update(plan, ensure_idle=lambda: None)
 
+    def assert_release_branch(self, head, upstream=""):
+        state = git(
+            self.repo,
+            "for-each-ref",
+            "--format=%(HEAD):%(objectname):%(upstream)",
+            "refs/heads/release",
+        )
+        self.assertEqual(state, f"*:{head}:{upstream}")
+
     def assert_attached(self):
         result = self.apply()
         self.assertTrue(result.success, result.message)
-        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.tip)
-        self.assertEqual(git(self.repo, "branch", "--show-current"), "release")
-        self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "@{u}"), "origin/release")
+        self.assert_release_branch(self.tip, "refs/remotes/origin/release")
         self.assertEqual((self.repo / "server.js").read_text(), "v1.1.0")
 
-    def assert_refused(self):
-        previous = git(self.repo, "rev-parse", "HEAD", "refs/heads/release")
-        with self.assertRaises(VersionError):
-            self.prepare()
-        self.assertEqual(git(self.repo, "rev-parse", "HEAD", "refs/heads/release"), previous)
+    def assert_detached_with_release(self, release_head):
+        heads = git(self.repo, "rev-parse", "HEAD", "refs/heads/release")
+        self.assertEqual(heads.splitlines(), [self.old, release_head])
         self.assertEqual(git(self.repo, "branch", "--show-current"), "")
         self.npm.assert_not_called()
 
     def private_commit(self, parent):
-        tree = git(self.repo, "rev-parse", "HEAD^{tree}")
-        return git(self.repo, "commit-tree", tree, "-p", parent, "-m", "private")
+        return git(self.repo, "commit-tree", self.old_tree, "-p", parent, "-m", "private")
 
     def test_same_path_replaced_after_check_cannot_fetch_again(self):
         check, target = self.check()
@@ -199,14 +204,15 @@ class UpdateChannelTests(unittest.TestCase):
 
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.tip)
         self.assertEqual((self.repo / "server.js").read_text(), "v1.1.0")
-        self.assertEqual(git(other, "branch", "--show-current"), "other")
-        self.assertEqual(git(other, "rev-parse", "HEAD"), self.old)
-        self.assertEqual(git(other, "status", "--porcelain"), "")
+        self.assertEqual(
+            git(other, "status", "--porcelain=v2", "--branch").splitlines(),
+            [f"# branch.oid {self.old}", "# branch.head other"],
+        )
 
     def test_unborn_branch_has_no_update_baseline(self):
         empty = self.repo.parent / "empty"
         empty.mkdir()
-        git(empty, "init", "-b", "release")
+        git(empty, "init", "--template=", "-b", "release")
         shutil.copyfile(self.repo / "package.json", empty / "package.json")
         self.assertTrue(version.read_local_version(str(empty)).error)
 
@@ -220,9 +226,10 @@ class UpdateChannelTests(unittest.TestCase):
         result = self.apply(release=True)
         self.assertTrue(result.success, result.message)
         self.assertEqual(git(self.repo, "branch", "--show-current"), "")
-        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.tip)
-        self.assertEqual(git(self.repo, "rev-parse", "refs/tags/v1.1.0^{commit}"), self.tip)
-        self.assertEqual(git(self.repo, "rev-parse", "refs/heads/release"), self.old)
+        refs = git(
+            self.repo, "rev-parse", "HEAD", "refs/tags/v1.1.0^{commit}", "refs/heads/release"
+        )
+        self.assertEqual(refs.splitlines(), [self.tip, self.tip, self.old])
 
     def test_fast_forward_checked_out_default_branch(self):
         git(self.repo, "switch", "-c", "release")
@@ -243,20 +250,35 @@ class UpdateChannelTests(unittest.TestCase):
         self.npm.assert_not_called()
 
     def test_ahead_or_diverged_local_branch_survives(self):
+        local = version.read_update_baseline(str(self.repo))
+        self.assertIsNone(local.error)
         for parent in (self.tip, self.old):
             with self.subTest(parent=parent):
-                git(self.repo, "update-ref", "refs/heads/release", self.private_commit(parent))
-                self.assert_refused()
+                private = self.private_commit(parent)
+                git(self.repo, "update-ref", "refs/heads/release", private)
+                with self.assertRaisesRegex(VersionError, "额外提交或已分叉"):
+                    git_service.check_fast_forward(self.repo, local, self.tip)
+                self.assert_detached_with_release(private)
 
     def test_other_upstream_is_not_replaced(self):
         git(self.repo, "branch", "other")
         git(self.repo, "branch", "--track", "release", "other")
-        self.assert_refused()
+        check, target = self.check()
+        self.assertFalse(check.commit.actionable)
+        self.assertIn("其他引用或上游", check.commit.status)
+        self.assertTrue(check.release.actionable)
+        with self.assertRaisesRegex(VersionError, "更新目标已变化"):
+            version.prepare_luker_update(check.local, check, target)
+        self.assert_detached_with_release(self.old)
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "release@{u}"), "other")
 
     def test_branch_in_another_worktree_is_not_moved(self):
         git(self.repo, "worktree", "add", "-b", "release", str(self.repo.parent / "other"))
-        self.assert_refused()
+        local = version.read_update_baseline(str(self.repo))
+        self.assertIsNone(local.error)
+        with self.assertRaisesRegex(VersionError, "其他工作树"):
+            git_service.check_fast_forward(self.repo, local, self.tip)
+        self.assert_detached_with_release(self.old)
 
     def test_branch_created_between_check_and_stop_invalidates_selection(self):
         check, target = self.check()
@@ -274,21 +296,20 @@ class UpdateChannelTests(unittest.TestCase):
         result = version.apply_luker_update(plan, ensure_idle=lambda: None)
         self.assertTrue(result.manual_recovery)
         self.assertIn("默认分支已变化", result.message)
-        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.old)
-        self.assertEqual(git(self.repo, "rev-parse", "refs/heads/release"), self.tip)
-        self.npm.assert_not_called()
+        self.assert_detached_with_release(self.tip)
 
     def test_ignored_file_collision_cancels_before_install(self):
         git(self.repo, "switch", "-c", "release")
         conflict = self.repo / "new-file.txt"
         conflict.write_text("user data", encoding="utf-8")
-        (self.repo / ".git/info/exclude").write_text("new-file.txt\n", encoding="utf-8")
+        exclude = self.repo / ".git/info/exclude"
+        exclude.parent.mkdir(exist_ok=True)
+        exclude.write_text("new-file.txt\n", encoding="utf-8")
         result = self.apply()
         self.assertFalse(result.success)
         self.assertFalse(result.rolled_back)
         self.assertEqual(conflict.read_text(encoding="utf-8"), "user data")
-        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.old)
-        self.assertEqual(git(self.repo, "branch", "--show-current"), "release")
+        self.assert_release_branch(self.old)
         self.npm.assert_not_called()
 
     def test_failed_install_preserves_original_branch_and_files(self):
@@ -297,8 +318,7 @@ class UpdateChannelTests(unittest.TestCase):
         result = self.apply()
         self.assertFalse(result.success)
         self.assertTrue(result.rolled_back, result.message)
-        self.assertEqual(git(self.repo, "branch", "--show-current"), "release")
-        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.old)
+        self.assert_release_branch(self.old)
         self.assertEqual((self.repo / "server.js").read_text(), "v1.0.0")
 
     def test_branch_changed_during_install_is_not_overwritten(self):
