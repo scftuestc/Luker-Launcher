@@ -60,6 +60,7 @@ check.bat
 ## 8.4 测试数据规则
 
 - 配置读写使用临时目录。入口与窗口测试在访问配置前替换被测模块的全局 `config`，测试发现和执行期间均不得读写用户的 `launcher_config.json`。
+- 版本测试按职责分到 `test_core_version.py`（本地版本与渠道）、`test_version_sources.py`（Git 与 GitHub）、`test_version_update.py`（检出与恢复）和 `test_npm.py`（安装与进程清理）。`tests.support.versions` 每次构造独立的本地版本、远端版本或双渠道目标。
 - 协调器测试从 `tests.support.runners` 选用记录任务的 `RecordingRunner`、同步执行的 `ImmediateRunner` 和分开记录普通与控制回调的 `FakePoster`。每个场景独立创建，测试按需调用 `run_controls()`。
 - 地址解析与假服务测试使用 `tests.support.projects.isolated_project_environment()` 隔离 `LUKER_*` 和 `SILLYTAVERN_*`，通过关键字参数注入用例所需值。保留 `PATH` 等系统变量，退出后恢复原环境。
 - 真实 Node 测试用 `tests.support.projects.prepare_node_project()` 创建临时 ESM 项目，默认模拟 Luker，传入 `sillytavern` 切换项目。它写入 `Start.bat`、带包名和 `type: module` 的清单及三个入口依赖占位。缺依赖用例单独构造项目，确认不会运行 Node 或 npm。
