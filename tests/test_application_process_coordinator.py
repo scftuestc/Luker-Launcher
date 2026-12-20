@@ -1,10 +1,15 @@
 import os
+import shutil
+import socket
+import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
+from luker_launcher.services.readiness import LukerReadinessMonitor
 
 
 class FakeConfig:
@@ -549,6 +554,90 @@ class ProcessCoordinatorTests(unittest.TestCase):
         self.assertTrue(coordinator.busy)
         coordinator.finish_action()
         self.assertFalse(coordinator.busy)
+
+
+@unittest.skipUnless(shutil.which("node"), "需要本机 Node 运行假服务")
+class RuntimeIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {"NO_PROXY": "127.0.0.1"}))
+        os.environ.pop("LUKER_PORT", None)
+        os.environ.pop("SILLYTAVERN_PORT", None)
+        self.config = FakeConfig(luker_path=str(self.root), use_pwa_mode=True)
+        self.poster = FakePoster()
+        self.logs = []
+        self.open_browser = Mock()
+        shared = dict(
+            config=self.config,
+            task_runner=ImmediateRunner(),
+            post_ui=self.poster,
+            log=self.logs.append,
+            lifecycle=LifecycleState(),
+        )
+        self.process = ProcessCoordinator(**shared)
+        self.addCleanup(self.process.stop_all)
+        self.browser = BrowserCoordinator(
+            **shared,
+            process=self.process,
+            open_browser=self.open_browser,
+            schedule=Mock(),
+        )
+        self.monitor = LukerReadinessMonitor(
+            self.process.current_session, lambda: None, interval=0.05
+        )
+        self.addCleanup(self.monitor.stop)
+        self.monitor.start()
+
+    def set_port(self, port):
+        self.config.port = port
+        (self.root / 'server.js').write_text(
+            "const server = require('node:http').createServer((req, res) => res.end('ok'));\n"
+            "process.on('SIGINT', () => server.close());\n"
+            f"server.listen({port}, '127.0.0.1');\n",
+            encoding='utf-8',
+        )
+
+    def test_running_node_keeps_its_address_until_restart(self):
+        with socket.socket() as first, socket.socket() as second:
+            first.bind(('127.0.0.1', 0))
+            second.bind(('127.0.0.1', 0))
+            port1, port2 = first.getsockname()[1], second.getsockname()[1]
+        self.set_port(port1)
+        self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
+        self.poster.run_controls()
+        old = self.process.current_session()
+        self.assertIsNotNone(old, self.logs)
+        self.config.port = port2
+        self.assertTrue(old.ready.wait(5), self.logs)
+        self.browser.on_state_change()
+        self.poster.run_controls()
+        self.open_browser.assert_called_once_with(f"http://127.0.0.1:{port1}", prefer_pwa=True)
+
+        self.set_port(port2)
+        self.process.restart()
+        self.poster.run_controls()
+        new = self.process.current_session()
+        self.assertIsNotNone(new, self.logs)
+        self.assertGreater(new.generation, old.generation)
+        self.assertTrue(new.ready.wait(5), self.logs)
+        self.browser.on_state_change()
+        self.open_browser.assert_called_once()
+        self.browser.open()
+        self.poster.run_controls()
+        self.open_browser.assert_called_with(f"http://127.0.0.1:{port2}", prefer_pwa=True)
+
+    def test_existing_listener_does_not_trigger_auto_open_after_failed_start(self):
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            self.set_port(listener.getsockname()[1])
+            self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
+            self.poster.run_controls()
+            self.browser.on_state_change()
+            self.assertIsNone(self.process.current_session())
+            self.assertTrue(any("已被占用" in line for line in self.logs))
+            self.assertFalse(self.browser.auto_pending)
+            self.open_browser.assert_not_called()
 
 
 if __name__ == "__main__":

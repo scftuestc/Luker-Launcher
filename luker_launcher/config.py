@@ -312,8 +312,8 @@ class Config:
     def get_server_port(self) -> int:
         """从 Luker 的 config.yaml 读取服务端口，读取失败时返回默认端口。
 
-        就绪探测每秒调用一次，文件未变化时直接返回缓存；
-        同一路径和错误类型只告警一次，避免刷屏。
+        进程启动和更新预检复用文件缓存。同一路径和错误类型只告警一次。
+        就绪探测直接读取本次启动的地址。
         """
         if not self.luker_path:
             return DEFAULT_PORT

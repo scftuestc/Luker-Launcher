@@ -1,6 +1,7 @@
 """Luker 版本检查与更新协调。"""
 
 import logging
+import time
 from collections.abc import Callable
 from typing import Protocol
 
@@ -10,6 +11,7 @@ from luker_launcher.application.protocols import LogSink, SettingsView, UiPoster
 from luker_launcher.application.task_runner import TaskRunner
 from luker_launcher.process.instances import external_instance_error
 from luker_launcher.process.managers import LukerProcessManager
+from luker_launcher.services.runtime import RuntimeSession
 from luker_launcher.services.version import (
     LocalVersion,
     UpdateProgress,
@@ -25,6 +27,8 @@ from luker_launcher.services.version import (
 )
 
 logger = logging.getLogger(__name__)
+
+RESTART_READY_TIMEOUT = 30.0
 
 
 class UpdateConfig(Protocol):
@@ -192,13 +196,71 @@ class UpdateCoordinator:
         if current is window and window.is_alive():
             window.set_update_progress(progress)
 
-    def start_luker_safely(self, manager: LukerProcessManager) -> str | None:
-        """启动 Luker；返回 None 表示成功，否则返回可展示的失败原因。"""
+    def _session_error(self, session: RuntimeSession, seq: int) -> str | None:
+        if self.lifecycle.exiting:
+            return "启动器正在退出"
+        if seq != self.version_check_seq:
+            return "路径已更改，请检查运行状态"
+        if self.process.current_session() is not session:
+            return "进程已退出或实例已切换，请查看日志"
+        return None
+
+    def _wait_for_ready(self, session: RuntimeSession, seq: int) -> str | None:
+        """仅更新线程等待，复用监视器信号，定期检查退出和实例失效。"""
+        deadline = time.monotonic() + RESTART_READY_TIMEOUT
+        while True:
+            error = self._session_error(session, seq)
+            if error or session.ready.is_set():
+                return error
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return "等待服务就绪超时，进程仍在运行，请查看日志"
+            session.ready.wait(min(remaining, 0.25))
+
+    def _restart_after_update(
+        self, window: SettingsView, manager: LukerProcessManager, result: UpdateResult, seq: int
+    ) -> None:
+        """代码已切换或恢复，分别报告进程创建和服务就绪。"""
+        name = "Luker " if result.success else "原版本"
+        action = "正在重启 Luker..." if result.success else "正在恢复原版本..."
+        self.post_update_progress(
+            window,
+            UpdateProgress(
+                "restarting", f"{result.message}；{action}", "info" if result.success else "warning"
+            ),
+        )
         try:
-            return None if self.process.start_manager(manager) is not None else "启动失败"
+            session = self.process.start_manager(manager)
         except Exception as error:
             logger.exception("更新后启动 Luker 失败")
-            return f"启动异常：{error}"
+            raise VersionError(f"{result.message}；{name}启动异常：{error}，请手动启动") from error
+        if session is None:
+            raise VersionError(f"{result.message}；{name}启动失败，请手动启动")
+
+        message = f"{result.message}；{name}进程已创建（PID {session.pid}），等待服务就绪..."
+        self.log(f"[启动器] {message}")
+        self.post_update_progress(window, UpdateProgress("waiting", message))
+        wait_error = self._wait_for_ready(session, seq)
+        if wait_error:
+            raise VersionError(f"{result.message}；{wait_error}")
+
+        def deliver() -> None:
+            # 等待主线程投递期间，刚就绪的进程仍有可能退出。
+            failure = self._session_error(session, seq)
+            if failure:
+                progress = UpdateProgress("error", f"{result.message}；{failure}", "error", False)
+            elif result.success:
+                progress = UpdateProgress(
+                    "done", f"{result.message}；Luker 已重启并就绪", "success", False
+                )
+            else:
+                progress = UpdateProgress(
+                    "error", f"{result.message}；原版本已恢复运行并就绪", "error", False
+                )
+            self.log(f"[{'启动器' if progress.stage == 'done' else '错误'}] {progress.message}")
+            self.deliver_update_progress(window, progress)
+
+        self.post_ui.post_control(deliver)
 
     def apply_update_target(self, target: UpdateTarget) -> bool:
         """停止 Luker、切换版本、安装依赖并按原状态重启。"""
@@ -241,9 +303,16 @@ class UpdateCoordinator:
         self.version_check_seq += 1
         seq = self.version_check_seq
 
-        def ensure_idle(*, allow_managed: bool = False) -> None:
+        def check_target() -> None:
+            if self.lifecycle.exiting:
+                raise VersionError("启动器正在退出")
             if seq != self.version_check_seq:
                 raise VersionError("Luker 路径已更改，请手动检查运行状态并重新检查更新")
+
+        def ensure_idle(*, allow_managed: bool = False) -> None:
+            check_target()
+            if not allow_managed:
+                self.process.refresh_stopped_options(active_manager)
             error = external_instance_error(
                 active_manager.luker_path,
                 active_manager.server_port,
@@ -251,6 +320,7 @@ class UpdateCoordinator:
             )
             if error:
                 raise VersionError(error)
+            check_target()
 
         def worker() -> None:
             try:
@@ -289,70 +359,28 @@ class UpdateCoordinator:
 
                 result = self.apply_update(plan, on_stage=on_stage, ensure_idle=ensure_idle)
 
-                if result.success:
-                    if not was_running:
-                        message = f"{result.message}；Luker 未运行，未自动启动"
-                        self.log(f"[启动器] {message}")
-                        self.post_update_progress(
-                            window,
-                            UpdateProgress("done", message, "success", False),
-                        )
-                        return
-
-                    ensure_idle()
-                    self.post_update_progress(
-                        window,
-                        UpdateProgress("restarting", "正在重启 Luker...", "info", True),
-                    )
-                    start_error = self.start_luker_safely(active_manager)
-                    if start_error is not None:
-                        message = f"{result.message}，但 Luker {start_error}，请手动启动"
-                        self.log(f"[错误] {message}")
-                        self.post_update_progress(
-                            window,
-                            UpdateProgress("error", message, "error", False),
-                        )
-                        return
-                    message = f"{result.message}，Luker 已重启"
+                if not was_running:
+                    if not result.success:
+                        raise VersionError(result.message)
+                    message = f"{result.message}；Luker 未运行，未自动启动"
                     self.log(f"[启动器] {message}")
                     self.post_update_progress(
-                        window,
-                        UpdateProgress("done", message, "success", False),
+                        window, UpdateProgress("done", message, "success", False)
                     )
                     return
 
-                if was_running:
-                    if (
-                        result.manual_recovery or (result.code_changed and not result.rolled_back)
-                    ) or result.dependencies_restored is False:
-                        message = f"{result.message}；未自动启动 Luker，请手动检查"
-                        self.log(f"[错误] {message}")
-                        self.post_update_progress(
-                            window,
-                            UpdateProgress("error", message, "error", False),
-                        )
-                        return
+                if not result.success and (
+                    result.manual_recovery
+                    or (result.code_changed and not result.rolled_back)
+                    or result.dependencies_restored is False
+                ):
+                    raise VersionError(f"{result.message}；未自动启动 Luker，请手动检查")
 
+                try:
                     ensure_idle()
-                    self.post_update_progress(
-                        window,
-                        UpdateProgress("restarting", "正在恢复原版本...", "warning", True),
-                    )
-                    start_error = self.start_luker_safely(active_manager)
-                    if start_error is not None:
-                        message = f"{result.message}；原版本{start_error}，请手动启动"
-                        self.log(f"[错误] {message}")
-                        self.post_update_progress(
-                            window,
-                            UpdateProgress("error", message, "error", False),
-                        )
-                        return
-
-                self.log(f"[错误] {result.message}")
-                self.post_update_progress(
-                    window,
-                    UpdateProgress("error", result.message, "error", False),
-                )
+                except VersionError as error:
+                    raise VersionError(f"{result.message}；未自动启动 Luker，{error}") from error
+                self._restart_after_update(window, active_manager, result, seq)
             except VersionError as error:
                 self.log(f"[错误] {error}")
                 self.post_update_progress(

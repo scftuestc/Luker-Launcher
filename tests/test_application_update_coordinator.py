@@ -68,9 +68,19 @@ class FakeProcess:
         self.finish_calls = 0
         self.start_failure = False
         self.session = None
+        self.new_port = 8000
+        self.on_start = lambda session: session.ready.set()
 
     def ensure_manager(self):
         return self.manager
+
+    def refresh_stopped_options(self, manager):
+        if manager.is_running:
+            raise AssertionError("不得改写存活实例")
+        manager.server_port = self.new_port
+
+    def current_session(self):
+        return self.session if self.manager.is_running else None
 
     def start_manager(self, manager):
         if not manager.start() or not manager.running_pid:
@@ -78,6 +88,7 @@ class FakeProcess:
         self.session = RuntimeSession(
             2, manager.luker_path, manager.running_pid, manager.server_port, False
         )
+        self.on_start(self.session)
         return self.session
 
     def start_worker(self, worker, *, on_failure=None, context="进程操作"):
@@ -591,6 +602,113 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.process.session.pid, 456)
         self.assertEqual(self.poster.posted, [])
 
+    def test_reports_created_process_before_waiting_for_session_readiness(self):
+        coordinator = self.make_coordinator()
+        observed = []
+
+        def start(session):
+            def ready(_timeout):
+                self.poster.run_controls()
+                progress = self.window.progress[-1]
+                observed.append((progress.stage, progress.busy, progress.message))
+                session.ready.set()
+
+            session.ready.wait = ready
+
+        self.process.on_start = start
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(len(observed), 1)
+        stage, busy, message = observed[0]
+        self.assertEqual(stage, "waiting")
+        self.assertTrue(busy)
+        self.assertIn("updated", message)
+        self.assertIn("PID 456", message)
+        self.assertIn("等待服务就绪", message)
+        self.assertEqual(self.window.progress[-1].stage, "done")
+        self.assertIn("已重启并就绪", self.window.progress[-1].message)
+
+    def test_immediate_process_exit_and_spawn_failure_never_report_restarted(self):
+        for spawn in (False, True):
+            with self.subTest(spawn=spawn):
+                coordinator = self.make_coordinator()
+                self.manager.start_result = spawn
+                self.process.on_start = lambda _session: self.manager.stop()
+                coordinator.apply_update_target(TARGET)
+                self.run_worker()
+                final = self.window.progress[-1]
+                self.assertEqual(final.level, "error")
+                self.assertIn("updated", final.message)
+                self.assertIn("已退出" if spawn else "启动失败", final.message)
+                self.assertFalse(any("已重启" in log for log in self.logs))
+                self.assertFalse(self.process.busy)
+
+    def test_exited_after_ready_before_ui_delivery_is_not_a_success(self):
+        coordinator = self.make_coordinator()
+        coordinator.apply_update_target(TARGET)
+        self.process.workers[0]()
+        self.manager.stop()
+        self.poster.run_controls()
+        self.assertEqual(self.window.progress[-1].level, "error")
+        self.assertIn("已退出", self.window.progress[-1].message)
+        self.assertFalse(any("已重启" in log for log in self.logs))
+
+    def test_wait_aborts_on_shutdown_path_change_or_reused_pid(self):
+        for reason in ("退出", "路径已更改", "实例已切换"):
+            with self.subTest(reason=reason):
+                coordinator = self.make_coordinator()
+
+                def start(session, reason=reason, coordinator=coordinator):
+                    def invalidate(_timeout):
+                        if reason == "退出":
+                            self.lifecycle.exiting = True
+                        elif reason == "路径已更改":
+                            coordinator.path_changed()
+                        else:
+                            self.process.session = RuntimeSession(
+                                3, session.path, session.pid, session.port, False
+                            )
+                        session.ready.set()
+
+                    session.ready.wait = invalidate
+
+                self.process.on_start = start
+                coordinator.apply_update_target(TARGET)
+                self.run_worker()
+                self.assertIn(reason, self.window.progress[-1].message)
+                self.assertEqual(self.window.progress[-1].stage, "error")
+                self.assertFalse(coordinator.updating)
+                self.assertFalse(self.process.busy)
+
+    def test_timeout_preserves_live_process_and_code_result_including_recovery(self):
+        for result in (UpdateResult(True, False, 'updated'), UpdateResult(False, True, 'restored')):
+            with (
+                self.subTest(result=result),
+                patch("luker_launcher.application.update_coordinator.RESTART_READY_TIMEOUT", 0),
+            ):
+                coordinator = self.make_coordinator(result=result)
+                self.process.on_start = lambda _session: None
+                coordinator.apply_update_target(TARGET)
+                self.run_worker()
+                final = self.window.progress[-1]
+                self.assertEqual(final.stage, "error")
+                self.assertIn(result.message, final.message)
+                self.assertIn("等待服务就绪超时", final.message)
+                self.assertNotIn("手动启动", final.message)
+                self.assertEqual(self.manager.events, ["stop", "start"])
+                self.assertTrue(self.manager.is_running)
+                self.assertFalse(self.process.busy)
+
+    def test_new_port_is_checked_only_after_stop_and_used_on_restart(self):
+        coordinator = self.make_coordinator()
+        self.process.new_port = 9000
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(
+            [c.args[1] for c in self.external.call_args_list], [8000, 8000, 9000, 9000]
+        )
+        self.assertEqual(self.process.session.port, 9000)
+
     def test_cache_required_before_stopping(self):
         coordinator = self.make_coordinator()
         coordinator.version_check_cache = None
@@ -647,6 +765,20 @@ class UpdateExecutionTests(unittest.TestCase):
                 self.assertEqual(self.manager.events, ["stop"])
                 self.assertEqual(len(self.applies), 1)
                 self.assertIn("外部实例", self.window.progress[-1].message)
+
+    def test_path_changed_during_final_instance_check_keeps_update_result(self):
+        coordinator = self.make_coordinator()
+
+        def check(*_args):
+            if self.external.call_count == 4:
+                coordinator.path_changed()
+
+        self.external.side_effect = check
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, ["stop"])
+        self.assertIn("updated", self.window.progress[-1].message)
+        self.assertIn("路径已更改", self.window.progress[-1].message)
 
     def test_changed_path_during_install_prevents_restart(self):
         coordinator = self.make_coordinator()
@@ -760,6 +892,7 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.manager.events, ["stop", "start"])
         self.assertEqual(self.window.progress[-1].level, "error")
         self.assertIn("failed", self.window.progress[-1].message)
+        self.assertIn("原版本已恢复运行并就绪", self.window.progress[-1].message)
 
     def test_failed_dependency_recovery_does_not_start_luker(self):
         coordinator = self.make_coordinator(

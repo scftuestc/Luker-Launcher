@@ -12,7 +12,7 @@
 | 跨线程 UI | `ui/dispatch.py` / `post()`、`post_control()` | 完成回调用 control；状态/界面合并用普通队列 |
 | 退出标志 | `application/lifecycle_state.py` | Lifecycle 写，其他只读 |
 | 进程 / 就绪 / 浏览器 | `application/process_coordinator.py` / `status_coordinator.py` / `browser_coordinator.py` | 进程协调器发布存活会话。界面三态和首次自动打开共享同一就绪事件，手动打开取消自动请求 |
-| 更新 / 生命周期 | `application/update_coordinator.py` / `lifecycle_coordinator.py` | 已处理缓存、回滚、关闭和幂等清理 |
+| 更新 / 生命周期 | `application/update_coordinator.py` / `lifecycle_coordinator.py` | 重启和恢复等待新会话就绪，退出时取消等待。关闭和幂等清理由生命周期协调器负责 |
 | 跨协调器协议 | `application/protocols.py` | 不传整个 Launcher |
 | 配置 / 端口 / 路径校验 | `config.py` / `config`、`get_server_port()`、`is_valid_luker_path()` | 键白名单在 `_normalize`；端口只匹配顶层 `port:` |
 | 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()`、`contrast_ratio()`、`readable_text_color()` | 渐变只用颜色副本，不自行解析 hex；语义色文字用可读变体 |

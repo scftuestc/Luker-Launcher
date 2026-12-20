@@ -72,21 +72,24 @@ class ProcessCoordinator:
         if not path:
             return None
 
-        port = effective_server_port(self.config.get_server_port())
-        allow_browser = not self.config.use_pwa_mode
         if manager is None or not same_path(str(manager.luker_path), path):
             manager = self.manager_factory(
                 path,
-                let_luker_open_browser=allow_browser,
-                server_port=port,
+                let_luker_open_browser=not self.config.use_pwa_mode,
+                server_port=effective_server_port(self.config.get_server_port()),
                 is_exiting=lambda: self.lifecycle.exiting,
             )
             manager.add_log_callback(self.log)
             self.manager = manager
         else:
-            manager.let_luker_open_browser = allow_browser
-            manager.server_port = port
+            self.refresh_stopped_options(manager)
         return manager
+
+    def refresh_stopped_options(self, manager: LukerProcessManager) -> None:
+        """停服后重新解析启动参数，更新期间也可能切换 config.yaml。"""
+        if manager is self.manager and not manager.is_running:
+            manager.let_luker_open_browser = not self.config.use_pwa_mode
+            manager.server_port = effective_server_port(self.config.get_server_port())
 
     def start_manager(self, manager: LukerProcessManager) -> RuntimeSession | None:
         """普通启动、重启及更新恢复共用此入口，调用方已串行化进程操作。"""
