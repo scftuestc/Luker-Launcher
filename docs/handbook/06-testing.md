@@ -66,7 +66,7 @@ check.bat
 - 地址解析与假服务测试使用 `tests.support.projects.isolated_project_environment()` 隔离 `LUKER_*` 和 `SILLYTAVERN_*`，通过关键字参数注入用例所需值。保留 `PATH` 等系统变量，退出后恢复原环境。
 - 真实 Node 测试用 `tests.support.projects.prepare_node_project()` 创建临时 ESM 项目，默认模拟 Luker，传入 `sillytavern` 切换项目。它写入 `Start.bat`、带包名和 `type: module` 的清单及三个入口依赖占位。缺依赖用例单独构造项目，确认不会运行 Node 或 npm。
 - `tests/test_runtime_integration.py` 将 `tests/fixtures/server.js` 复制到临时项目。启动器使用临时配置，Node 独立读取单行 `config.yaml` 和项目端口环境变量。验证 Luker 冷启动、兼容端口回退、双环境冲突及重启后改用新地址，不向服务脚本写入预期端口。
-- UI 测试用 fake 控件，不创建真实 Tk 窗口。
+- UI 单元测试优先用 `tests.support.widgets` 记录控件配置和文本标签。`test_log_display.py` 需要真实 Tk Text 验证标签范围与增量渲染，创建隐藏的 Tk 根窗口并在用例结束时销毁。
 - 批处理测试在临时目录放假命令。验证 `check.bat` 时将子进程的 `PATH` 限定在临时目录，分别模拟 Git 和 Node 缺失。
 - 不断言易漂移的精确像素/截图，优先断言行为和尺寸关系。
 

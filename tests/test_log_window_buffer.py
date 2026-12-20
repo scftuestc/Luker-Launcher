@@ -5,7 +5,6 @@ from luker_launcher.log.window import (
     MAX_DISPLAY_BYTES,
     MAX_DISPLAY_ENTRIES,
     LogDisplayWindow,
-    fold_long_log_text,
 )
 
 
@@ -118,6 +117,7 @@ class DisplayWindowTests(unittest.TestCase):
         self.assertEqual(self.window.matches([1], 'STRASSE'), [(1, 0, 6)])
 
     def test_center_keeps_target_inside_default_utf8_budget(self):
+        self.assertEqual(MAX_DISPLAY_BYTES, 128 * 1024)
         entries = [self.store.append('🙂' * 512) for _ in range(600)]
         self.window.replay(entries)
         self.assertEqual(self.window.display_bytes, MAX_DISPLAY_BYTES)
@@ -159,10 +159,6 @@ class DisplayWindowTests(unittest.TestCase):
         self.assertFalse(window.center(99))
         self.assertEqual(window.ids, [2])
         self.assertTrue(window.following)
-
-    def test_short_log_preview_is_unchanged(self):
-        self.assertEqual(fold_long_log_text('中文 short'), ('中文 short', 8, False))
-        self.assertEqual(MAX_DISPLAY_BYTES, 128 * 1024)
 
     def test_paused_page_can_return_to_latest_after_complete_eviction(self):
         self.store = LogStore(max_entries=2, on_evict=self.evicted.append)

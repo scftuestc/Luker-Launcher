@@ -2,17 +2,18 @@ import unittest
 from unittest.mock import patch
 
 from luker_launcher.ui.log_window import LogWindow, auto_scroll_button_colors
-
-
-class FakeWidget:
-    def __init__(self) -> None:
-        self.options: dict[str, object] = {}
-
-    def configure(self, **options: object) -> None:
-        self.options.update(options)
+from tests.support.widgets import FakeWidget
 
 
 class AutoScrollTests(unittest.TestCase):
+    def setUp(self):
+        def icon(kind, color, size=16):
+            return f'{kind}:{color}:{size}'
+
+        self.enterContext(
+            patch.multiple('luker_launcher.ui.log_window', toolbar_icon=icon, window_icon=icon)
+        )
+
     def make_window(self, enabled: bool) -> LogWindow:
         window = object.__new__(LogWindow)
         window.COLORS = {
@@ -32,43 +33,18 @@ class AutoScrollTests(unittest.TestCase):
         window._close_btn = FakeWidget()
         return window
 
-    def test_enabled_uses_scroll_icon_and_text_color(self):
-        window = self.make_window(True)
-        expected = auto_scroll_button_colors(window.COLORS, True)
-        expected.update(text='自动滚动', image='scroll:#111111:16')
-
-        with (
-            patch(
-                'luker_launcher.ui.log_window.toolbar_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-            patch(
-                'luker_launcher.ui.log_window.window_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
+    def test_scroll_button_reflects_enabled_and_paused_states(self):
+        for enabled, text, image, color in (
+            (True, '自动滚动', 'scroll:#111111:16', '#444444'),
+            (False, '已暂停', 'pause:#111111:16', '#222222'),
         ):
-            window._apply_auto_scroll_ui()
+            with self.subTest(enabled=enabled):
+                window = self.make_window(enabled)
+                window._apply_auto_scroll_ui()
 
-        self.assertEqual(window.scroll_btn.options, expected)
-
-    def test_paused_uses_pause_icon_and_text_color(self):
-        window = self.make_window(False)
-        expected = auto_scroll_button_colors(window.COLORS, False)
-        expected.update(text='已暂停', image='pause:#111111:16')
-
-        with (
-            patch(
-                'luker_launcher.ui.log_window.toolbar_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-            patch(
-                'luker_launcher.ui.log_window.window_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-        ):
-            window._apply_auto_scroll_ui()
-
-        self.assertEqual(window.scroll_btn.options, expected)
+                expected = auto_scroll_button_colors(window.COLORS, enabled)
+                expected.update(text=text, image=image, text_color=color)
+                self.assertEqual(window.scroll_btn.options, expected)
 
     def test_enabled_and_paused_colors_differ(self):
         window = self.make_window(True)
@@ -83,19 +59,9 @@ class AutoScrollTests(unittest.TestCase):
     def test_toggle_switches_between_the_two_states(self):
         window = self.make_window(True)
 
-        with (
-            patch(
-                'luker_launcher.ui.log_window.toolbar_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-            patch(
-                'luker_launcher.ui.log_window.window_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-        ):
-            window._toggle_scroll()
-            self.assertEqual(window.scroll_btn.options['text'], '已暂停')
-            window._toggle_scroll()
+        window._toggle_scroll()
+        self.assertEqual(window.scroll_btn.options['text'], '已暂停')
+        window._toggle_scroll()
 
         self.assertEqual(window.scroll_btn.options['text'], '自动滚动')
         self.assertTrue(window._auto_scroll)
@@ -103,35 +69,18 @@ class AutoScrollTests(unittest.TestCase):
     def test_refresh_rebuilds_remaining_toolbar_icons(self):
         window = self.make_window(True)
 
-        with (
-            patch(
-                'luker_launcher.ui.log_window.toolbar_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-            patch(
-                'luker_launcher.ui.log_window.window_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-        ):
-            window._refresh_toolbar_icons()
+        window._refresh_toolbar_icons()
 
         self.assertEqual(window._clear_btn.options['image'], 'trash:#111111:16')
+        self.assertEqual(window._count_icon.options['image'], 'log:#333333:16')
+        self.assertEqual(window._min_btn.options['image'], 'minimize:#777777:16')
+        self.assertEqual(window._close_btn.options['image'], 'close:#777777:16')
         self.assertEqual(window.scroll_btn.options['image'], 'scroll:#111111:16')
 
     def test_refresh_keeps_paused_warning_state(self):
         window = self.make_window(False)
 
-        with (
-            patch(
-                'luker_launcher.ui.log_window.toolbar_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-            patch(
-                'luker_launcher.ui.log_window.window_icon',
-                side_effect=lambda kind, color, size=16: f'{kind}:{color}:{size}',
-            ),
-        ):
-            window._refresh_toolbar_icons()
+        window._refresh_toolbar_icons()
 
         self.assertEqual(window.scroll_btn.options['text'], '已暂停')
         self.assertEqual(window.scroll_btn.options['text_color'], '#222222')

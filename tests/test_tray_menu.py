@@ -6,6 +6,7 @@ from luker_launcher.services.readiness import LukerState
 from luker_launcher.theme import LOGO_STOPPED_COLOR
 from luker_launcher.tray import menu as tray_menu
 from luker_launcher.tray.menu import TrayMenu
+from tests.support.widgets import FakeWidget
 
 
 class BlurChangeTests(unittest.TestCase):
@@ -70,23 +71,11 @@ class HideTests(unittest.TestCase):
         self.assertEqual(withdrawn, [True])
 
 
-class FakeBar:
-    def __init__(self) -> None:
-        self.options: dict[str, object] = {}
-
-    def configure(self, **options: object) -> None:
-        self.options.update(options)
-
-
-class FakeButton(FakeBar):
-    pass
-
-
 class MenuLogoStateTests(unittest.TestCase):
     def make_menu(self, state: LukerState) -> TrayMenu:
         menu = object.__new__(TrayMenu)
         menu._luker_state = state
-        menu._menu_logo_bars = [FakeBar() for _ in range(4)]
+        menu._menu_logo_bars = [FakeWidget() for _ in range(4)]
         menu._menu_logo_gray = True
         menu._menu_animation_id = None
         menu._menu_animation_active = False
@@ -117,10 +106,8 @@ class MenuLogoStateTests(unittest.TestCase):
         self.assertEqual(menu._menu_animation_id, 'job')
         self.assertTrue(menu._menu_animation_active)
 
-    def test_set_ready_updates_toggle_text_and_icon(self):
-        menu = self.make_menu(LukerState.STOPPED)
-        button = FakeButton()
-        menu.menu_items = {'luker_toggle': {'btn': button}}
+    def make_toggle_menu(self, state: LukerState) -> TrayMenu:
+        menu = self.make_menu(state)
         menu.COLORS = {
             'text': '#666666',
             'text_dim': '#111111',
@@ -129,101 +116,45 @@ class MenuLogoStateTests(unittest.TestCase):
             'accent': '#444444',
             'text_muted': '#555555',
         }
+        menu.menu_items = {'luker_toggle': {'btn': FakeWidget()}}
         menu.winfo_viewable = lambda: False
+        self.enterContext(
+            patch.object(tray_menu, 'menu_icon', lambda kind, color, **_kwargs: f'{kind}:{color}')
+        )
+        return menu
 
-        with patch.object(
-            tray_menu,
-            'menu_icon',
-            side_effect=lambda kind, color, **_kwargs: f'{kind}:{color}',
-        ):
-            menu.set_luker_state(LukerState.READY)
+    def test_set_ready_updates_toggle_text_and_icon(self):
+        menu = self.make_toggle_menu(LukerState.STOPPED)
+        menu.set_luker_state(LukerState.READY)
 
+        button = menu.menu_items['luker_toggle']['btn']
         self.assertEqual(button.options['text'], '停止 Luker')
         self.assertEqual(button.options['image'], 'stop:#666666')
         self.assertEqual(button.options['text_color'], '#222222')
         self.assertTrue(menu._is_running)
 
     def test_set_stopped_updates_toggle_text_and_icon(self):
-        menu = self.make_menu(LukerState.READY)
-        button = FakeButton()
-        menu.menu_items = {'luker_toggle': {'btn': button}}
-        menu.COLORS = {
-            'text': '#666666',
-            'text_dim': '#111111',
-            'error': '#222222',
-            'success': '#333333',
-            'accent': '#444444',
-            'text_muted': '#555555',
-        }
-        menu.winfo_viewable = lambda: False
+        menu = self.make_toggle_menu(LukerState.READY)
+        menu.set_luker_state(LukerState.STOPPED)
 
-        with patch.object(
-            tray_menu,
-            'menu_icon',
-            side_effect=lambda kind, color, **_kwargs: f'{kind}:{color}',
-        ):
-            menu.set_luker_state(LukerState.STOPPED)
-
+        button = menu.menu_items['luker_toggle']['btn']
         self.assertEqual(button.options['text'], '启动 Luker')
         self.assertEqual(button.options['image'], 'play:#666666')
         self.assertEqual(button.options['text_color'], '#333333')
         self.assertFalse(menu._is_running)
 
-    def test_restart_icon_and_disabled_text_share_muted_color(self):
-        menu = self.make_menu(LukerState.STOPPED)
-        toggle = FakeButton()
-        restart = FakeButton()
-        menu._is_running = False
-        menu.menu_items = {
-            'luker_toggle': {'btn': toggle},
-            'restart': {'btn': restart},
-        }
-        menu.COLORS = {
-            'text': '#666666',
-            'text_dim': '#111111',
-            'error': '#222222',
-            'success': '#333333',
-            'accent': '#444444',
-            'text_muted': '#555555',
-        }
+    def test_restart_button_follows_running_state(self):
+        menu = self.make_toggle_menu(LukerState.READY)
+        restart = FakeWidget()
+        menu.menu_items['restart'] = {'btn': restart}
 
-        with patch.object(
-            tray_menu,
-            'menu_icon',
-            side_effect=lambda kind, color, **_kwargs: f'{kind}:{color}',
-        ):
-            menu._apply_luker_toggle()
-
+        menu.set_luker_state(LukerState.STOPPED)
         self.assertEqual(restart.options['state'], 'disabled')
         self.assertEqual(restart.options['image'], 'refresh:#555555')
         self.assertEqual(restart.options['text_color'], '#555555')
         self.assertEqual(restart.options['text_color_disabled'], '#555555')
 
-    def test_restart_icon_matches_accent_when_enabled(self):
-        menu = self.make_menu(LukerState.READY)
-        toggle = FakeButton()
-        restart = FakeButton()
-        menu._is_running = True
-        menu.menu_items = {
-            'luker_toggle': {'btn': toggle},
-            'restart': {'btn': restart},
-        }
-        menu.COLORS = {
-            'text': '#666666',
-            'text_dim': '#111111',
-            'error': '#222222',
-            'success': '#333333',
-            'accent': '#444444',
-            'text_muted': '#555555',
-        }
-
-        with patch.object(
-            tray_menu,
-            'menu_icon',
-            side_effect=lambda kind, color, **_kwargs: f'{kind}:{color}',
-        ):
-            menu._apply_luker_toggle()
-
+        menu.set_luker_state(LukerState.READY)
         self.assertEqual(restart.options['state'], 'normal')
         self.assertEqual(restart.options['image'], 'refresh:#666666')
         self.assertEqual(restart.options['text_color'], '#444444')

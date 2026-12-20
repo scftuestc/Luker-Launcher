@@ -11,19 +11,7 @@ from luker_launcher.ui.log_view.display import (
     measure_log_indent,
 )
 from luker_launcher.ui.log_view.search import LogSearch
-
-
-class FakeTextbox:
-    def __init__(self) -> None:
-        self.tags = {}
-
-    def tag_configure(self, tag: str, **options: object) -> None:
-        self.tags[tag] = options
-
-
-class FakeLabel:
-    def configure(self, **options: object) -> None:
-        self.text = options["text"]
+from tests.support.widgets import FakeTextbox, FakeWidget
 
 
 class ConfigureLogTagsTests(unittest.TestCase):
@@ -78,14 +66,12 @@ class ConfigureLogTagsTests(unittest.TestCase):
 class LogDisplayTests(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
+        self.addCleanup(self.root.destroy)
         self.root.withdraw()
         self.text = tk.Text(self.root)
-        self.label = FakeLabel()
+        self.label = FakeWidget()
         self.display = LogDisplay(lambda: self.text, self.label)
         self.timestamp = datetime.datetime(2026, 1, 2, 3, 4, 5)
-
-    def tearDown(self):
-        self.root.destroy()
 
     def entry(self, entry_id: int, text: str):
         return preview_entry(LogEntry(self.timestamp, text, entry_id))
@@ -130,7 +116,7 @@ class LogDisplayTests(unittest.TestCase):
         self.display.apply_window(page, auto_scroll=True, count=3000)
         self.assertIn('retained', self.text.tag_names('1.11'))
         self.assertEqual(self.text.get('1.0', 'end').count('line '), 300)
-        self.assertEqual(self.label.text, '3000 条日志')
+        self.assertEqual(self.label.options['text'], '3000 条日志')
 
     def test_noncontiguous_page_replaces_only_bounded_window(self):
         self.display.append(
@@ -193,7 +179,7 @@ class LogDisplayTests(unittest.TestCase):
         )
         search = LogSearch(
             lambda: self.text,
-            FakeLabel(),
+            FakeWidget(),
             tk.Frame(self.root),
             lambda: colors,
             find_entries=window.search,
@@ -215,7 +201,7 @@ class LogDisplayTests(unittest.TestCase):
         self.display.append([self.entry(1, '中文🙂' * 300)], auto_scroll=False, count=1)
         self.display.reset()
         self.assertEqual(self.display.count, 0)
-        self.assertEqual(self.label.text, "0 条日志")
+        self.assertEqual(self.label.options['text'], "0 条日志")
         self.assertIsNone(self.display.last_folded_entry)
         self.assertEqual(self.display.entry_ids, [])
         self.assertEqual(self.display.entry_lines, [])

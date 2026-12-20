@@ -9,6 +9,7 @@ from luker_launcher.ui import log_window
 from luker_launcher.ui.buttons import button_colors
 from luker_launcher.ui.log_window import LogWindow
 from luker_launcher.ui.theme_styles import ThemeStyleRegistry
+from tests.support.widgets import FakeTextbox, FakeWidget
 
 COLORS = {
     'bg': '#000001',
@@ -27,25 +28,9 @@ COLORS = {
 }
 
 
-class FakeWidget:
-    def __init__(self) -> None:
-        self.options: dict[str, object] = {}
-
-    def configure(self, **options: object) -> None:
-        self.options.update(options)
-
-
 class BrokenWidget:
     def configure(self, **options: object) -> None:
         raise RuntimeError("控件已销毁")
-
-
-class FakeTextbox:
-    def __init__(self) -> None:
-        self.tags: dict[str, dict[str, object]] = {}
-
-    def tag_configure(self, tag: str, **options: object) -> None:
-        self.tags[tag] = options
 
 
 class FakeSearch:
@@ -80,24 +65,17 @@ class FakePanel:
         return self.scaling
 
 
-class FakeLabel:
-    def __init__(self) -> None:
-        self.options: dict[str, object] = {}
-
-    def configure(self, **options: object) -> None:
-        self.options.update(options)
-
-
-class FakeCTkImage:
-    def __init__(self, **kwargs: object) -> None:
-        self.kwargs = kwargs
-
-
 class ThemeArtTests(unittest.TestCase):
-    def make_window(self) -> tuple[LogWindow, FakePanel, FakeLabel]:
+    def setUp(self):
+        self.enterContext(
+            patch.object(log_window, 'render_character', lambda image, _size, _scale: image)
+        )
+        self.enterContext(patch.object(log_window.ctk, 'CTkImage', SimpleNamespace))
+
+    def make_window(self) -> tuple[LogWindow, FakePanel, FakeWidget]:
         window = object.__new__(LogWindow)
         panel = FakePanel()
-        label = FakeLabel()
+        label = FakeWidget()
         window._character_panel = panel
         window._character_label = label
         window._character_source = None
@@ -114,18 +92,12 @@ class ThemeArtTests(unittest.TestCase):
         with (
             patch.object(log_window, 'config', SimpleNamespace(theme_name='deepseek')),
             patch.object(log_window, 'theme_log_image', return_value=source),
-            patch.object(
-                log_window,
-                'render_character',
-                side_effect=lambda image, _size, _scale: image,
-            ),
-            patch.object(log_window.ctk, 'CTkImage', FakeCTkImage),
         ):
             window._apply_theme_art()
 
         self.assertEqual(panel.shown, 1)
         self.assertIsNotNone(window._character_image)
-        self.assertIn('image', label.options)
+        self.assertIs(label.options['image'], window._character_image)
         self.assertEqual(window._character_display_size, (294, 392))
 
     def test_all_preset_themes_hide_character_panel(self):
@@ -139,6 +111,32 @@ class ThemeArtTests(unittest.TestCase):
 
                 self.assertEqual(panel.removed, 1)
                 self.assertIsNone(window._character_image)
+
+    def test_physical_panel_size_is_converted_to_logical_pixels(self):
+        """winfo_* 返回物理像素，传给 CTkImage 的尺寸应为逻辑像素。"""
+        for scale, width, height in ((1.25, 400, 515), (1.5, 480, 618)):
+            with self.subTest(scale=scale):
+                window, panel, label = self.make_window()
+                window._character_source = SimpleNamespace(size=(528, 704))
+                panel.scaling = scale
+                panel.width, panel.height = width, height
+                window._fit_character_art()
+                self.assertEqual(window._character_display_size, (303, 404))
+                self.assertEqual(label.options['image'].size, (303, 404))
+
+    def test_scaling_change_rebuilds_image_when_logical_size_is_unchanged(self):
+        window, panel, label = self.make_window()
+        window._character_source = SimpleNamespace(size=(528, 704))
+        window._fit_character_art()
+        original = label.options['image']
+        self.assertEqual(original.size, (294, 392))
+
+        panel.scaling = 2.0
+        panel.width, panel.height = 640, 800
+        window._fit_character_art()
+
+        self.assertEqual(label.options['image'].size, original.size)
+        self.assertIsNot(label.options['image'], original)
 
 
 class CharacterFitTests(unittest.TestCase):
@@ -168,97 +166,6 @@ class WidgetScalingTests(unittest.TestCase):
                 return 0
 
         self.assertEqual(log_window.widget_scaling(Panel()), 1.0)
-
-
-class CharacterScalingTests(unittest.TestCase):
-    """winfo_* 返回物理像素，CTkImage 的尺寸是逻辑像素，不能混用。"""
-
-    def make_window(
-        self,
-        *,
-        scaling: float,
-        panel_size: tuple[int, int],
-    ) -> tuple[LogWindow, FakePanel]:
-        window = object.__new__(LogWindow)
-        panel = FakePanel()
-        panel.scaling = scaling
-        panel.width, panel.height = panel_size
-        label = FakeLabel()
-        window._character_panel = panel
-        window._character_label = label
-        window._character_source = SimpleNamespace(size=(528, 704))
-        window._character_display_size = None
-        window._character_display_scale = None
-        window._character_fit_job = None
-        window._character_image = None
-        return window, panel
-
-    def test_150_percent_converts_physical_panel_to_logical(self):
-        window, _ = self.make_window(
-            scaling=1.5,
-            panel_size=(480, 618),
-        )
-
-        with (
-            patch.object(
-                log_window,
-                'render_character',
-                side_effect=lambda image, _size, _scale: image,
-            ),
-            patch.object(log_window.ctk, 'CTkImage', FakeCTkImage),
-        ):
-            window._fit_character_art()
-
-        self.assertEqual(window._character_display_size, (303, 404))
-
-    def test_125_percent_converts_physical_panel_to_logical(self):
-        window, _ = self.make_window(
-            scaling=1.25,
-            panel_size=(400, 515),
-        )
-
-        with (
-            patch.object(
-                log_window,
-                'render_character',
-                side_effect=lambda image, _size, _scale: image,
-            ),
-            patch.object(log_window.ctk, 'CTkImage', FakeCTkImage),
-        ):
-            window._fit_character_art()
-
-        self.assertEqual(window._character_display_size, (303, 404))
-
-    def test_scaling_change_rebuilds_image_when_logical_size_is_unchanged(self):
-        window, panel = self.make_window(
-            scaling=1.0,
-            panel_size=(320, 400),
-        )
-        created: list[FakeCTkImage] = []
-
-        def make_image(**kwargs: object) -> FakeCTkImage:
-            image = FakeCTkImage(**kwargs)
-            created.append(image)
-            return image
-
-        with (
-            patch.object(
-                log_window,
-                'render_character',
-                side_effect=lambda image, _size, _scale: image,
-            ),
-            patch.object(log_window.ctk, 'CTkImage', make_image),
-        ):
-            window._fit_character_art()
-            self.assertEqual(window._character_display_size, (294, 392))
-            self.assertEqual(len(created), 1)
-
-            panel.scaling = 2.0
-            panel.width, panel.height = 640, 800
-            window._fit_character_art()
-
-        self.assertEqual(window._character_display_size, (294, 392))
-        self.assertEqual(len(created), 2)
 
 
 class FakeScrollbar:

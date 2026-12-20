@@ -6,14 +6,7 @@ from luker_launcher.theme import get_theme_colors
 from luker_launcher.ui.buttons import button_colors
 from luker_launcher.ui.theme_styles import ThemeStyleRegistry, ThemeTransition
 from luker_launcher.ui.tokens import MOTION_FADE_INTERVAL_MS, MOTION_THEME_FADE_MS
-
-
-class FakeWidget:
-    def __init__(self) -> None:
-        self.options: dict[str, object] = {}
-
-    def configure(self, **options: object) -> None:
-        self.options.update(options)
+from tests.support.widgets import FakeWidget
 
 
 class FakeTicker:

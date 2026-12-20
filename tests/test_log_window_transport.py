@@ -9,6 +9,7 @@ from luker_launcher.theme import (
     shade_color,
 )
 from luker_launcher.ui.log_window import LogWindow
+from tests.support.widgets import FakeWidget
 
 COLORS = {
     'bg': '#111111',
@@ -18,15 +19,14 @@ COLORS = {
 }
 
 
-class FakeWidget:
-    def __init__(self) -> None:
-        self.options: dict[str, object] = {}
-
-    def configure(self, **options: object) -> None:
-        self.options.update(options)
-
-
 class TransportButtonTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(
+            patch(
+                'luker_launcher.ui.log_window.transport_icon', lambda kind, color: f'{kind}:{color}'
+            )
+        )
+
     def make_window(self) -> LogWindow:
         window = object.__new__(LogWindow)
         window.COLORS = dict(COLORS)
@@ -43,11 +43,7 @@ class TransportButtonTests(unittest.TestCase):
     def test_running_switches_to_stop_icon_and_error_color(self):
         window = self.make_window()
 
-        with patch(
-            'luker_launcher.ui.log_window.transport_icon',
-            side_effect=lambda kind, color: f'{kind}:{color}',
-        ):
-            window.update_status(LukerState.READY)
+        window.update_status(LukerState.READY)
 
         self.assertEqual(window.play_btn.options['image'], 'stop:#111111')
         self.assertEqual(window.play_btn.options['fg_color'], COLORS['error'])
@@ -68,11 +64,7 @@ class TransportButtonTests(unittest.TestCase):
         window = self.make_window()
         window._is_running = True
 
-        with patch(
-            'luker_launcher.ui.log_window.transport_icon',
-            side_effect=lambda kind, color: f'{kind}:{color}',
-        ):
-            window.update_status(LukerState.STOPPED)
+        window.update_status(LukerState.STOPPED)
 
         self.assertEqual(window.play_btn.options['image'], 'play:#111111')
         self.assertEqual(window.play_btn.options['fg_color'], COLORS['success'])
@@ -84,11 +76,7 @@ class TransportButtonTests(unittest.TestCase):
     def test_starting_shows_warning_and_stop_icon(self):
         window = self.make_window()
 
-        with patch(
-            'luker_launcher.ui.log_window.transport_icon',
-            side_effect=lambda kind, color: f'{kind}:{color}',
-        ):
-            window.update_status(LukerState.STARTING)
+        window.update_status(LukerState.STARTING)
 
         self.assertEqual(window.play_btn.options['image'], 'stop:#111111')
         self.assertEqual(window.play_btn.options['fg_color'], COLORS['error'])
@@ -105,11 +93,7 @@ class TransportButtonTests(unittest.TestCase):
                 window._logo_bars = bars
                 window._logo_is_gray = False
 
-                with patch(
-                    'luker_launcher.ui.log_window.transport_icon',
-                    side_effect=lambda kind, color: f'{kind}:{color}',
-                ):
-                    window.update_status(state)
+                window.update_status(state)
 
                 self.assertTrue(window._logo_is_gray)
                 for bar in bars:
@@ -121,11 +105,7 @@ class TransportButtonTests(unittest.TestCase):
         window._logo_bars = bars
         window._logo_is_gray = False
 
-        with patch(
-            'luker_launcher.ui.log_window.transport_icon',
-            side_effect=lambda kind, color: f'{kind}:{color}',
-        ):
-            window.update_status(LukerState.READY)
+        window.update_status(LukerState.READY)
 
         self.assertFalse(window._logo_is_gray)
         self.assertEqual(bars[0].options, {})
@@ -134,11 +114,7 @@ class TransportButtonTests(unittest.TestCase):
         window = self.make_window()
         window.COLORS = {**COLORS, 'bg': '#abcdef'}
 
-        with patch(
-            'luker_launcher.ui.log_window.transport_icon',
-            side_effect=lambda kind, color: f'{kind}:{color}',
-        ):
-            window.update_status(LukerState.STOPPED)
+        window.update_status(LukerState.STOPPED)
 
         self.assertEqual(window.play_btn.options['image'], 'play:#abcdef')
 
