@@ -49,7 +49,8 @@ class UpdateChannelTests(unittest.TestCase):
 
         def revision(tag, *parents):
             (origin / "server.js").write_text(tag, encoding="utf-8")
-            git(origin, "add", "Start.bat", "server.js")
+            (origin / "package.json").write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
+            git(origin, "add", "Start.bat", "server.js", "package.json")
             tree = git(origin, "write-tree")
             sha = git(origin, "commit-tree", tree, *parents, "-m", tag)
             git(origin, "tag", "-a", "--no-sign", tag, "-m", tag, sha)
@@ -116,6 +117,30 @@ class UpdateChannelTests(unittest.TestCase):
         tree = git(self.repo, "rev-parse", "HEAD^{tree}")
         return git(self.repo, "commit-tree", tree, "-p", parent, "-m", "private")
 
+    def test_same_path_replaced_after_check_cannot_fetch_again(self):
+        check, target = self.check()
+        (self.repo / "package.json").write_text('{"name":"sillytavern"}', encoding="utf-8")
+        with (
+            patch.object(version.git, "fetch") as fetch,
+            self.assertRaisesRegex(VersionError, "SillyTavern"),
+        ):
+            version.prepare_luker_update(check.local, check, target)
+        fetch.assert_not_called()
+        self.npm.assert_not_called()
+
+    def test_project_changed_after_stop_cannot_checkout(self):
+        plan = self.prepare()
+
+        def replace_project():
+            (self.repo / "package.json").write_text('{"name":"another"}', encoding="utf-8")
+
+        result = version.apply_luker_update(plan, ensure_idle=replace_project)
+        self.assertFalse(result.success)
+        self.assertTrue(result.manual_recovery)
+        self.assertIn("package.json", result.message)
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.old)
+        self.npm.assert_not_called()
+
     def test_branch_baseline_skips_display_fields_and_ignores_untracked_files(self):
         git(self.repo, "switch", "-c", "release")
         (self.repo / "untracked.txt").touch()
@@ -151,12 +176,14 @@ class UpdateChannelTests(unittest.TestCase):
     def test_empty_git_directory_does_not_select_parent_repository(self):
         child = self.repo / "子目录 Luker"
         (child / ".git").mkdir(parents=True)
+        shutil.copyfile(self.repo / "package.json", child / "package.json")
         self.assertTrue(version.read_local_version(str(child)).error)
 
     def test_unborn_branch_has_no_update_baseline(self):
         empty = self.repo.parent / "empty"
         empty.mkdir()
         git(empty, "init", "-b", "release")
+        shutil.copyfile(self.repo / "package.json", empty / "package.json")
         self.assertTrue(version.read_local_version(str(empty)).error)
 
     def test_branch_named_detached_is_not_a_detached_head(self):

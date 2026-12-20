@@ -14,6 +14,7 @@
 | 进程 / 就绪 / 浏览器 | `application/process_coordinator.py` / `status_coordinator.py` / `browser_coordinator.py` | 进程协调器发布存活会话。界面三态和首次自动打开共享同一就绪事件，手动打开取消自动请求 |
 | 更新 / 生命周期 | `application/update_coordinator.py` / `lifecycle_coordinator.py` | 重启和恢复等待新会话就绪，退出时取消等待。关闭和幂等清理由生命周期协调器负责 |
 | 跨协调器协议 | `application/protocols.py` | 不传整个 Launcher |
+| 项目识别 | `project.py` / `detect_project()`、`parse_project()` | 工作区和目标提交使用相同的包名规则。启动文件存在只说明路径可选 |
 | 配置 / 端口 / 路径校验 | `config.py` / `config`、`get_server_port()`、`is_valid_luker_path()` | 键白名单在 `_normalize`；端口只匹配顶层 `port:` |
 | 主题颜色与运算 | `theme.py` / `get_theme_colors()`、`shade_color()`、`mix_color()`、`contrast_ratio()`、`readable_text_color()` | 渐变只用颜色副本，不自行解析 hex；语义色文字用可读变体 |
 | 主题能力 / 旧 ID | `theme.py` / `theme_supports_blur()`、`theme_elevation_mode()`、`LEGACY_THEME_ALIASES` | 万象白固定关闭毛玻璃；浅色不透明=shadow，其余=tonal |

@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from luker_launcher.paths import same_path
+from luker_launcher.project import ProjectProfile, detect_project, parse_project
 from luker_launcher.services import git, github, npm
 from luker_launcher.services.version_models import (
     BranchBase,
@@ -31,6 +32,14 @@ VERSION_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
 RELEASE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 
 
+def _require_luker(repo: Path) -> None:
+    project = detect_project(repo)
+    if project is ProjectProfile.SILLYTAVERN:
+        raise VersionError("当前目录为 SillyTavern，请使用该项目自己的更新方式")
+    if project is not ProjectProfile.LUKER:
+        raise VersionError("无法从 package.json 识别 Luker，已禁用版本更新")
+
+
 def read_update_baseline(repo_path: str | None) -> LocalVersion:
     """停服前只读取更新所需的工作区基线，分离头还需核对版本标签。"""
     path = Path(repo_path) if repo_path else None
@@ -48,12 +57,12 @@ def read_update_baseline(repo_path: str | None) -> LocalVersion:
         return replace(local, error="未配置 Luker 路径")
     if path is None or not path.is_dir():
         return replace(local, error="Luker 路径不存在")
-    if not git_available:
-        return replace(local, error="未找到 Git，请先安装 Git")
-    if not is_git_repo:
-        return replace(local, error="当前 Luker 目录不是 Git 仓库")
-
     try:
+        _require_luker(path)
+        if not git_available:
+            raise VersionError("未找到 Git，请先安装 Git")
+        if not is_git_repo:
+            raise VersionError("当前 Luker 目录不是 Git 仓库")
         head, branch, dirty = git.status(path)
         return replace(
             local,
@@ -323,6 +332,10 @@ def _verify_remote_target(repo: Path, target: UpdateTarget) -> None:
         raise VersionError("远端目标已变化，请重新检查更新")
     if target.kind == "release":
         _verify_tag(repo, target)
+    # 在停服前确认即将安装的提交，不能仅凭当前目录或远端标签授权。
+    manifest = git.output(repo, "cat-file", "blob", f"{target.sha}:package.json")
+    if parse_project(manifest) is not ProjectProfile.LUKER:
+        raise VersionError("目标提交的 package.json 不属于 Luker，已取消更新")
 
 
 def prepare_luker_update(
@@ -368,6 +381,7 @@ def prepare_luker_update(
         raise VersionError("当前提交未确认属于远端默认分支历史，请重新检查更新")
 
     repo = Path(local.repo_path)
+    _require_luker(repo)
     _verify_remote_target(repo, target)
     reattach = target.kind == "commit" and local.branch == "HEAD"
     if local.head == target.sha and not reattach:
@@ -389,6 +403,7 @@ def prepare_luker_update(
         if base != check.branch_base:
             raise VersionError("本地默认分支已变化，请重新检查更新")
     git.verify_checkout(repo, local.head, local.branch)
+    _require_luker(repo)
     return UpdatePlan(local, target, base)
 
 
@@ -452,13 +467,17 @@ def apply_luker_update(
             except Exception:
                 logger.debug("版本更新阶段回调失败", exc_info=True)
 
+    def verify_access() -> None:
+        ensure_idle()
+        _require_luker(repo)
+
     def install(head: str, branch: str, *, restoring: bool = False) -> None:
         def verify() -> None:
             try:
                 git.verify_checkout(repo, head, branch)
                 if not restoring and target.kind == "release":
                     _verify_tag(repo, target)
-                ensure_idle()
+                verify_access()
             except VersionError as error:
                 # 外部实例或并发改动不能按普通安装失败处理，否则回滚还会写入。
                 raise UnsafeRecovery(str(error)) from error
@@ -470,7 +489,7 @@ def apply_luker_update(
     stage("switching", f"正在切换到 {target.label}...")
     try:
         git.verify_checkout(repo, local.head, local.branch)
-        ensure_idle()
+        verify_access()
         if target.kind == "release":
             ref = _verify_tag(repo, target)
         else:
@@ -500,7 +519,7 @@ def apply_luker_update(
         return UpdateResult(False, False, f"{error}，请手动检查", code_changed=True)
     except VersionError as error:
         try:
-            _rollback(repo, local, target.sha, ensure_idle)
+            _rollback(repo, local, target.sha, verify_access)
         except VersionError as rollback_error:
             return UpdateResult(
                 False,
@@ -530,7 +549,7 @@ def apply_luker_update(
     if target.kind == "commit":
         stage("switching", f"正在接回默认分支 {target.branch}...")
         try:
-            _attach_branch(repo, plan, ensure_idle)
+            _attach_branch(repo, plan, verify_access)
         except VersionError as error:
             return UpdateResult(
                 False,

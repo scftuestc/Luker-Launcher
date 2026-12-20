@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from luker_launcher.paths import same_path
+from luker_launcher.project import ProjectProfile
 from luker_launcher.services import git, github, version
 from luker_launcher.services import npm as npm_service
 from luker_launcher.services.version_models import (
@@ -317,6 +318,7 @@ class ReadLocalVersionTests(unittest.TestCase):
         self.repo = Path(self.temp.name) / "Luker"
         self.repo.mkdir()
         (self.repo / ".git").mkdir()
+        (self.repo / "package.json").write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -400,8 +402,9 @@ class ReadLocalVersionTests(unittest.TestCase):
         self.assertIn("不存在", local.error)
 
     def test_non_git_directory(self):
+        (self.repo / ".git").rmdir()
         with patch.object(version.shutil, "which", side_effect=self.which):
-            local = version.read_local_version(self.temp.name)
+            local = version.read_local_version(str(self.repo))
 
         self.assertFalse(local.is_git_repo)
         self.assertIn("不是 Git 仓库", local.error)
@@ -664,6 +667,9 @@ class ApplyUpdateTests(unittest.TestCase):
     OLD_HEAD = "a" * 40
 
     def setUp(self):
+        self.project = self.enterContext(
+            patch.object(version, "detect_project", return_value=ProjectProfile.LUKER)
+        )
         self.head = self.OLD_HEAD
         self.branch = "release"
         self.old_branch_tip = self.OLD_HEAD
@@ -684,6 +690,8 @@ class ApplyUpdateTests(unittest.TestCase):
             return f"# branch.oid {self.head}\n# branch.head {self.branch}" + (
                 "\n1 .M tracked" if self.dirty else ""
             )
+        if args[0] == "cat-file":
+            return '{"name":"@funnycups/luker"}'
         if args[0] == "checkout":
             self.head = self.tag_sha if args[-1] == "refs/tags/v2.8.0" else args[-1]
             self.branch = "(detached)"
@@ -724,6 +732,34 @@ class ApplyUpdateTests(unittest.TestCase):
             ensure_idle=self.ensure_idle,
             on_stage=lambda stage, _message: self.stages.append(stage),
         )
+
+    def test_different_target_project_is_rejected_before_stop(self):
+        def different_target(repo, *args, **kwargs):
+            if args[0] == "cat-file":
+                self.assertEqual(args[1:], ("blob", f"{self.TARGET.sha}:package.json"))
+                return '{"name":"sillytavern"}'
+            return self.git(repo, *args, **kwargs)
+
+        with (
+            patch.object(git, "output", side_effect=different_target),
+            self.assertRaisesRegex(VersionError, "目标提交"),
+        ):
+            self.prepare()
+        self.npm.assert_not_called()
+
+    def test_project_change_during_install_blocks_storage_and_rollback(self):
+        def replace_project(_repo, *, before_storage):
+            self.project.return_value = ProjectProfile.SILLYTAVERN
+            before_storage()
+            self.fail("不应继续补装 SQLite")
+
+        self.npm.side_effect = replace_project
+        result = self.apply()
+        self.assertFalse(result.success)
+        self.assertFalse(result.rolled_back)
+        self.assertIn("SillyTavern", result.message)
+        self.npm.assert_called_once()
+        self.assertEqual([c[0] for c in self.calls].count("checkout"), 1)
 
     def test_successful_update(self):
         result = self.apply()

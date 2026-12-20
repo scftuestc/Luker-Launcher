@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.update_coordinator import UpdateCoordinator
+from luker_launcher.project import ProjectProfile
 from luker_launcher.services import git, version
 from luker_launcher.services.runtime import RuntimeSession
 from luker_launcher.services.version_models import (
@@ -564,6 +565,9 @@ class UpdateExecutionTests(unittest.TestCase):
         self.coordinator.version_check_cache = VersionCheck(
             "C:/Luker", local_version(), *remote_targets()
         )
+        self.project = self.enterContext(
+            patch.object(version, "detect_project", return_value=ProjectProfile.LUKER)
+        )
         self.remote = self.enterContext(patch.object(version, "_verify_remote_target"))
         self.external = self.enterContext(
             patch(
@@ -821,6 +825,15 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.manager.events, [])
         self.assertEqual(self.applies, [])
         self.assertIn("fetch failed", self.window.progress[-1].message)
+
+    def test_replaced_project_during_fetch_cancels_before_stop(self):
+        coordinator = self.make_coordinator()
+        self.project.side_effect = [ProjectProfile.LUKER, ProjectProfile.SILLYTAVERN]
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, [])
+        self.assertEqual(self.applies, [])
+        self.assertIn("SillyTavern", self.window.progress[-1].message)
 
     def test_path_change_during_fetch_cancels_before_stop(self):
         coordinator = self.make_coordinator()

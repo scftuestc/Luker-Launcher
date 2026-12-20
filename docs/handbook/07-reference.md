@@ -9,6 +9,7 @@
 - **Coordinator**：只负责一类业务流程、通过构造函数注入依赖的对象。
 - **组装根**：只创建对象、接线和启动主循环，不写业务细节。
 - **UiDispatcher**：后台线程到 Tk 主线程的安全队列；完成回调走 control 队列。
+- **ProjectProfile**：按 `package.json` 的 `name` 识别 `@funnycups/luker`、`sillytavern` 或未知项目。清单丢失、不可读或格式错误均按未知项目处理。
 - **RuntimeSession**：一次成功启动的受管进程及其地址、浏览器偏好与就绪事件。进程退出后失效。
 - **READY**：当前受管进程仍存活，且同一会话已连续两次收到 HTTP 响应。
 - **Job Object**：Windows 内核对象；`KILL_ON_JOB_CLOSE` 随句柄关闭终止子进程。
@@ -24,7 +25,7 @@
 
 | 键 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `luker_path` | string | `""` | Luker 根目录，需含 `Start.bat` + `server.js` |
+| `luker_path` | string | `""` | Luker 或 SillyTavern 根目录，需含 `Start.bat` + `server.js` |
 | `sillytavern_path` | string | 无 | 旧版兼容，写入新键后清理 |
 | `use_pwa_mode` | bool | `false` | 沉浸应用模式 |
 | `blur_enabled` | bool | `true` | 毛玻璃；万象白固定关闭 |

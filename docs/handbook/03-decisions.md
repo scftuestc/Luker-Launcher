@@ -29,6 +29,7 @@
 | <a id="adr-16"></a>ADR-16 | Material 采用海拔设计语言：浅色不透明主题用 Pillow 双层阴影，深色/毛玻璃主题用表面色阶；4 套主题、窗口尺寸与原地换色不变 | CTk 无 `box-shadow`；Pillow 已在依赖内；阴影层不能与整窗透明/毛玻璃混用；主题切换只换颜色，不能换几何 | 不要给深色/毛玻璃主题叠加黑色阴影；不要把 Material 做成第 5 套独立组件语言；不要新增 FAB 或打包 Roboto | `ui/elevation.py`、`ui/tokens.py`、`theme.theme_elevation_mode()` |
 | <a id="adr-17"></a>ADR-17 | Windows 隐藏启动时用私有 stdin 的 EOF 通知服务正常退出，超时由进程管理器与独立 Job 回收 | Luker 和 SillyTavern 的异步清理监听 `SIGINT`，直接终止进程会跳过清理 | 不修改服务源码、添加监听端口或向共享控制台广播信号 | `process/shutdown.cjs`、`process/managers.py`、`process/job.py` |
 | <a id="adr-18"></a>ADR-18 | 发行版按标签分离检出，最新提交在依赖安装成功后接回默认分支，只允许快进 | 保持 Luker 原生更新可用，安装失败时原分支指针未动，延续 ADR-07 的完整 SHA 与回滚保护 | 禁止强制改写分支、自动变基、覆盖其他上游或绕过工作树占用检查 | `services/version.py`、`tests/test_update_channels.py` |
+| <a id="adr-19"></a>ADR-19 | 以根目录 `package.json` 的完整包名区分项目，只有 `@funnycups/luker` 使用 Luker 更新流程 | SillyTavern 共用启动入口，但更新源和 SQLite 安装能力不同。停服前校验目标提交的清单，执行时重新确认工作区身份 | 不凭目录名、启动脚本或历史配置授权更新，不为兼容项目复制一套进程管理器 | `project.py`、`services/version.py`、`tests/test_project.py` |
 
 **补充说明**：
 
@@ -36,7 +37,7 @@
 - ADR-10 的“修复成本高”是根据回滚结果 `[推断]`；事实是悬停放大已回滚。
 - ADR-16 部分取代 `02-architecture.md` 中“不为阴影引入整窗透明或图片重绘”的旧约束：允许在不透明浅色主题上绘制卡片阴影图，仍禁止整窗透明。
 
-> 新 ADR 追加到表末；下一条 `ADR-19`。模板：`| ADR-19 | 决策 | 原因/后果 | 不要做 | 证据 |`；被取代时新增 ADR 并写“取代 ADR-xx”。
+> 新 ADR 追加到表末；下一条 `ADR-20`。模板：`| ADR-20 | 决策 | 原因/后果 | 不要做 | 证据 |`；被取代时新增 ADR 并写“取代 ADR-xx”。
 
 ---
 
