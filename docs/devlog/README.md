@@ -5,7 +5,7 @@ Agent 工作协议见根 [`AGENTS.md`](../../AGENTS.md)。本文件只规定日�
 ## 1. 写入规则
 
 1. 从 [`STATUS.md`](STATUS.md) 确认当前事实，领取下一条 DEV ID；当天从 `01` 开始，不跳号、不复用。
-2. 在 [`current.md`](current.md) 末尾追加；不要插入旧条目中间。
+2. 将新 DEV 写在 [`current.md`](current.md) 最后一条记录之后、末尾的 HTML 注释标记之前。保留该标记作为最后一个非空行。
 3. 在 [`INDEX.md`](INDEX.md) 添加一行导航；更新 `STATUS.md` 的交接摘要和 OPEN/TODO。
 4. 只有稳定知识变化时才改 `handbook/`；易变状态只写 `STATUS.md`。
 5. 默认日志控制在 10～20 行：目标、改动、验证、风险/遗留。完整输出、哈希和一次性参数只在确有追溯价值时记录。

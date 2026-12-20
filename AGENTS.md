@@ -34,7 +34,7 @@
 ## 3. 完成标准
 
 1. 跑 `check.bat`；文档结构变化时跑 `python docs/tools/check_docs.py`。
-2. 在 `docs/devlog/current.md` 末尾追加一条简洁 DEV，按 `docs/devlog/README.md` 领取 ID；只记录改动、验证、风险和下一步，不复制完整命令输出。
+2. 按 `docs/devlog/README.md` 领取 ID，在 `docs/devlog/current.md` 末尾的追加标记前写入一条简洁 DEV。记录改动、验证、风险和下一步，不复制完整命令输出。
 3. 更新 `STATUS.md` 的当前事实、OPEN/TODO；在 `INDEX.md` 添加 DEV 导航行。
 4. 只有稳定知识变化时才改 `handbook/`。当前分支、远程同步、测试数等易变状态只写 `STATUS.md`，不写入手册。
 5. 已冻结的归档正文只读；需要更正时在 `STATUS.md` 的“历史入口与勘误”追加。本轮迁移形成的归档同样冻结。
@@ -49,4 +49,4 @@
 
 ---
 
-最后更新：2026-11-29。
+最后更新：2026-12-20。
