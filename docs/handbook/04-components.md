@@ -73,7 +73,7 @@
 
 - 架构边界：`tests/test_architecture.py`；新增包或导入后必须运行。
 - 应用组合：`tests/test_application_launcher_composition.py`；覆盖构造期回调和接线。
-- UI：对应 `test_log_window_*.py`、`test_settings_window.py`，使用 fake 控件。
+- UI：日志窗口见 `test_log_window_*.py`，设置窗口交互与显示器适配见 `test_settings_window.py`，版本选择和更新进度见 `test_settings_update.py`。
 - 批处理/打包：`tests/test_packaging.py`，临时目录假命令，不运行真实打包。
 - 假 Luker：临时目录创建 `Start.bat`、`server.js`、`config.yaml`，不改用户配置。
 - `.zcode/smoke_*.py` 是可能不存在的本地工具，不是生产组件或事实源。

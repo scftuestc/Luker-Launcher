@@ -45,6 +45,32 @@ class ThemeStyleRegistryTests(unittest.TestCase):
         self.assertEqual(button.options, button_colors('secondary', colors))
         self.assertEqual(derived.options['text_color'], colors['text'])
 
+    def test_theme_change_syncs_background_through_nested_widgets(self):
+        class Panel(FakeWidget):
+            def __init__(self, child):
+                super().__init__()
+                self.child = child
+
+            def winfo_children(self):
+                return [self.child]
+
+            def cget(self, key):
+                return self.options[key]
+
+        label = FakeWidget()
+        inner = Panel(label)
+        inner.configure(fg_color=('#eeeeee', '#222222'))
+        outer = Panel(inner)
+        registry = ThemeStyleRegistry()
+        registry.bind(outer, fg_color='card')
+
+        for theme in ('keji_orange', 'dagong_white'):
+            with self.subTest(theme=theme):
+                colors = get_theme_colors(theme)
+                registry.apply(colors)
+                self.assertEqual(inner.options['bg_color'], colors['card'])
+                self.assertEqual(label.options['bg_color'], 'transparent')
+
 
 class ThemeTransitionTests(unittest.TestCase):
     def setUp(self) -> None:
