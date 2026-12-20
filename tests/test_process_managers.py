@@ -14,14 +14,7 @@ from luker_launcher.endpoints import resolve_server
 from luker_launcher.process import managers
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.project import ProjectProfile
-from tests.support import isolated_project_environment
-
-
-def install_entry_packages(root: Path, *packages: str) -> None:
-    for package in packages:
-        directory = root / "node_modules" / package
-        directory.mkdir(parents=True)
-        (directory / "package.json").write_text("{}", encoding="utf-8")
+from tests.support import install_entry_packages, isolated_project_environment, prepare_node_project
 
 
 class ProcessManagerTests(unittest.TestCase):
@@ -268,10 +261,14 @@ class NodeShutdownTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix="launcher node ")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.manager = LukerProcessManager(temp.name, let_luker_open_browser=False)
-        self.addCleanup(self.manager.stop)
         self.logs = []
         self.ready = Event()
+
+    def launch(self, source, *, wait=True, name="@funnycups/luker"):
+        prepare_node_project(self.root, name)
+        (self.root / "server.js").write_text(source, encoding="utf-8")
+        self.manager = LukerProcessManager(str(self.root), let_luker_open_browser=False)
+        self.addCleanup(self.manager.stop)
 
         def record(line):
             self.logs.append(line)
@@ -279,9 +276,6 @@ class NodeShutdownTests(unittest.TestCase):
                 self.ready.set()
 
         self.manager.add_log_callback(record)
-
-    def launch(self, source, *, wait=True):
-        (self.root / "server.js").write_text(source, encoding="utf-8")
         self.assertTrue(self.manager.start(), self.logs)
         if wait:
             self.assertTrue(self.ready.wait(5), self.logs)
@@ -289,7 +283,7 @@ class NodeShutdownTests(unittest.TestCase):
 
     def test_stop_waits_for_async_flush_and_drains_output(self):
         process = self.launch("""
-            const fs = require('node:fs');
+            import fs from 'node:fs';
             process.on('SIGINT', async () => {
                 await new Promise(resolve => setTimeout(resolve, 50));
                 fs.writeFileSync('flushed', process.argv.slice(2).join(' '));
@@ -300,22 +294,24 @@ class NodeShutdownTests(unittest.TestCase):
             console.log('ready');
         """)
         self.assertTrue(self.manager.stop(), self.logs[-1])
+        self.assertIs(self.manager.project, ProjectProfile.LUKER)
         self.assertEqual(process.returncode, 0)
         self.assertEqual((self.root / "flushed").read_text(), "--browserLaunchEnabled false")
         self.assertIn("flushed", self.logs)
         self.assertTrue(process.stdout.closed)
 
     def test_sillytavern_uses_same_browser_flag_logs_and_graceful_shutdown(self):
-        self.manager.project = ProjectProfile.SILLYTAVERN
-        install_entry_packages(self.root, "yargs", "ip-regex", "env-paths")
-        process = self.launch("""
+        process = self.launch(
+            """
             console.log(process.argv.slice(2).join(' '));
             process.on('SIGINT', () => {
                 process.stdout.write('stopped\\n', () => process.exit());
             });
             setInterval(() => {}, 1000);
             console.log('ready');
-        """)
+            """,
+            name="sillytavern",
+        )
         self.assertTrue(self.manager.stop(), self.logs)
         self.assertEqual(process.returncode, 0)
         self.assertIn("--browserLaunchEnabled false", self.logs)
@@ -326,14 +322,15 @@ class NodeShutdownTests(unittest.TestCase):
     def test_early_stop_is_delivered_when_handler_is_installed(self):
         self.launch(
             """
-            setTimeout(() => {
-                process.on('SIGINT', () => {
-                    require('node:fs').writeFileSync('early', 'ok');
-                    process.exit();
-                });
-                setInterval(() => {}, 1000);
-            }, 100);
-        """,
+            import { writeFileSync } from 'node:fs';
+            import { setTimeout as delay } from 'node:timers/promises';
+            await delay(100);
+            process.on('SIGINT', () => {
+                writeFileSync('early', 'ok');
+                process.exit();
+            });
+            setInterval(() => {}, 1000);
+            """,
             wait=False,
         )
         self.assertTrue(self.manager.stop(), self.logs)

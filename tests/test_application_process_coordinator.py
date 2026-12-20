@@ -3,16 +3,18 @@ import shutil
 import socket
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock
 
 from luker_launcher.application.browser_coordinator import BrowserCoordinator
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
+from luker_launcher.config import Config
 from luker_launcher.endpoints import resolve_server
 from luker_launcher.project import ProjectProfile
 from luker_launcher.services.readiness import LukerReadinessMonitor
-from tests.support import isolated_project_environment
+from tests.support import isolated_project_environment, prepare_node_project
 
 
 class FakeConfig:
@@ -604,7 +606,20 @@ class RuntimeIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(isolated_project_environment())
-        self.config = FakeConfig(luker_path=str(self.root), use_pwa_mode=True)
+        prepare_node_project(self.root)
+        shutil.copyfile(Path(__file__).parent / "fixtures/server.js", self.root / "server.js")
+        # 同时绑定，确保配置和两种环境变量使用互不相同的临时端口。
+        with ExitStack() as stack:
+            sockets = [stack.enter_context(socket.socket()) for _ in range(3)]
+            for sock in sockets:
+                sock.bind(("127.0.0.1", 0))
+            self.yaml_port, self.luker_port, self.legacy_port = [
+                s.getsockname()[1] for s in sockets
+            ]
+        (self.root / "config.yaml").write_text(f"port: {self.yaml_port}\n", encoding="utf-8")
+        self.config = Config(self.root / "launcher_config.json")
+        self.config.luker_path = str(self.root)
+        self.config.use_pwa_mode = True
         self.poster = FakePoster()
         self.logs = []
         self.open_browser = Mock()
@@ -629,77 +644,64 @@ class RuntimeIntegrationTests(unittest.TestCase):
         self.addCleanup(self.monitor.stop)
         self.monitor.start()
 
-    def set_port(self, port):
-        self.config.port = port
-        (self.root / 'server.js').write_text(
-            "const server = require('node:http').createServer((req, res) => res.end('ok'));\n"
-            "process.on('SIGINT', () => server.close());\n"
-            f"server.listen({port}, '127.0.0.1');\n",
-            encoding='utf-8',
-        )
-
-    def test_running_node_keeps_its_address_until_restart(self):
-        with socket.socket() as first, socket.socket() as second:
-            first.bind(('127.0.0.1', 0))
-            second.bind(('127.0.0.1', 0))
-            port1, port2 = first.getsockname()[1], second.getsockname()[1]
-        self.set_port(port1)
-        self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
+    def ready_session(self, project, port):
         self.poster.run_controls()
-        old = self.process.current_session()
-        self.assertIsNotNone(old, self.logs)
-        self.config.port = port2
-        self.assertTrue(old.ready.wait(5), self.logs)
+        session = self.process.current_session()
+        self.assertIsNotNone(session, self.logs)
+        self.assertIs(session.project, project)
+        self.assertEqual(session.port, port)
+        self.assertEqual(session.url, f"http://127.0.0.1:{port}")
+        self.assertTrue(session.ready.wait(5), self.logs)
+        return session
+
+    def test_luker_cold_start_uses_yaml_and_stops_cleanly(self):
+        self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
+        self.ready_session(ProjectProfile.LUKER, self.yaml_port)
         self.browser.on_state_change()
         self.poster.run_controls()
         self.open_browser.assert_called_once_with(
-            f"http://127.0.0.1:{port1}", prefer_pwa=True, project=ProjectProfile.UNKNOWN
+            f"http://127.0.0.1:{self.yaml_port}", prefer_pwa=True, project=ProjectProfile.LUKER
+        )
+        self.process.stop()
+        self.poster.run_controls()
+        self.assertIsNone(self.process.current_session())
+        self.assertIn("stopped @funnycups/luker", self.logs)
+
+    def test_luker_keeps_legacy_port_until_restart_with_own_override(self):
+        os.environ["SILLYTAVERN_PORT"] = str(self.legacy_port)
+        self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
+        old = self.ready_session(ProjectProfile.LUKER, self.legacy_port)
+        os.environ["LUKER_PORT"] = str(self.luker_port)
+        self.browser.on_state_change()
+        self.poster.run_controls()
+        self.open_browser.assert_called_once_with(
+            f"http://127.0.0.1:{self.legacy_port}", prefer_pwa=True, project=ProjectProfile.LUKER
         )
 
-        self.set_port(port2)
         self.process.restart()
-        self.poster.run_controls()
-        new = self.process.current_session()
-        self.assertIsNotNone(new, self.logs)
+        new = self.ready_session(ProjectProfile.LUKER, self.luker_port)
         self.assertGreater(new.generation, old.generation)
-        self.assertTrue(new.ready.wait(5), self.logs)
         self.browser.on_state_change()
         self.open_browser.assert_called_once()
         self.browser.open()
         self.poster.run_controls()
         self.open_browser.assert_called_with(
-            f"http://127.0.0.1:{port2}", prefer_pwa=True, project=ProjectProfile.UNKNOWN
+            f"http://127.0.0.1:{self.luker_port}", prefer_pwa=True, project=ProjectProfile.LUKER
         )
 
     def test_sillytavern_browser_follows_live_session_until_restart(self):
-        for package in ("yargs", "ip-regex", "env-paths"):
-            directory = self.root / "node_modules" / package
-            directory.mkdir(parents=True)
-            (directory / "package.json").write_text("{}", encoding="utf-8")
-        manifest = self.root / "package.json"
-        manifest.write_text('{"name":"sillytavern"}', encoding="utf-8")
-        with socket.socket() as first, socket.socket() as second:
-            first.bind(("127.0.0.1", 0))
-            second.bind(("127.0.0.1", 0))
-            port1, port2 = first.getsockname()[1], second.getsockname()[1]
+        prepare_node_project(self.root, "sillytavern")
         os.environ.update(
-            LUKER_PORT=str(port2),
-            SILLYTAVERN_PORT=str(port1),
+            LUKER_PORT=str(self.luker_port),
+            SILLYTAVERN_PORT=str(self.legacy_port),
             SILLYTAVERN_BROWSERLAUNCH_HOSTNAME="chat.example.invalid",
             SILLYTAVERN_BROWSERLAUNCH_PORT="8443",
         )
-        self.set_port(port1)
-        self.config.port = 8000
         self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
-        self.poster.run_controls()
-        session = self.process.current_session()
-        self.assertIsNotNone(session, self.logs)
-        self.assertEqual(session.port, port1)
-        self.assertEqual(session.url, f"http://127.0.0.1:{port1}")
-        self.assertTrue(session.ready.wait(5), self.logs)
+        session = self.ready_session(ProjectProfile.SILLYTAVERN, self.legacy_port)
         del os.environ["SILLYTAVERN_BROWSERLAUNCH_HOSTNAME"]
         del os.environ["SILLYTAVERN_BROWSERLAUNCH_PORT"]
-        manifest.write_text('{"name":"@funnycups/luker"}', encoding="utf-8")
+        prepare_node_project(self.root)
         self.browser.on_state_change()
         self.poster.run_controls()
         self.open_browser.assert_called_once_with(
@@ -711,23 +713,19 @@ class RuntimeIntegrationTests(unittest.TestCase):
         self.open_browser.assert_called_with(
             session.browser_url, prefer_pwa=True, project=ProjectProfile.SILLYTAVERN
         )
-        self.set_port(port2)
         self.process.restart()
-        self.poster.run_controls()
-        current = self.process.current_session()
-        self.assertIsNotNone(current, self.logs)
-        self.assertTrue(current.ready.wait(5), self.logs)
+        self.ready_session(ProjectProfile.LUKER, self.luker_port)
         self.browser.open()
         self.poster.run_controls()
         self.open_browser.assert_called_with(
-            f"http://127.0.0.1:{port2}", prefer_pwa=True, project=ProjectProfile.LUKER
+            f"http://127.0.0.1:{self.luker_port}", prefer_pwa=True, project=ProjectProfile.LUKER
         )
 
     def test_existing_listener_does_not_trigger_auto_open_after_failed_start(self):
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0))
             listener.listen()
-            self.set_port(listener.getsockname()[1])
+            os.environ["LUKER_PORT"] = str(listener.getsockname()[1])
             self.process.start(on_started=self.browser.schedule_auto_open_if_needed)
             self.poster.run_controls()
             self.browser.on_state_change()

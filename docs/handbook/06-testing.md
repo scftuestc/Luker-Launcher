@@ -57,7 +57,8 @@ check.bat
 
 - 配置读写使用临时目录。入口与窗口测试在访问配置前替换被测模块的全局 `config`，测试发现和执行期间均不得读写用户的 `launcher_config.json`。
 - 地址解析与假服务测试使用 `tests.support.isolated_project_environment()` 隔离 `LUKER_*` 和 `SILLYTAVERN_*`，通过关键字参数注入用例所需值。保留 `PATH` 等系统变量，退出后恢复原环境。
-- 临时项目写 `Start.bat`、`server.js`，需要端口时写 `config.yaml`。模拟 Luker 或 SillyTavern 时在根目录写对应包名的 `package.json`，启动成功用例为三个入口依赖创建占位清单，缺依赖用例确认不会运行 Node 或 npm。
+- 真实 Node 测试用 `tests.support.prepare_node_project()` 创建临时 ESM 项目，默认模拟 Luker，传入 `sillytavern` 切换项目。它写入 `Start.bat`、带包名和 `type: module` 的清单及三个入口依赖占位。缺依赖用例单独构造项目，确认不会运行 Node 或 npm。
+- 运行会话测试将 `tests/fixtures/server.js` 复制到临时项目。启动器使用临时配置，Node 独立读取单行 `config.yaml` 和项目端口环境变量。验证 Luker 冷启动、兼容端口回退、双环境冲突及重启后改用新地址，不向服务脚本写入预期端口。
 - UI 测试用 fake 控件，不创建真实 Tk 窗口。
 - 批处理测试在临时目录放假命令。验证 `check.bat` 时将子进程的 `PATH` 限定在临时目录，分别模拟 Git 和 Node 缺失。
 - 不断言易漂移的精确像素/截图，优先断言行为和尺寸关系。
