@@ -43,11 +43,16 @@ class DisplayWindowTests(unittest.TestCase):
 
     def test_store_capacity_drives_window_eviction(self):
         self.add(3000)
-        self.window.replay(self.store.snapshot())
+        # 首条虽已离开可见页，仍在历史索引中，直到下一条触发存储淘汰。
         self.assertNotIn(1, self.window.ids)
+        self.assertTrue(self.window.contains(1))
+        self.add(1, 'new')
+        self.assertEqual(self.store.snapshot()[0].id, 2)
+        self.assertFalse(self.window.contains(1))
+        self.assertTrue(self.window.contains(2))
         self.assertEqual(self.window.total, 3000)
         self.assertEqual(len(self.window.ids), MAX_DISPLAY_ENTRIES)
-        self.assertEqual(self.window.ids[-1], 3000)
+        self.assertEqual(self.window.ids[-1], 3001)
         self.assertTrue(self.window.has_earlier)
 
     def test_display_byte_limit_is_applied_to_previews(self):

@@ -107,13 +107,15 @@ class LogDisplayTests(unittest.TestCase):
         self.assertEqual(self.display.last_folded_entry.text, text)
         self.assertEqual(tuple(map(str, self.text.tag_ranges('long_log'))), ('1.0', '1.721'))
 
-    def test_common_prefix_is_not_redrawn_and_ids_stay_aligned(self):
+    def test_sliding_window_preserves_overlapping_text_and_aligned_ids(self):
         self.display.append(
             [self.entry(i, f'line {i}') for i in range(3)], auto_scroll=False, count=3
         )
+        self.text.tag_add('retained', '2.0', '4.0')
         self.display.apply_window(
             [self.entry(i, f'line {i}') for i in range(1, 4)], auto_scroll=False, count=3
         )
+        self.assertEqual(tuple(map(str, self.text.tag_ranges('retained'))), ('1.0', '3.0'))
         self.assertEqual(self.display.entry_ids, [1, 2, 3])
         self.assertEqual(
             self.text.get('1.0', 'end'),

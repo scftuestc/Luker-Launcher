@@ -1145,26 +1145,17 @@ class RunNpmTests(unittest.TestCase):
         ):
             npm_service.install(Path("C:/Luker"), before_storage=Mock())
 
-    def test_needs_storage_install_checks_native_module_path(self):
-        with tempfile.TemporaryDirectory() as directory:
-            repo = Path(directory)
-            self.assertTrue(npm_service._needs_storage_install(repo))
-            native = repo / npm_service.SQLITE_NATIVE_PATH
-            native.parent.mkdir(parents=True)
-            native.write_bytes(b"")
-            self.assertFalse(npm_service._needs_storage_install(repo))
-
     def test_runs_storage_install_when_native_module_missing(self):
         with (
+            tempfile.TemporaryDirectory() as directory,
             patch.object(npm_service, "executable", return_value="npm.cmd"),
-            patch.object(npm_service, "_needs_storage_install", return_value=True),
             patch.object(
                 npm_service,
                 "_run_npm_process",
                 side_effect=[completed(), completed()],
             ) as run,
         ):
-            npm_service.install(Path("C:/Luker"), before_storage=Mock())
+            npm_service.install(Path(directory), before_storage=Mock())
 
         self.assertEqual(run.call_count, 2)
         self.assertEqual(run.call_args_list[0].args[0][1], "install")
@@ -1175,14 +1166,22 @@ class RunNpmTests(unittest.TestCase):
         self.assertEqual(run.call_args_list[1].kwargs["env"]["NODE_ENV"], "production")
 
     def test_skips_storage_install_when_native_module_present(self):
+        guard = Mock()
         with (
+            tempfile.TemporaryDirectory() as directory,
             patch.object(npm_service, "executable", return_value="npm.cmd"),
-            patch.object(npm_service, "_needs_storage_install", return_value=False),
             patch.object(npm_service, "_run_npm_process", return_value=completed()) as run,
         ):
-            npm_service.install(Path("C:/Luker"), before_storage=Mock())
+            # 独立使用 Luker Start.bat 约定的路径，避免与被测常量一起漂移。
+            repo = Path(directory)
+            native = repo / "node_modules/better-sqlite3/build/Release/better_sqlite3.node"
+            native.parent.mkdir(parents=True)
+            native.touch()
+            npm_service.install(repo, before_storage=guard)
 
         run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][1], "install")
+        guard.assert_not_called()
 
     def test_storage_install_failure_raises(self):
         with (

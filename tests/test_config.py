@@ -434,7 +434,9 @@ class ConfigTests(unittest.TestCase):
                 config = self._browser_config(
                     ProjectProfile.LUKER, f"port: 8123\nbrowserLaunch:\n  hostname: '{name}'\n"
                 )
-                self.assertIn(config.get_browser_target()[1], (None, "http://127.0.0.1:8123"))
+                self.assertEqual(
+                    config.get_browser_target(), (ProjectProfile.LUKER, "http://127.0.0.1:8123")
+                )
 
     def test_server_port_reads_only_top_level(self):
         luker_dir = Path(self.temp_dir.name) / "Luker"
