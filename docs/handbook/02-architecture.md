@@ -35,7 +35,8 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 - 目录校验要求 `Start.bat` 和 `server.js` 均为普通文件。`detect_project()` 按根目录 `package.json` 的 `name` 区分 `@funnycups/luker` 和 `sillytavern`。清单缺失、不可读、格式错误或包名不匹配时归为 `UNKNOWN`，不启用 Luker 版本管理。
 - `ProcessCoordinator` 在主线程创建或复用管理器，后台执行启停。重启先停旧进程，成功后经 `post_control` 回主线程核对路径并接管管理器，然后排队启动。路径再次变化、投递失败或开始退出时取消重启。
-- 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、项目、路径、PID、端口、探测地址、浏览器地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。停服后即使路径没变也重新识别项目。SillyTavern 只用 `SILLYTAVERN_PORT` 覆盖顶层配置，Luker 优先使用 `LUKER_PORT`，其次使用 `SILLYTAVERN_PORT`。
+- 服务端口取 `config.yaml` 顶层 `port`，缺失或无效时默认为 8000。SillyTavern 只用 `SILLYTAVERN_PORT` 覆盖配置，Luker 依次查找 `LUKER_PORT`、`SILLYTAVERN_PORT`。首个已设置的覆盖值无效时，端口解析失败。
+- 普通启动、重启和更新恢复共用 `start_manager()`。获得存活 PID 后发布新的 `RuntimeSession`，固定启动代次、项目、路径、PID、端口、探测地址、浏览器地址和 PWA 偏好。运行期间重复启动保留当前实例，配置变更到下次启动才应用。停服后即使路径没变也重新识别项目。
 - 对已识别的两个项目，启动前检查 `src/command-line.js` 依赖的 `yargs`、`ip-regex` 和 `env-paths`，允许上级目录安装。缺项时提示用户用项目自己的 `Start.bat` 修复。普通启动不执行 npm，不要求 SQLite 原生模块，不改 Node 环境变量。
 - `LukerProcessManager` 直接运行 `node --require <shutdown.cjs> server.js`，PWA 加 `--browserLaunchEnabled false`。预加载文件由启动器提供，服务目录和应用参数保持原样。
 - 停止、重启、更新停服和退出均通过关闭专用 stdin 触发服务自己的 `SIGINT` 清理。等待上限 5 秒，超时则强制回收。非零退出或强制回收会记录警告并中止本次自动重启和更新。
@@ -51,7 +52,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 **浏览器/PWA**
 
-- 首次启动成功且启用 PWA 时，浏览器等待该会话的 READY 通知，最多 30 秒。由主线程处理通知和超时，打开前复核会话与退出状态。浏览器不再发送独立 HTTP 探测。
+- 首次启动成功且启用 PWA 时，浏览器等待该会话的 READY 通知，最多 30 秒。主线程处理通知和超时，打开前复核会话与退出状态。
 - `RuntimeSession.browser_url` 用于打开页面。对已识别项目，`browserLaunch.hostname` 与 `browserLaunch.port` 可覆盖浏览器目标，端口为 `-1` 时继承服务端口。双栈显式启用时自动主机使用 localhost 或按 `avoidLocalhost` 使用 IPv6 回环地址。
 - 手动打开取消待执行的自动请求，使用运行会话的地址与 PWA 偏好。没有受管实例时，按当前路径识别项目和有效端口。服务端口覆盖值无效时提示检查配置，不打开其他地址。
 - 普通模式直接使用默认浏览器。沉浸模式下，Luker 先尝试已配置且通过校验的 APPX，再尝试自动发现的 APPX，均未启动时再选 Edge 启动方式。
@@ -96,15 +97,14 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 - 搜索按 ID 记录每条预览的首次命中，位置和长度按折叠大小写前的字符计算。只有 `LogDisplay` 负责从当前页换算 Tk 文本位置，包括正文前的时间分隔线和多行文本。实时搜索只为新命中增加高亮，翻页后按当前页恢复标签。
 - 日志滚动位置在同一事件周期合并为最后一次；滚动条交给 Tk 正常绘制，不调用 `update_idletasks()` 抢跑全局布局。
 
+<a id="theme-window"></a>
 **主题与窗口**
 
-- `PRESET_THEMES` 分离颜色和元数据；`ui/theme_styles.py` 统一注册控件样式和调色板过渡，主窗口、设置页与托盘均原地换色，不销毁控件。
-- 当前 4 套主题：`keji_orange`（克己橙）、`haji_purple`（哈基紫）、`dagong_white`（万象白）、`deepseek`（无忧蓝）；历史旧 ID 由 `LEGACY_THEME_ALIASES` 迁移。未发布阶段的 `jingfen_purple` 不保留兼容别名，按未知主题回退默认主题。
-- 四套主题均有设置页主题卡图，以 200×200 逻辑像素显示。悬停时只改变颜色和海拔，图片与卡片尺寸不变。日志窗口已接入立绘面板和渲染逻辑，四套主题均未声明 `log_image`，因此面板隐藏，日志区占满全宽。立绘资产（3:4、圆角、左 16% 渐隐）保留。
+- `PRESET_THEMES` 分离颜色和元数据。应用配色独立于系统外观，主题 ID 与兼容规则见[配置表](07-reference.md#config-schema)。`ui/theme_styles.py` 统一注册控件样式和调色板过渡，主窗口、设置页与托盘均原地换色。
+- 四套预设均未声明 `log_image`，日志窗口因此隐藏立绘面板，日志区占满全宽。卡图与立绘规格见[主题资源](04-components.md#theme-assets)。
 - 日志窗口固定 960×640，设置窗口 600×720；跨屏使用 `refit_window_to_monitor()`。
 - Tk `winfo_*`/Win32 坐标是物理像素；CTk 几何和 `CTkImage(size)` 是逻辑像素。立绘缓存包含 scale；负坐标用 `+-100` 绝对格式。
-- CustomTkinter 负责控件圆角、语义色板和样式，`ui/window_utils.py` 通过 Win32 适配顶层窗口圆角和毛玻璃。按 ADR-16，浅色且不支持毛玻璃的主题（万象白）用 `ui/elevation.py` 绘制 Pillow 双层卡片阴影，其他主题使用表面色阶。手动关闭毛玻璃不切换阴影模式。
-- 当前四套应用配色不等于系统 Light/Dark/System 模式；增加跟随系统外观属于独立配置与主题设计任务。
+- CustomTkinter 负责控件圆角、语义色板和样式，`ui/window_utils.py` 通过 Win32 适配顶层窗口圆角和毛玻璃。按 [ADR-16](03-decisions.md#adr-16)，浅色且不支持毛玻璃的主题用 Pillow 双层卡片阴影，其他主题使用表面色阶。手动关闭毛玻璃不切换阴影模式。
 
 ## 2.4 线程与状态
 

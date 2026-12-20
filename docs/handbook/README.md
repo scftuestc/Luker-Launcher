@@ -12,4 +12,4 @@
 | HB-06 | [`06-testing.md`](06-testing.md) | 测试、人工验证、发布 |
 | HB-07 | [`07-reference.md`](07-reference.md) | 术语、配置 schema |
 
-更新规则：只在稳定事实变化时修改；ADR/LSN 只追加，被取代时新增 ADR 并标注关系。当前分支、远程同步、工作区、测试数/覆盖率等易变状态只写 `STATUS.md`。历史 `§N` 映射见 [`../README.md#legacy-numbering`](../README.md#legacy-numbering)。
+历史日志中的 `§N` 见[旧章节映射](../README.md#legacy-numbering)。
