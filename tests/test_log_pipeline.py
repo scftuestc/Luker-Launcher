@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from luker_launcher.log import pipeline
+from luker_launcher.log.classify import get_tag_for_line
 from luker_launcher.log.pipeline import (
     ACTIVE_POLL_MS,
     LIVE_SEARCH_REFRESH_MS,
@@ -102,6 +103,39 @@ def seed(fixture, *lines: str) -> None:
     for line in lines:
         fixture.controller.add_log(line)
     fixture.controller.drain_once()
+
+
+class ServerLogTests(unittest.TestCase):
+    def test_security_alert_remains_last_error_after_override_and_listen(self):
+        # 两个项目的 users.js 先报告安全错误，允许覆盖时仍可能继续启动。
+        warning = (
+            "Security has been overridden. If it's not a trusted network, change the settings."
+        )
+        for project in ("Luker", "SillyTavern"):
+            with self.subTest(project=project):
+                alert = (
+                    f"Your current {project} configuration is insecure "
+                    "(listening to non-localhost). Enable whitelisting, basic authentication "
+                    "or user accounts."
+                )
+                listening = f"{project} is listening on IPv4: 0.0.0.0:8000"
+                fixture = make_controller()
+                seed(fixture, alert, warning, listening)
+                self.assertEqual(get_tag_for_line(alert), "error")
+                self.assertEqual(get_tag_for_line(warning), "warn")
+                self.assertEqual(get_tag_for_line(listening), "success")
+                self.assertIsNotNone(fixture.controller.last_error)
+                self.assertEqual(fixture.controller.last_error.text, alert)
+
+    def test_startup_and_shutdown_messages(self):
+        for line, tag in (
+            ("Error: Failed to start server on both IPv6 and IPv4", "error"),
+            ("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'ip-regex'", "error"),
+            ("[警告] Luker 退出码为 1，请检查清理日志", "warn"),
+            ("[信息] SillyTavern 已停止", "info"),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(get_tag_for_line(line), tag)
 
 
 class LogControllerReplayTests(unittest.TestCase):
