@@ -58,7 +58,7 @@ def _log_dpi_awareness() -> None:
 def main() -> None:
     # import 阶段不碰任何窗口系统，进入 main() 才正式初始化 GUI 相关设置
     logging_setup.setup_logging()
-    # 配置在 import 阶段读取，错误要等日志系统就绪后才能写进 launcher.log
+    # 在主线程首次读取配置，日志就绪后立即报告读取错误。
     config.report_load_error()
     logger.info("Luker Launcher v%s 启动", APP_VERSION)
 

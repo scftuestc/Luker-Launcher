@@ -23,7 +23,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 
 ## 2.2 启动顺序
 
-1. `bootstrap.entrypoint.main()` 配置日志、补报配置读取错误、设置 Per-Monitor DPI。
+1. `bootstrap.entrypoint.main()` 配置日志，在主线程首次读取并缓存配置、报告读取错误，再设置 Per-Monitor DPI。导入模块时不访问用户配置。
 2. 设置 CTk dark 主题并获取单实例；构造 `LukerLauncher`、`UiDispatcher`、`LifecycleState`、`TaskRunner` 和 Coordinator。
 3. `run()`：路径引导 → 日志窗口 → UI 泵 → 进程管理器 → 状态探测 → 托盘 → 排队首次启动 → `mainloop()`。首次启动成功后在主线程登记 PWA 自动打开。
 4. 主循环返回后由 `LifecycleCoordinator.shutdown()` 幂等清理。

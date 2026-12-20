@@ -5,6 +5,7 @@ import json
 import logging
 import os
 from collections.abc import Callable
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -86,17 +87,17 @@ class Config:
         self.config_path = (
             Path(config_path) if config_path is not None else get_app_dir() / self.CONFIG_FILE
         )
-        # import 阶段日志系统可能还没初始化，先缓冲错误，等 main 初始化后再上报
         self._load_error: str | None = None
         # 一次替换整份缓存，避免不同项目的文件签名和解析结果错配。
         self._address_cache: tuple[str, tuple[int, int] | None, dict[str, str]] | None = None
         self._port_warning_key: tuple[str, type[BaseException]] | None = None
-        self._config: dict[str, Any] = self._load_config()
         self._theme_change_callbacks: list[Callable[[dict[str, str]], None]] = []
         self._blur_change_callbacks: list[Callable[[bool], None]] = []
         self._close_behavior_callbacks: list[Callable[[str], None]] = []
 
-    def _load_config(self) -> dict[str, Any]:
+    @cached_property
+    def _config(self) -> dict[str, Any]:
+        """首次使用时读取一次，导入模块和创建实例均不访问用户配置。"""
         if not self.config_path.exists():
             return {}
 
@@ -117,11 +118,12 @@ class Config:
     @property
     def load_error(self) -> str | None:
         """返回尚未上报的配置读取错误。"""
+        _ = self._config  # 启动时可能先检查读取错误，再访问其他属性。
         return self._load_error
 
     def report_load_error(self) -> bool:
         """在日志系统初始化后补报配置读取错误；只输出一次。"""
-        error = self._load_error
+        error = self.load_error
         if error is None:
             return False
         self._load_error = None

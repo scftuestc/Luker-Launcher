@@ -7,6 +7,9 @@ from luker_launcher.application.launcher import LukerLauncher
 
 
 class MainStartupTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(main, 'config'))
+
     def test_second_instance_shows_message_and_skips_launcher(self):
         order: list[str] = []
 

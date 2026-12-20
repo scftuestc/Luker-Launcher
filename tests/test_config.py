@@ -27,6 +27,15 @@ class ConfigTests(unittest.TestCase):
         (luker_dir / "config.yaml").write_text(port_text, encoding="utf-8")
         return luker_dir
 
+    def test_default_config_reads_once_on_first_use(self):
+        with patch("luker_launcher.config.get_app_dir", return_value=self.config_path.parent):
+            config = Config()
+
+        self._write({"theme": "deepseek"})
+        self.assertEqual(config.theme_name, "deepseek")
+        self._write({"theme": "dagong_white"})
+        self.assertEqual(config.theme_name, "deepseek")
+
     def test_missing_file_uses_defaults(self):
         config = Config(self.config_path)
         self.assertEqual(config.theme_name, DEFAULT_THEME)
@@ -46,8 +55,8 @@ class ConfigTests(unittest.TestCase):
     def test_invalid_json_does_not_log_before_logging_is_configured(self):
         self.config_path.write_text("{not json", encoding="utf-8")
 
-        with self.assertNoLogs("config", level="WARNING"):
-            Config(self.config_path)
+        with self.assertNoLogs("luker_launcher.config", level="WARNING"):
+            self.assertIsNotNone(Config(self.config_path).load_error)
 
     def test_invalid_utf8_config_uses_defaults(self):
         self.config_path.write_bytes(b'{"theme": "\xff"}')

@@ -773,6 +773,7 @@ class ThemePreservationTests(unittest.TestCase):
         check_button, update_button = Mock(), Mock()
 
         with (
+            patch.object(settings_window, 'config', SimpleNamespace(luker_path=None)),
             patch.object(settings_window.ctk, 'CTkFrame'),
             patch.object(settings_window.ctk, 'CTkFont'),
             patch.object(settings_window.ctk, 'CTkLabel'),
