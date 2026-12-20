@@ -12,6 +12,7 @@ from luker_launcher.application.task_runner import TaskRunner
 from luker_launcher.paths import same_path
 from luker_launcher.process.instances import external_instance_error
 from luker_launcher.process.managers import LukerProcessManager
+from luker_launcher.project import ProjectProfile
 from luker_launcher.services.runtime import RuntimeSession
 from luker_launcher.services.version import (
     apply_luker_update,
@@ -19,6 +20,7 @@ from luker_launcher.services.version import (
     prepare_luker_update,
     read_local_version,
     read_update_baseline,
+    require_luker,
 )
 from luker_launcher.services.version_models import (
     LocalVersion,
@@ -345,6 +347,10 @@ class UpdateCoordinator:
 
                 try:
                     ensure_idle()
+                    # 启动参数在外部实例检查前读取，检查期间项目仍可能被替换。
+                    if manager.project is not ProjectProfile.LUKER:
+                        raise VersionError("项目身份已变化，请检查 package.json")
+                    require_luker(manager.luker_path)
                 except VersionError as error:
                     raise VersionError(f"{result.message}；未自动启动 Luker，{error}") from error
                 self._restart_after_update(window, manager, result, seq)

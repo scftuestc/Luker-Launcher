@@ -3,7 +3,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from luker_launcher.application.lifecycle_state import LifecycleState
+from luker_launcher.application.process_coordinator import ProcessCoordinator
 from luker_launcher.application.update_coordinator import UpdateCoordinator
+from luker_launcher.endpoints import ServerAddress
 from luker_launcher.project import ProjectProfile
 from luker_launcher.services import git, version
 from luker_launcher.services.runtime import RuntimeSession
@@ -39,6 +41,7 @@ class FakeManager:
         start_result: bool = True,
     ) -> None:
         self.luker_path = Path(path)
+        self.project = ProjectProfile.LUKER
         self.server_port = 8000
         self.running_pid = 123 if running else None
         self.is_running = running
@@ -779,6 +782,57 @@ class UpdateExecutionTests(unittest.TestCase):
                 self.assertEqual(self.manager.events, ["stop"])
                 self.assertEqual(len(self.applies), 1)
                 self.assertIn("外部实例", self.window.progress[-1].message)
+
+    def test_project_change_blocks_restart_after_update_or_recovery(self):
+        for result, replacement in (
+            (UpdateResult(True, False, "updated", True), ProjectProfile.SILLYTAVERN),
+            (UpdateResult(False, True, "restored", True), ProjectProfile.UNKNOWN),
+        ):
+            with self.subTest(result=result):
+                coordinator = self.make_coordinator(result=result)
+                self.config.use_pwa_mode = False
+                self.config.get_server_options = lambda _: (8000, ServerAddress())
+                process = ProcessCoordinator(
+                    config=self.config,
+                    task_runner=self.runner,
+                    post_ui=self.poster,
+                    log=self.logs.append,
+                    lifecycle=self.lifecycle,
+                )
+                coordinator.process = process
+                process.manager = self.manager
+                self.manager.start_result = False  # 若回归，避免等待就绪超时
+
+                # 即使随后又读到 Luker，也不能用其他项目的启动参数。
+                def detect(_path, replacement=replacement):
+                    return replacement if self.applies else ProjectProfile.LUKER
+
+                with patch("luker_launcher.application.process_coordinator.detect_project", detect):
+                    self.assertTrue(coordinator.apply_update_target(TARGET))
+                    self.runner.workers[0]()
+                    self.poster.run_controls()
+                self.assertIs(self.manager.project, replacement)
+                self.assertEqual(self.manager.events, ["stop"])
+                self.assertIsNone(process.current_session())
+                self.assertFalse(process.busy)
+                final = self.window.progress[-1]
+                self.assertEqual(final.level, "error")
+                self.assertIn(result.message, final.message)
+                self.assertIn("未自动启动", final.message)
+
+    def test_manifest_changed_during_final_instance_check_blocks_restart(self):
+        coordinator = self.make_coordinator()
+
+        def check(*_args):
+            if self.applies:
+                self.project.return_value = ProjectProfile.SILLYTAVERN
+
+        self.external.side_effect = check
+        coordinator.apply_update_target(TARGET)
+        self.run_worker()
+        self.assertEqual(self.manager.events, ["stop"])
+        self.assertIn("updated", self.window.progress[-1].message)
+        self.assertIn("未自动启动", self.window.progress[-1].message)
 
     def test_path_changed_during_final_instance_check_keeps_update_result(self):
         coordinator = self.make_coordinator()

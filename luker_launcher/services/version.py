@@ -32,7 +32,8 @@ VERSION_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?")
 RELEASE_TAG = re.compile(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 
 
-def _require_luker(repo: Path) -> None:
+def require_luker(repo: Path) -> None:
+    """每次从工作区重读项目身份，保护更新操作和更新后的自动启动。"""
     project = detect_project(repo)
     if project is ProjectProfile.SILLYTAVERN:
         raise VersionError("当前目录为 SillyTavern，请使用该项目自己的更新方式")
@@ -58,7 +59,7 @@ def read_update_baseline(repo_path: str | None) -> LocalVersion:
     if path is None or not path.is_dir():
         return replace(local, error="Luker 路径不存在")
     try:
-        _require_luker(path)
+        require_luker(path)
         if not git_available:
             raise VersionError("未找到 Git，请先安装 Git")
         if not is_git_repo:
@@ -381,7 +382,7 @@ def prepare_luker_update(
         raise VersionError("当前提交未确认属于远端默认分支历史，请重新检查更新")
 
     repo = Path(local.repo_path)
-    _require_luker(repo)
+    require_luker(repo)
     _verify_remote_target(repo, target)
     reattach = target.kind == "commit" and local.branch == "HEAD"
     if local.head == target.sha and not reattach:
@@ -403,7 +404,7 @@ def prepare_luker_update(
         if base != check.branch_base:
             raise VersionError("本地默认分支已变化，请重新检查更新")
     git.verify_checkout(repo, local.head, local.branch)
-    _require_luker(repo)
+    require_luker(repo)
     return UpdatePlan(local, target, base)
 
 
@@ -469,7 +470,7 @@ def apply_luker_update(
 
     def verify_access() -> None:
         ensure_idle()
-        _require_luker(repo)
+        require_luker(repo)
 
     def install(head: str, branch: str, *, restoring: bool = False) -> None:
         def verify() -> None:
