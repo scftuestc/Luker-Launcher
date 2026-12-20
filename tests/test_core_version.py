@@ -7,7 +7,8 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from luker_launcher.services import github, version
+from luker_launcher.paths import same_path
+from luker_launcher.services import git, github, version
 from luker_launcher.services import npm as npm_service
 from luker_launcher.services.version_models import (
     CommitInfo,
@@ -46,12 +47,10 @@ def local_version(**overrides) -> LocalVersion:
         git_available=True,
         npm_available=True,
         is_git_repo=True,
-        describe="v2.8.0-75-g755925947",
         branch="release",
         head="a" * 40,
         short_head="aaaaaaa",
         date="2026-10-26",
-        subject="local subject",
         current_tag=None,
         dirty=False,
         path_matches=True,
@@ -115,8 +114,8 @@ class GitProxyFallbackTests(unittest.TestCase):
     def test_network_command_retries_without_proxy(self):
         first = completed(1, stderr="Failed to connect over proxy 127.0.0.1")
         second = completed(0, stdout="ok")
-        with patch.object(version, "_run", side_effect=[first, second]) as run:
-            result = version._git(Path("C:/Luker"), "fetch", network=True)
+        with patch.object(git, "_run", side_effect=[first, second]) as run:
+            result = git.run(Path("C:/Luker"), "fetch", network=True)
 
         self.assertEqual(result.returncode, 0)
         self.assertEqual(run.call_count, 2)
@@ -127,89 +126,73 @@ class GitProxyFallbackTests(unittest.TestCase):
 
     def test_non_proxy_failure_is_not_retried(self):
         failure = completed(1, stderr="fatal: not a git repository")
-        with patch.object(version, "_run", return_value=failure) as run:
-            result = version._git(Path("C:/Luker"), "fetch", network=True)
+        with patch.object(git, "_run", return_value=failure) as run:
+            result = git.run(Path("C:/Luker"), "fetch", network=True)
 
         self.assertEqual(result.returncode, 1)
         run.assert_called_once()
 
     def test_local_command_does_not_retry(self):
         failure = completed(1, stderr="Failed to connect over proxy")
-        with patch.object(version, "_run", return_value=failure) as run:
-            version._git(Path("C:/Luker"), "status")
+        with patch.object(git, "_run", return_value=failure) as run:
+            git.run(Path("C:/Luker"), "status")
 
         run.assert_called_once()
 
 
 class GitOutputTests(unittest.TestCase):
     def test_strips_output(self):
-        with patch.object(version, "_git", return_value=completed(stdout=" value \n")):
-            self.assertEqual(version._git_output(Path("C:/Luker"), "status"), "value")
+        with patch.object(git, "run", return_value=completed(stdout=" value \n")):
+            self.assertEqual(git.output(Path("C:/Luker"), "status"), "value")
 
     def test_failure_raises_readable_error(self):
         with (
-            patch.object(version, "_git", return_value=completed(1, stderr="boom")),
+            patch.object(git, "run", return_value=completed(1, stderr="boom")),
             self.assertRaisesRegex(VersionError, "boom"),
         ):
-            version._git_output(Path("C:/Luker"), "status")
+            git.output(Path("C:/Luker"), "status")
 
 
 class RelationTests(unittest.TestCase):
     HEAD = "a" * 40
     TARGET = "b" * 40
 
-    def test_same_commit_is_up_to_date(self):
-        self.assertEqual(
-            version._relation(Path("C:/Luker"), self.HEAD, self.HEAD),
-            ("up_to_date", 0, 0),
+    def test_missing_commit_is_unknown(self):
+        self.assertEqual(git.relation(Path("repo"), self.HEAD, ""), ("unknown", 0, 0))
+
+    def compare(self, counts):
+        repo = Path("C:/Luker")
+        with patch.object(git, "output", return_value=counts) as output:
+            result = git.relation(repo, self.HEAD, self.TARGET)
+        output.assert_called_once_with(
+            repo, "rev-list", "--left-right", "--count", f"{self.HEAD}...{self.TARGET}", "--"
         )
+        return result
 
     def test_current_ahead(self):
-        with (
-            patch.object(version, "_is_ancestor", return_value=True),
-            patch.object(version, "_count_commits", return_value=3),
-        ):
-            self.assertEqual(
-                version._relation(Path("C:/Luker"), self.HEAD, self.TARGET),
-                ("ahead", 3, 0),
-            )
+        self.assertEqual(self.compare("3\t0"), ("ahead", 3, 0))
 
     def test_current_behind(self):
-        with (
-            patch.object(version, "_is_ancestor", side_effect=[False, True]),
-            patch.object(version, "_count_commits", return_value=4),
-        ):
-            self.assertEqual(
-                version._relation(Path("C:/Luker"), self.HEAD, self.TARGET),
-                ("behind", 0, 4),
-            )
+        self.assertEqual(self.compare("0\t4"), ("behind", 0, 4))
 
     def test_diverged(self):
-        with patch.object(version, "_is_ancestor", side_effect=[False, False]):
-            self.assertEqual(
-                version._relation(Path("C:/Luker"), self.HEAD, self.TARGET),
-                ("diverged", 0, 0),
-            )
+        self.assertEqual(self.compare("1\t2"), ("diverged", 0, 0))
 
     def test_unknown_on_git_error(self):
-        with patch.object(version, "_is_ancestor", side_effect=VersionError("boom")):
+        with patch.object(git, "output", side_effect=VersionError("boom")):
             self.assertEqual(
-                version._relation(Path("C:/Luker"), self.HEAD, self.TARGET),
-                ("unknown", 0, 0),
+                git.relation(Path("C:/Luker"), self.HEAD, self.TARGET), ("unknown", 0, 0)
             )
 
+    def test_invalid_counts_dont_authorize_updates(self):
+        for counts in ("", "bad", "3", "0 1 2", "-1 0", "0 0"):
+            with self.subTest(counts=counts):
+                self.assertEqual(self.compare(counts), ("unknown", 0, 0))
 
-class CountCommitsTests(unittest.TestCase):
-    def test_counts_output(self):
-        with patch.object(version, "_git_output", return_value="42"):
-            self.assertEqual(version._count_commits(Path("C:/Luker"), "a..b"), 42)
-
-    def test_invalid_output(self):
-        with (
-            patch.object(version, "_git_output", return_value="not-a-number"),
-            self.assertRaises(VersionError),
-        ):
-            version._count_commits(Path("C:/Luker"), "a..b")
+    def test_identical_commits_skip_git(self):
+        with patch.object(git, "output") as output:
+            self.assertEqual(git.relation(Path("repo"), self.HEAD, self.HEAD), ("up_to_date", 0, 0))
+        output.assert_not_called()
 
 
 class GithubJsonTests(unittest.TestCase):
@@ -346,65 +329,68 @@ class ReadLocalVersionTests(unittest.TestCase):
             return "npm"
         return None
 
-    def test_reads_valid_repository(self):
+    HEAD = "a" * 40
+    STATUS = ("status", "--porcelain=v2", "--branch", "--untracked-files=no", "--no-ahead-behind")
+    DEFAULT = ("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+
+    def read(self, *, branch="release", dirty=False, baseline=False):
+        status = f"# branch.oid {self.HEAD}\n# branch.head {branch}\n# branch.ab +? -?"
+        if dirty:
+            status += "\n1 .M file.txt"
         outputs = {
-            ("symbolic-ref", "--short", "refs/remotes/origin/HEAD"): "origin/release",
-            ("rev-parse", "HEAD"): "a" * 40,
-            ("rev-parse", "--short", "HEAD"): "aaaaaaa",
-            ("describe", "--tags", "--always", "--dirty"): "v2.8.0-75-gaaaaaaa",
-            ("rev-parse", "--abbrev-ref", "HEAD"): "release",
-            ("log", "-1", "--format=%ci"): "2026-10-26 10:00:00 +0800",
-            ("log", "-1", "--format=%s"): "local subject",
-            ("tag", "--points-at", "HEAD"): "",
-            ("status", "--porcelain", "--untracked-files=no"): "",
+            self.STATUS: status,
+            self.DEFAULT: "origin/release",
+            ("rev-parse", "--symbolic-full-name", "HEAD"): "HEAD",
+            ("log", "-1", "--format=%h%x00%cs", self.HEAD, "--"): "aaaaaaaaa\x002026-10-26",
+            ("tag", "--points-at", self.HEAD): "v2.8.0\nnote" if branch == "(detached)" else "",
         }
-
-        def fake_git(_repo, *args, **_kwargs):
-            return outputs[args]
-
+        read = version.read_update_baseline if baseline else version.read_local_version
         with (
             patch.object(version.shutil, "which", side_effect=self.which),
-            patch.object(version, "_git_output", side_effect=fake_git),
+            patch.object(git, "output", side_effect=lambda _repo, *args: outputs[args]) as output,
         ):
-            local = version.read_local_version(str(self.repo))
+            local = read(str(self.repo))
+        return local, [call.args[1:] for call in output.call_args_list]
 
+    def test_reads_valid_repository(self):
+        local, commands = self.read()
+        self.assertEqual(len(commands), 4)
         self.assertTrue(local.is_git_repo)
-        self.assertEqual(local.describe, "v2.8.0-75-gaaaaaaa")
         self.assertEqual(local.branch, "release")
         self.assertEqual(local.default_branch, "release")
-        self.assertEqual(local.head, "a" * 40)
+        self.assertEqual(local.head, self.HEAD)
+        self.assertEqual(local.short_head, "aaaaaaaaa")
         self.assertEqual(local.date, "2026-10-26")
-        self.assertEqual(local.subject, "local subject")
         self.assertIsNone(local.current_tag)
         self.assertFalse(local.dirty)
 
+    def test_update_baseline_skips_display_fields_and_tags_on_branch(self):
+        local, commands = self.read(baseline=True)
+        self.assertEqual(commands, [self.STATUS, self.DEFAULT])
+        self.assertEqual((local.head, local.branch), (self.HEAD, "release"))
+        self.assertEqual((local.short_head, local.date), ("", ""))
+
     def test_dirty_and_current_tag(self):
-        outputs = {
-            ("symbolic-ref", "--short", "refs/remotes/origin/HEAD"): "origin/stable",
-            ("rev-parse", "HEAD"): "a" * 40,
-            ("rev-parse", "--short", "HEAD"): "aaaaaaa",
-            ("describe", "--tags", "--always", "--dirty"): "v2.8.0-dirty",
-            ("rev-parse", "--abbrev-ref", "HEAD"): "HEAD",
-            ("log", "-1", "--format=%ci"): "2026-10-26 10:00:00 +0800",
-            ("log", "-1", "--format=%s"): "local subject",
-            ("tag", "--points-at", "HEAD"): "v2.8.0",
-            ("status", "--porcelain", "--untracked-files=no"): " M file.txt",
-        }
-
-        with (
-            patch.object(version.shutil, "which", side_effect=self.which),
-            patch.object(
-                version,
-                "_git_output",
-                side_effect=lambda _repo, *args, **_kwargs: outputs[args],
-            ),
-        ):
-            local = version.read_local_version(str(self.repo))
-
+        local, commands = self.read(branch="(detached)", dirty=True)
         self.assertTrue(local.dirty)
-        self.assertEqual(local.current_tag, "v2.8.0")
-        self.assertEqual(local.default_branch, "stable")
+        self.assertEqual(local.current_tag, "v2.8.0, note")
         self.assertEqual(local.branch, "HEAD")
+        self.assertEqual(len(commands), 5)
+        baseline, commands = self.read(branch="(detached)", dirty=True, baseline=True)
+        self.assertEqual(baseline.current_tag, local.current_tag)
+        self.assertTrue(baseline.dirty)
+        self.assertNotIn("log", [c[0] for c in commands])
+
+    def test_missing_or_invalid_status_headers_block_read_and_checkout(self):
+        for status in ("", f"# branch.oid {self.HEAD}", "# branch.oid abc\n# branch.head release"):
+            with (
+                self.subTest(status=status),
+                patch.object(version.shutil, "which", side_effect=self.which),
+                patch.object(git, "output", return_value=status),
+            ):
+                self.assertTrue(version.read_local_version(str(self.repo)).error)
+                with self.assertRaises(VersionError):
+                    git.verify_checkout(self.repo, self.HEAD, "release")
 
     def test_missing_path(self):
         with patch.object(version.shutil, "which", side_effect=self.which):
@@ -430,7 +416,7 @@ class ReadLocalVersionTests(unittest.TestCase):
     def test_path_mismatch(self):
         with (
             patch.object(version.shutil, "which", side_effect=self.which),
-            patch.object(version, "_git_output", side_effect=lambda *_args, **_kwargs: ""),
+            patch.object(git, "output", side_effect=lambda *_args, **_kwargs: ""),
         ):
             local = version.read_local_version(str(self.repo), running_path="C:/Other")
 
@@ -440,9 +426,7 @@ class ReadLocalVersionTests(unittest.TestCase):
 class CheckVersionsTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(
-            patch.object(
-                version, "_check_fast_forward", return_value=version.BranchBase(None, False)
-            )
+            patch.object(git, "check_fast_forward", return_value=version.BranchBase(None, False))
         )
 
     def test_invalid_release_tag_only_blocks_release_channel(self):
@@ -450,22 +434,35 @@ class CheckVersionsTests(unittest.TestCase):
             with (
                 self.subTest(tag=tag),
                 patch.object(version, "read_local_version", return_value=local_version()),
-                patch.object(version, "_git_output", return_value=""),
+                patch.object(git, "output", return_value=""),
                 patch.object(
                     github,
                     "fetch_remote_versions",
                     return_value=replace(remote_versions(), release_tag=tag),
                 ),
-                patch.object(version, "_relation", return_value=("behind", 0, 1)),
+                patch.object(git, "relation", return_value=("behind", 0, 1)),
             ):
                 check = version.check_luker_versions("C:/Luker")
                 self.assertFalse(check.release.actionable)
                 self.assertIn("标签格式", check.release.status)
                 self.assertTrue(check.commit.actionable)
 
+    def test_same_release_and_tip_compare_only_once(self):
+        remote = remote_versions()
+        remote = replace(remote, latest_commit=remote.release_commit)
+        with (
+            patch.object(version, "read_local_version", return_value=local_version()),
+            patch.object(git, "output", return_value=""),
+            patch.object(github, "fetch_remote_versions", return_value=remote),
+            patch.object(git, "relation", return_value=("behind", 0, 2)) as compare,
+        ):
+            check = version.check_luker_versions("C:/Luker")
+        compare.assert_called_once()
+        self.assertEqual((check.release.behind, check.commit.behind), (2, 2))
+
     def test_missing_origin_head_uses_luker_fallback(self):
-        with patch.object(version, "_git_output", side_effect=VersionError("missing")):
-            self.assertEqual(version._default_branch(Path("repo")), "release")
+        with patch.object(git, "output", side_effect=VersionError("missing")):
+            self.assertEqual(git.default_branch(Path("repo")), "release")
 
     def test_only_default_branch_or_tagged_detached_head_is_manageable(self):
         for local, reason in (
@@ -477,9 +474,9 @@ class CheckVersionsTests(unittest.TestCase):
             with (
                 self.subTest(local=local),
                 patch.object(version, "read_local_version", return_value=local),
-                patch.object(version, "_git_output", return_value=local.current_tag or ""),
+                patch.object(git, "output", return_value=local.current_tag or ""),
                 patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
-                patch.object(version, "_relation", return_value=("behind", 0, 2)),
+                patch.object(git, "relation", return_value=("behind", 0, 2)),
             ):
                 check = version.check_luker_versions(local.repo_path)
                 for target in (check.release, check.commit):
@@ -490,9 +487,9 @@ class CheckVersionsTests(unittest.TestCase):
         local = local_version(branch="HEAD")
         with (
             patch.object(version, "read_local_version", return_value=local),
-            patch.object(version, "_git_output", side_effect=["", "note\nv2.7.0-rc.1"]),
+            patch.object(git, "output", side_effect=["", "note\nv2.7.0-rc.1"]),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
-            patch.object(version, "_relation", return_value=("behind", 0, 2)),
+            patch.object(git, "relation", return_value=("behind", 0, 2)),
         ):
             check = version.check_luker_versions(local.repo_path)
         self.assertTrue(check.release.actionable)
@@ -503,9 +500,9 @@ class CheckVersionsTests(unittest.TestCase):
             with (
                 self.subTest(relation=relation),
                 patch.object(version, "read_local_version", return_value=local_version()),
-                patch.object(version, "_git_output", return_value=""),
+                patch.object(git, "output", return_value=""),
                 patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
-                patch.object(version, "_relation", side_effect=[("ahead", 3, 0), (relation, 1, 0)]),
+                patch.object(git, "relation", side_effect=[("ahead", 3, 0), (relation, 1, 0)]),
             ):
                 check = version.check_luker_versions("C:/Luker")
                 self.assertFalse(check.commit.actionable)
@@ -515,11 +512,11 @@ class CheckVersionsTests(unittest.TestCase):
     def test_release_ahead_and_commit_behind(self):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", return_value=""),
+            patch.object(git, "output", return_value=""),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(
-                version,
-                "_relation",
+                git,
+                "relation",
                 side_effect=[("ahead", 75, 0), ("behind", 0, 77)],
             ),
         ):
@@ -541,11 +538,11 @@ class CheckVersionsTests(unittest.TestCase):
     def test_up_to_date_targets_are_not_actionable(self):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", return_value=""),
+            patch.object(git, "output", return_value=""),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(
-                version,
-                "_relation",
+                git,
+                "relation",
                 side_effect=[("up_to_date", 0, 0), ("up_to_date", 0, 0)],
             ),
         ):
@@ -559,11 +556,11 @@ class CheckVersionsTests(unittest.TestCase):
     def test_commit_ahead_is_not_actionable(self):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", return_value=""),
+            patch.object(git, "output", return_value=""),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
             patch.object(
-                version,
-                "_relation",
+                git,
+                "relation",
                 side_effect=[("behind", 0, 2), ("ahead", 3, 0)],
             ),
         ):
@@ -576,9 +573,9 @@ class CheckVersionsTests(unittest.TestCase):
         dirty = local_version(dirty=True)
         with (
             patch.object(version, "read_local_version", return_value=dirty),
-            patch.object(version, "_git_output", return_value=""),
+            patch.object(git, "output", return_value=""),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
-            patch.object(version, "_relation", return_value=("behind", 0, 1)),
+            patch.object(git, "relation", return_value=("behind", 0, 1)),
         ):
             check = version.check_luker_versions("C:/Luker")
 
@@ -590,9 +587,9 @@ class CheckVersionsTests(unittest.TestCase):
         no_npm = local_version(npm_available=False)
         with (
             patch.object(version, "read_local_version", return_value=no_npm),
-            patch.object(version, "_git_output", return_value=""),
+            patch.object(git, "output", return_value=""),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
-            patch.object(version, "_relation", return_value=("behind", 0, 1)),
+            patch.object(git, "relation", return_value=("behind", 0, 1)),
         ):
             check = version.check_luker_versions("C:/Luker")
 
@@ -603,9 +600,9 @@ class CheckVersionsTests(unittest.TestCase):
         mismatch = local_version(path_matches=False)
         with (
             patch.object(version, "read_local_version", return_value=mismatch),
-            patch.object(version, "_git_output", return_value=""),
+            patch.object(git, "output", return_value=""),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
-            patch.object(version, "_relation", return_value=("behind", 0, 1)),
+            patch.object(git, "relation", return_value=("behind", 0, 1)),
         ):
             check = version.check_luker_versions("C:/Luker")
 
@@ -616,12 +613,12 @@ class CheckVersionsTests(unittest.TestCase):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
             patch.object(
-                version,
-                "_git_output",
+                git,
+                "output",
                 side_effect=VersionError("git fetch failed"),
             ),
             patch.object(github, "fetch_remote_versions", return_value=remote_versions()),
-            patch.object(version, "_relation", return_value=("unknown", 0, 0)),
+            patch.object(git, "relation", return_value=("unknown", 0, 0)),
         ):
             check = version.check_luker_versions("C:/Luker")
 
@@ -632,7 +629,7 @@ class CheckVersionsTests(unittest.TestCase):
     def test_api_failure_returns_error_without_targets(self):
         with (
             patch.object(version, "read_local_version", return_value=local_version()),
-            patch.object(version, "_git_output", return_value=""),
+            patch.object(git, "output", return_value=""),
             patch.object(
                 github,
                 "fetch_remote_versions",
@@ -678,8 +675,8 @@ class ApplyUpdateTests(unittest.TestCase):
         self.original = local_version()
         self.remote_sha = self.TARGET.sha
         self.tag_sha = self.TARGET.sha
-        self.ancestor = self.enterContext(patch.object(version, "_is_ancestor", return_value=True))
-        self.enterContext(patch.object(version, "_git_output", side_effect=self.git))
+        self.ancestor = self.enterContext(patch.object(git, "is_ancestor", return_value=True))
+        self.enterContext(patch.object(git, "output", side_effect=self.git))
 
     def git(self, _repo, *args, **_kwargs):
         self.calls.append(args)
@@ -692,6 +689,8 @@ class ApplyUpdateTests(unittest.TestCase):
             self.branch = "(detached)"
         if args[0] == "switch":
             self.head, self.branch = self.old_branch_tip, args[-1]
+        if args == ("rev-parse", "--symbolic-full-name", "HEAD"):
+            return "HEAD"
         if args == ("rev-parse", "--verify", "refs/heads/release"):
             return self.old_branch_tip
         if args == ("rev-parse", "--verify", "FETCH_HEAD^{commit}"):
@@ -743,7 +742,7 @@ class ApplyUpdateTests(unittest.TestCase):
                 raise VersionError("checkout failed")
             return self.git(repo, *args, **kwargs)
 
-        with patch.object(version, "_git_output", side_effect=reject):
+        with patch.object(git, "output", side_effect=reject):
             result = self.apply()
         self.assertFalse(result.success)
         self.assertFalse(result.rolled_back)
@@ -760,7 +759,7 @@ class ApplyUpdateTests(unittest.TestCase):
                 raise VersionError("checkout failed")
             return self.git(repo, *args, **kwargs)
 
-        with patch.object(version, "_git_output", side_effect=reject):
+        with patch.object(git, "output", side_effect=reject):
             result = self.apply()
         self.assertTrue(result.manual_recovery)
         self.assertFalse(any(call[0] in ("switch", "reset") for call in self.calls))
@@ -773,7 +772,7 @@ class ApplyUpdateTests(unittest.TestCase):
             return self.git(repo, *args, **kwargs)
 
         with (
-            patch.object(version, "_git_output", side_effect=edit),
+            patch.object(git, "output", side_effect=edit),
             self.assertRaisesRegex(VersionError, "未提交"),
         ):
             self.apply()
@@ -790,7 +789,7 @@ class ApplyUpdateTests(unittest.TestCase):
                     return self.git(repo, *args, **kwargs)
 
                 with (
-                    patch.object(version, "_git_output", side_effect=fail),
+                    patch.object(git, "output", side_effect=fail),
                     self.assertRaisesRegex(VersionError, "target unavailable"),
                 ):
                     self.apply()
@@ -1222,10 +1221,10 @@ class NpmTerminationTests(unittest.TestCase):
 
 class SamePathTests(unittest.TestCase):
     def test_same_path_with_mixed_separators(self):
-        self.assertTrue(version.same_path("C:/Luker", "C:\\Luker"))
+        self.assertTrue(same_path("C:/Luker", "C:\\Luker"))
 
     def test_different_paths(self):
-        self.assertFalse(version.same_path("C:/Luker", "C:/Other"))
+        self.assertFalse(same_path("C:/Luker", "C:/Other"))
 
 
 if __name__ == "__main__":

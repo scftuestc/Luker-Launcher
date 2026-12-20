@@ -65,12 +65,10 @@ class LocalVersion:
     git_available: bool
     npm_available: bool
     is_git_repo: bool
-    describe: str = ""
     branch: str = ""
     head: str = ""
     short_head: str = ""
     date: str = ""
-    subject: str = ""
     current_tag: str | None = None
     dirty: bool = False
     path_matches: bool = True

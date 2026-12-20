@@ -44,7 +44,8 @@
 | 远端版本 | `services/github.py` / `fetch_remote_versions()` | 查询 Luker 默认分支、最新发行版和分支最新提交，解析轻量及附注标签 |
 | 依赖安装与恢复 | `services/npm.py` / `install()` | 安装和回滚恢复共用同一套参数，补装 SQLite 前重新确认工作区和实例状态，超时清理进程树 |
 | 版本读取 / 检查 / 更新 | `services/version.py` | 本地读取无网络；停服前 `prepare_luker_update()` 复核目标，停服后 `apply_luker_update()` 按计划切换 |
-| 路径比较 | `services/version.py` / `same_path()` | 统一大小写/分隔符 |
+| Git 命令与工作区 | `services/git.py` | 统一命令执行、代理重试、提交关系和分支校验。更新预检用 `version.read_update_baseline()`，展示用 `version.read_local_version()` |
+| 路径比较 | `paths.py` / `same_path()` | 统一大小写/分隔符 |
 
 ## 4.3 UI 与托盘
 

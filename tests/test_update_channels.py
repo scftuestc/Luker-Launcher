@@ -19,7 +19,7 @@ def git(repo, *args):
         text=True,
         encoding="utf-8",
         stderr=subprocess.STDOUT,
-        creationflags=version.CREATE_NO_WINDOW,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         timeout=15,
     ).strip()
 
@@ -115,6 +115,54 @@ class UpdateChannelTests(unittest.TestCase):
     def private_commit(self, parent):
         tree = git(self.repo, "rev-parse", "HEAD^{tree}")
         return git(self.repo, "commit-tree", tree, "-p", parent, "-m", "private")
+
+    def test_branch_baseline_skips_display_fields_and_ignores_untracked_files(self):
+        git(self.repo, "switch", "-c", "release")
+        (self.repo / "untracked.txt").touch()
+        baseline = version.read_update_baseline(str(self.repo))
+        self.assertIsNone(baseline.error)
+        self.assertEqual((baseline.head, baseline.branch), (self.old, "release"))
+        self.assertFalse(baseline.dirty)
+        self.assertEqual((baseline.short_head, baseline.date, baseline.current_tag), ("", "", None))
+
+        local = version.read_local_version(str(self.repo))
+        self.assertIsNone(local.error)
+        self.assertFalse(local.dirty)
+        self.assertEqual(local.short_head, git(self.repo, "rev-parse", "--short", "HEAD"))
+        self.assertRegex(local.date, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(local.current_tag, "v1.0.0")
+
+        (self.repo / "server.js").write_text("modified", encoding="utf-8")
+        self.assertTrue(version.read_update_baseline(str(self.repo)).dirty)
+        self.assertTrue(version.read_local_version(str(self.repo)).dirty)
+
+    def test_detached_baseline_keeps_all_tags_and_origin_default_branch(self):
+        git(self.repo, "tag", "extra")
+        git(self.repo, "update-ref", "refs/remotes/origin/stable", self.tip)
+        git(self.repo, "remote", "set-head", "origin", "stable")
+        for read in (version.read_update_baseline, version.read_local_version):
+            with self.subTest(read=read.__name__):
+                local = read(str(self.repo))
+                self.assertIsNone(local.error)
+                self.assertEqual((local.head, local.branch), (self.old, "HEAD"))
+                self.assertEqual(local.default_branch, "stable")
+                self.assertCountEqual(local.current_tag.split(", "), ["extra", "v1.0.0"])
+
+    def test_empty_git_directory_does_not_select_parent_repository(self):
+        child = self.repo / "子目录 Luker"
+        (child / ".git").mkdir(parents=True)
+        self.assertTrue(version.read_local_version(str(child)).error)
+
+    def test_unborn_branch_has_no_update_baseline(self):
+        empty = self.repo.parent / "empty"
+        empty.mkdir()
+        git(empty, "init", "-b", "release")
+        self.assertTrue(version.read_local_version(str(empty)).error)
+
+    def test_branch_named_detached_is_not_a_detached_head(self):
+        git(self.repo, "switch", "-c", "(detached)")
+        local = version.read_update_baseline(str(self.repo))
+        self.assertTrue(local.error or local.branch == "(detached)")
 
     def test_release_detaches_at_annotated_tag_without_moving_default_branch(self):
         git(self.repo, "switch", "-c", "release")

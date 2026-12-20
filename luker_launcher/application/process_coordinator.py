@@ -7,9 +7,9 @@ from typing import Protocol
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.protocols import LogSink, UiPoster
 from luker_launcher.application.task_runner import TaskRunner
+from luker_launcher.paths import same_path
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.services.runtime import RuntimeSession, effective_server_port
-from luker_launcher.services.version import same_path
 
 logger = logging.getLogger(__name__)
 

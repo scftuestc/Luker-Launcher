@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.update_coordinator import UpdateCoordinator
-from luker_launcher.services import version
+from luker_launcher.services import git, version
 from luker_launcher.services.runtime import RuntimeSession
 from luker_launcher.services.version_models import (
     CommitInfo,
@@ -156,12 +156,10 @@ def local_version(**overrides) -> LocalVersion:
         git_available=True,
         npm_available=True,
         is_git_repo=True,
-        describe="v2.8.0-75-g755925947",
         branch="release",
         head="a" * 40,
         short_head="aaaaaaa",
         date="2026-10-26",
-        subject="local subject",
         dirty=False,
         path_matches=True,
     )
@@ -548,6 +546,8 @@ class UpdateExecutionTests(unittest.TestCase):
             self.applies.append((str(Path(plan.original.repo_path)), plan.target))
             if on_stage is not None:
                 on_stage("installing", "installing")
+                if self.result.success:
+                    on_stage("done", self.result.message)
             return self.result
 
         self.coordinator = UpdateCoordinator(
@@ -558,7 +558,7 @@ class UpdateExecutionTests(unittest.TestCase):
             log=self.logs.append,
             lifecycle=self.lifecycle,
             settings_provider=lambda: self.window,
-            read_local=read_local,
+            read_baseline=read_local,
             apply_update=apply_update,
         )
         self.coordinator.version_check_cache = VersionCheck(
@@ -571,8 +571,8 @@ class UpdateExecutionTests(unittest.TestCase):
                 return_value=None,
             )
         )
-        self.enterContext(patch.object(version, "_is_ancestor", return_value=True))
-        self.enterContext(patch.object(version, "_verify_checkout"))
+        self.enterContext(patch.object(git, "is_ancestor", return_value=True))
+        self.enterContext(patch.object(git, "verify_checkout"))
         return self.coordinator
 
     def run_worker(self) -> None:
@@ -593,8 +593,19 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertFalse(self.process.busy)
         self.assertEqual(
             [progress.stage for progress in self.window.progress],
-            ["checking", "fetching", "stopping", "installing", "restarting", "waiting", "done"],
+            [
+                "checking",
+                "fetching",
+                "stopping",
+                "installing",
+                "done",
+                "restarting",
+                "waiting",
+                "done",
+            ],
         )
+        # 代码切换完成时仍在更新中，只有重启就绪后才能解除忙碌。
+        self.assertTrue(all(progress.busy for progress in self.window.progress[:-1]))
         self.assertFalse(self.window.progress[-1].busy)
         self.assertIsNone(coordinator.version_check_cache)
         self.assertEqual(self.logs.count("[启动器] updated；Luker 已重启并就绪"), 1)

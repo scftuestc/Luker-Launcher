@@ -9,6 +9,7 @@ from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.process_coordinator import ProcessCoordinator
 from luker_launcher.application.protocols import LogSink, SettingsView, UiPoster
 from luker_launcher.application.task_runner import TaskRunner
+from luker_launcher.paths import same_path
 from luker_launcher.process.instances import external_instance_error
 from luker_launcher.process.managers import LukerProcessManager
 from luker_launcher.services.runtime import RuntimeSession
@@ -17,7 +18,7 @@ from luker_launcher.services.version import (
     check_luker_versions,
     prepare_luker_update,
     read_local_version,
-    same_path,
+    read_update_baseline,
 )
 from luker_launcher.services.version_models import (
     LocalVersion,
@@ -55,6 +56,7 @@ class UpdateCoordinator:
         settings_provider: Callable[[], SettingsView | None],
         check_versions: Callable[..., VersionCheck] = check_luker_versions,
         read_local: Callable[..., LocalVersion] = read_local_version,
+        read_baseline: Callable[[str], LocalVersion] = read_update_baseline,
         apply_update: Callable[..., UpdateResult] = apply_luker_update,
     ) -> None:
         self.config = config
@@ -66,6 +68,7 @@ class UpdateCoordinator:
         self.settings_provider = settings_provider
         self.check_versions = check_versions
         self.read_local = read_local
+        self.read_baseline = read_baseline
         self.apply_update = apply_update
         self.checking = False
         self.updating = False
@@ -314,7 +317,7 @@ class UpdateCoordinator:
             try:
                 post_stage("checking", "正在检查更新条件...", log=False)
                 ensure_idle(allow_managed=was_running)
-                local = self.read_local(str(manager.luker_path))
+                local = self.read_baseline(str(manager.luker_path))
                 post_stage("fetching", "正在核对远程版本...", log=False)
                 plan = prepare_luker_update(local, checked, target)
                 if was_running:

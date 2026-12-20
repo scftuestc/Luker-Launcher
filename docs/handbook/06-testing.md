@@ -8,7 +8,7 @@
 
 `tests/` 按被测模块命名：进程/配置/版本、Coordinator、日志管线与搜索、UI/主题/DPI、托盘、打包和架构边界。新增代码在相邻测试文件补用例；`test_architecture.py` 和 `test_docs.py` 不是可选检查。
 
-本机有 Git 时，`tests/test_update_channels.py` 使用临时仓库和本地文件协议验证标签检出、默认分支快进、上游、工作树占用、并发修改与安装失败恢复。GitHub 响应和 npm 安装由测试替身提供。
+本机有 Git 时，`tests/test_update_channels.py` 使用临时仓库和本地文件协议验证项目目录边界、本地展示与更新基线、分离头及多标签、标签检出、默认分支快进、上游、工作树占用、并发修改与安装失败恢复。GitHub 响应和 npm 安装由测试替身提供。
 
 ```bat
 check.bat

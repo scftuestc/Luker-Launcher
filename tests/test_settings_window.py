@@ -257,12 +257,10 @@ def make_local(**overrides) -> LocalVersion:
         git_available=True,
         npm_available=True,
         is_git_repo=True,
-        describe="v2.8.0-75-g755925947",
         branch="release",
         head="a" * 40,
         short_head="aaaaaaa",
         date="2026-10-26",
-        subject="local subject",
         dirty=False,
         path_matches=True,
     )
