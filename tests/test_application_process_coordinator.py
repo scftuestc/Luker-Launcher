@@ -603,7 +603,7 @@ class ProcessCoordinatorTests(unittest.TestCase):
 class RuntimeIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(isolated_project_environment(NO_PROXY="127.0.0.1"))
+        self.enterContext(isolated_project_environment())
         self.config = FakeConfig(luker_path=str(self.root), use_pwa_mode=True)
         self.poster = FakePoster()
         self.logs = []

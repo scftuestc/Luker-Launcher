@@ -3,10 +3,10 @@
 import http.client
 import logging
 import threading
-import urllib.error
-import urllib.request
 from collections.abc import Callable
+from contextlib import closing
 from enum import Enum
+from urllib.parse import urlsplit
 
 from luker_launcher.services.runtime import RuntimeSession
 
@@ -85,20 +85,19 @@ class LukerReadinessMonitor:
             self._stop_event.wait(self._interval)
 
     def _probe(self, url: str) -> bool:
+        # 只看回环服务的首个响应，绕开代理且不跟随重定向。HTTPS 使用默认校验。
         try:
-            with urllib.request.urlopen(url, timeout=self._timeout):
-                return True
-        except urllib.error.HTTPError as error:
-            # 4xx/5xx 也说明本地服务已经在监听
-            error.close()
-            return True
-        except (
-            urllib.error.URLError,
-            http.client.HTTPException,
-            TimeoutError,
-            OSError,
-            ValueError,
-        ):
+            target = urlsplit(url)
+            client = (
+                http.client.HTTPSConnection
+                if target.scheme == "https"
+                else http.client.HTTPConnection
+            )
+            with closing(client(target.netloc, timeout=self._timeout)) as connection:
+                connection.request("GET", "/")
+                with connection.getresponse():
+                    return True  # 4xx/5xx 也说明目标正在监听
+        except (http.client.HTTPException, OSError, ValueError):
             return False
 
     def _notify(self) -> None:
