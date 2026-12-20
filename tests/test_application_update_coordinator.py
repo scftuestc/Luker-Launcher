@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from luker_launcher.application.lifecycle_state import LifecycleState
 from luker_launcher.application.update_coordinator import UpdateCoordinator
@@ -595,10 +595,13 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertEqual(self.applies, [(str(self.manager.luker_path), TARGET)])
         self.assertFalse(coordinator.updating)
         self.assertFalse(self.process.busy)
-        self.assertEqual(self.window.progress[-1].stage, "done")
+        self.assertEqual(
+            [progress.stage for progress in self.window.progress],
+            ["checking", "fetching", "stopping", "installing", "restarting", "waiting", "done"],
+        )
         self.assertFalse(self.window.progress[-1].busy)
         self.assertIsNone(coordinator.version_check_cache)
-        self.assertTrue(any("Luker 已重启" in line for line in self.logs))
+        self.assertEqual(self.logs.count("[启动器] updated；Luker 已重启并就绪"), 1)
         self.assertEqual(self.process.session.pid, 456)
         self.assertEqual(self.poster.posted, [])
 
@@ -869,7 +872,20 @@ class UpdateExecutionTests(unittest.TestCase):
         self.assertIsNone(self.process.session)
         self.assertEqual(self.window.progress[-1].level, "error")
         self.assertIn("未能完全停止", self.window.progress[-1].message)
+        self.assertEqual(self.logs.count(f"[错误] {self.window.progress[-1].message}"), 1)
         self.assertFalse(coordinator.updating)
+
+    def test_unexpected_update_failure_reports_once_and_releases_action(self):
+        coordinator = self.make_coordinator()
+        coordinator.apply_update = Mock(side_effect=OSError("boom"))
+        coordinator.apply_update_target(TARGET)
+        with self.assertLogs("luker_launcher.application.update_coordinator", level="ERROR"):
+            self.run_worker()
+        message = "更新 Luker 失败：boom"
+        self.assertEqual(self.window.progress[-1], UpdateProgress("error", message, "error", False))
+        self.assertEqual(self.logs.count(f"[错误] {message}"), 1)
+        self.assertFalse(coordinator.updating)
+        self.assertFalse(self.process.busy)
 
     def test_stopped_luker_is_not_started_after_update(self):
         coordinator = self.make_coordinator(running=False)

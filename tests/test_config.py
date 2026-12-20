@@ -171,6 +171,26 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(saved["luker_path"], "D:/Luker")
         self.assertFalse(saved["blur_enabled"])
 
+    def test_theme_callbacks_isolate_failure_and_allow_repeated_removal(self):
+        config = Config(self.config_path)
+        calls = []
+
+        def fail(_colors):
+            raise RuntimeError("callback failed")
+
+        config.add_theme_change_callback(fail)
+        config.add_theme_change_callback(calls.append)
+        with self.assertLogs("luker_launcher.config", level="ERROR") as logs:
+            config.theme_name = "deepseek"
+        self.assertIn("主题回调执行失败", logs.output[0])
+        self.assertEqual(calls, [config.get_theme_colors()])
+
+        config.remove_theme_change_callback(fail)
+        config.remove_theme_change_callback(calls.append)
+        config.remove_theme_change_callback(calls.append)
+        config.theme_name = "keji_orange"
+        self.assertEqual(len(calls), 1)
+
     def test_blur_callback_can_be_removed(self):
         config = Config(self.config_path)
         calls = []

@@ -39,7 +39,7 @@ class UpdateConfig(Protocol):
 
 
 class UpdateCoordinator:
-    """管理版本检查缓存、请求序号和检查结果投递。"""
+    """管理版本检查缓存，协调停服、更新、恢复和进度投递。"""
 
     def __init__(
         self,
@@ -91,8 +91,7 @@ class UpdateCoordinator:
         """在后台检查本地版本、最新发行版和最新提交。"""
         if self.checking or self.updating or self.lifecycle.exiting:
             return False
-        window = self.settings_provider()
-        if window is None:
+        if self.settings_provider() is None:
             return False
 
         repo_path = self.config.luker_path
@@ -105,10 +104,9 @@ class UpdateCoordinator:
         self.version_check_seq += 1
         seq = self.version_check_seq
         self.log("[启动器] 正在检查 Luker 版本...")
-        failed = False
 
         def worker() -> None:
-            nonlocal failed
+            failed = False
             try:
                 result = self.check_versions(repo_path, running_path=running_path)
             except Exception as error:
@@ -178,23 +176,22 @@ class UpdateCoordinator:
             has_target = release is not None or commit is not None
             self.log(f"[{'警告' if has_target else '错误'}] {result.error}")
 
-    def post_update_progress(
-        self,
-        window: SettingsView,
-        progress: UpdateProgress,
-    ) -> None:
+    def post_update_progress(self, window: SettingsView, progress: UpdateProgress) -> None:
         # 更新阶段数量很少，统一走 control 队列：
         # 普通合并队列会在最终结果之后才执行旧的阶段回调，覆盖完成状态。
         self.post_ui.post_control(lambda: self.deliver_update_progress(window, progress))
 
-    def deliver_update_progress(
-        self,
-        window: SettingsView,
-        progress: UpdateProgress,
-    ) -> None:
-        current = self.settings_provider()
-        if current is window and window.is_alive():
+    def deliver_update_progress(self, window: SettingsView, progress: UpdateProgress) -> None:
+        if self.settings_provider() is window and window.is_alive():
             window.set_update_progress(progress)
+
+    def _log_final(self, message: str, *, success: bool = False) -> UpdateProgress:
+        """记录更新结果并生成对应的非忙碌进度，投递由所在的线程决定。"""
+        if success:
+            self.log(f"[启动器] {message}")
+            return UpdateProgress("done", message, "success", False)
+        self.log(f"[错误] {message}")
+        return UpdateProgress("error", message, "error", False)
 
     def _session_error(self, session: RuntimeSession, seq: int) -> str | None:
         if self.lifecycle.exiting:
@@ -247,17 +244,10 @@ class UpdateCoordinator:
         def deliver() -> None:
             # 等待主线程投递期间，刚就绪的进程仍有可能退出。
             failure = self._session_error(session, seq)
-            if failure:
-                progress = UpdateProgress("error", f"{result.message}；{failure}", "error", False)
-            elif result.success:
-                progress = UpdateProgress(
-                    "done", f"{result.message}；Luker 已重启并就绪", "success", False
-                )
-            else:
-                progress = UpdateProgress(
-                    "error", f"{result.message}；原版本已恢复运行并就绪", "error", False
-                )
-            self.log(f"[{'启动器' if progress.stage == 'done' else '错误'}] {progress.message}")
+            ready = "Luker 已重启并就绪" if result.success else "原版本已恢复运行并就绪"
+            progress = self._log_final(
+                f"{result.message}；{failure or ready}", success=result.success and not failure
+            )
             self.deliver_update_progress(window, progress)
 
         self.post_ui.post_control(deliver)
@@ -273,8 +263,7 @@ class UpdateCoordinator:
         manager = self.process.ensure_manager()
         if manager is None:
             self.post_update_progress(
-                window,
-                UpdateProgress("error", "未配置 Luker 路径", "error", False),
+                window, UpdateProgress("error", "未配置 Luker 路径", "error", False)
             )
             return False
 
@@ -284,18 +273,10 @@ class UpdateCoordinator:
             and configured_path
             and not same_path(str(manager.luker_path), configured_path)
         ):
-            self.post_update_progress(
-                window,
-                UpdateProgress(
-                    "error",
-                    "Luker 路径已更改，请先重启应用新路径",
-                    "warning",
-                    False,
-                ),
-            )
+            message = "Luker 路径已更改，请先重启应用新路径"
+            self.post_update_progress(window, UpdateProgress("error", message, "warning", False))
             return False
 
-        active_manager = manager
         was_running = manager.is_running
         checked = self.current_check()
         self.updating = True
@@ -312,61 +293,42 @@ class UpdateCoordinator:
         def ensure_idle(*, allow_managed: bool = False) -> None:
             check_target()
             if not allow_managed:
-                self.process.refresh_stopped_options(active_manager)
+                self.process.refresh_stopped_options(manager)
             error = external_instance_error(
-                active_manager.luker_path,
-                active_manager.server_port,
-                active_manager.running_pid if allow_managed else None,
+                manager.luker_path,
+                manager.server_port,
+                manager.running_pid if allow_managed else None,
             )
             if error:
                 raise VersionError(error)
             check_target()
 
+        def post_stage(stage: str, message: str, *, log: bool = True) -> None:
+            self.post_update_progress(window, UpdateProgress(stage, message))
+            if log:
+                self.log(f"[启动器] {message}")
+
         def worker() -> None:
             try:
-                self.post_update_progress(
-                    window,
-                    UpdateProgress("checking", "正在检查更新条件...", "info", True),
-                )
+                post_stage("checking", "正在检查更新条件...", log=False)
                 ensure_idle(allow_managed=was_running)
-                local = self.read_local(str(active_manager.luker_path))
-                self.post_update_progress(
-                    window, UpdateProgress("fetching", "正在核对远程版本...", "info", True)
-                )
+                local = self.read_local(str(manager.luker_path))
+                post_stage("fetching", "正在核对远程版本...", log=False)
                 plan = prepare_luker_update(local, checked, target)
                 if was_running:
                     ensure_idle(allow_managed=True)
                     self.log("[启动器] 正在停止 Luker 以更新版本...")
-                    self.post_update_progress(
-                        window,
-                        UpdateProgress("stopping", "正在停止 Luker...", "info", True),
-                    )
-                    if not active_manager.stop():
-                        message = "Luker 未能完全停止或退出清理失败，已取消更新"
-                        self.log(f"[错误] {message}")
-                        self.post_update_progress(
-                            window,
-                            UpdateProgress("error", message, "error", False),
-                        )
-                        return
+                    post_stage("stopping", "正在停止 Luker...", log=False)
+                    if not manager.stop():
+                        raise VersionError("Luker 未能完全停止或退出清理失败，已取消更新")
 
-                def on_stage(stage: str, message: str) -> None:
-                    self.post_update_progress(
-                        window,
-                        UpdateProgress(stage, message, "info", True),
-                    )
-                    self.log(f"[启动器] {message}")
-
-                result = self.apply_update(plan, on_stage=on_stage, ensure_idle=ensure_idle)
+                result = self.apply_update(plan, on_stage=post_stage, ensure_idle=ensure_idle)
 
                 if not was_running:
                     if not result.success:
                         raise VersionError(result.message)
                     message = f"{result.message}；Luker 未运行，未自动启动"
-                    self.log(f"[启动器] {message}")
-                    self.post_update_progress(
-                        window, UpdateProgress("done", message, "success", False)
-                    )
+                    self.post_update_progress(window, self._log_final(message, success=True))
                     return
 
                 if not result.success and (
@@ -380,20 +342,14 @@ class UpdateCoordinator:
                     ensure_idle()
                 except VersionError as error:
                     raise VersionError(f"{result.message}；未自动启动 Luker，{error}") from error
-                self._restart_after_update(window, active_manager, result, seq)
-            except VersionError as error:
-                self.log(f"[错误] {error}")
-                self.post_update_progress(
-                    window, UpdateProgress("error", str(error), "error", False)
-                )
+                self._restart_after_update(window, manager, result, seq)
             except Exception as error:
-                logger.exception("更新 Luker 失败")
-                message = f"更新 Luker 失败：{error}"
-                self.log(f"[错误] {message}")
-                self.post_update_progress(
-                    window,
-                    UpdateProgress("error", message, "error", False),
-                )
+                if isinstance(error, VersionError):
+                    message = str(error)
+                else:
+                    logger.exception("更新 Luker 失败")
+                    message = f"更新 Luker 失败：{error}"
+                self.post_update_progress(window, self._log_final(message))
             finally:
                 self.updating = False
                 if not self.post_ui.post_control(self.process.finish_action):

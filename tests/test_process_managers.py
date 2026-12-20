@@ -155,7 +155,7 @@ class ProcessManagerTests(unittest.TestCase):
         exiting = Event()
         manager = LukerProcessManager(str(self.luker_dir), is_exiting=exiting.is_set)
         with (
-            patch.object(manager, "_pre_start_error", side_effect=exiting.set),
+            patch.object(manager, "_startup_error", side_effect=exiting.set),
             patch.object(managers.subprocess, "Popen") as popen,
         ):
             self.assertFalse(manager.start())

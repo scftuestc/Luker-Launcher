@@ -57,6 +57,21 @@ def _file_signature(path: Path) -> tuple[int, int] | None:
     return stat.st_mtime_ns, stat.st_size
 
 
+def _remove_callback[T](
+    callbacks: list[Callable[[T], None]], callback: Callable[[T], None]
+) -> None:
+    with contextlib.suppress(ValueError):
+        callbacks.remove(callback)
+
+
+def _notify[T](callbacks: list[Callable[[T], None]], value: T, label: str) -> None:
+    for callback in callbacks:
+        try:
+            callback(value)
+        except Exception:
+            logger.exception("%s回调执行失败", label)
+
+
 class Config:
     """launcher_config.json 的读写与主题/毛玻璃/关闭行为变更通知。"""
 
@@ -158,50 +173,19 @@ class Config:
         self._theme_change_callbacks.append(callback)
 
     def remove_theme_change_callback(self, callback: Callable[[dict[str, str]], None]) -> None:
-        if callback in self._theme_change_callbacks:
-            self._theme_change_callbacks.remove(callback)
-
-    def _notify_theme_change(self) -> None:
-        theme = self.get_theme_colors()
-        for callback in self._theme_change_callbacks:
-            try:
-                callback(theme)
-            except Exception:
-                logger.exception("主题回调执行失败")
+        _remove_callback(self._theme_change_callbacks, callback)
 
     def add_blur_change_callback(self, callback: Callable[[bool], None]) -> None:
-        """添加毛玻璃开关变更回调。"""
         self._blur_change_callbacks.append(callback)
 
     def remove_blur_change_callback(self, callback: Callable[[bool], None]) -> None:
-        """移除毛玻璃开关变更回调；未注册时忽略。"""
-        if callback in self._blur_change_callbacks:
-            self._blur_change_callbacks.remove(callback)
-
-    def _notify_blur_change(self) -> None:
-        enabled = self.blur_enabled
-        for callback in self._blur_change_callbacks:
-            try:
-                callback(enabled)
-            except Exception:
-                logger.exception("毛玻璃配置回调执行失败")
+        _remove_callback(self._blur_change_callbacks, callback)
 
     def add_close_behavior_change_callback(self, callback: Callable[[str], None]) -> None:
-        """添加关闭窗口行为变更回调。"""
         self._close_behavior_callbacks.append(callback)
 
     def remove_close_behavior_change_callback(self, callback: Callable[[str], None]) -> None:
-        """移除关闭窗口行为变更回调；未注册时忽略。"""
-        if callback in self._close_behavior_callbacks:
-            self._close_behavior_callbacks.remove(callback)
-
-    def _notify_close_behavior_change(self) -> None:
-        behavior = self.close_behavior
-        for callback in self._close_behavior_callbacks:
-            try:
-                callback(behavior)
-            except Exception:
-                logger.exception("关闭窗口行为回调执行失败")
+        _remove_callback(self._close_behavior_callbacks, callback)
 
     @property
     def theme_name(self) -> str:
@@ -214,7 +198,7 @@ class Config:
         if name in PRESET_THEMES:
             self._config['theme'] = name
             self._save_config()
-            self._notify_theme_change()
+            _notify(self._theme_change_callbacks, self.get_theme_colors(), "主题")
 
     def get_theme_colors(self) -> dict[str, str]:
         return _get_theme_colors(self.theme_name)
@@ -248,7 +232,7 @@ class Config:
     def blur_enabled(self, value: bool) -> None:
         self._config['blur_enabled'] = bool(value)
         self._save_config()
-        self._notify_blur_change()
+        _notify(self._blur_change_callbacks, self.blur_enabled, "毛玻璃配置")
 
     @property
     def close_behavior(self) -> str:
@@ -262,7 +246,7 @@ class Config:
             return
         self._config['close_behavior'] = value
         self._save_config()
-        self._notify_close_behavior_change()
+        _notify(self._close_behavior_callbacks, self.close_behavior, "关闭窗口行为")
 
     @property
     def pwa_app_id(self) -> str | None:

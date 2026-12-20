@@ -126,17 +126,17 @@ class TrayMenuRequestTests(unittest.TestCase):
         launcher = object.__new__(LukerLauncher)
         launcher._lifecycle = LifecycleState()
         launcher._show_tray_menu = Mock()
-        posted: list[tuple[object, object]] = []
-        launcher._post_ui = lambda callback, key=None: posted.append((callback, key)) or True
+        launcher._ui = Mock()
 
         with patch.object(launcher_app.win32_api, 'user32') as user32:
             user32.GetForegroundWindow.return_value = 1234
             launcher._on_show_menu(10, 20)
 
         user32.GetForegroundWindow.assert_called_once_with()
-        self.assertEqual(len(posted), 1)
-        self.assertEqual(posted[0][1], launcher_app.UI_KEY_TRAY_MENU)
-        posted[0][0]()
+        launcher._ui.post.assert_called_once()
+        callback, key = launcher._ui.post.call_args.args
+        self.assertEqual(key, launcher_app.UI_KEY_TRAY_MENU)
+        callback()
         launcher._show_tray_menu.assert_called_once_with(10, 20, 1234)
 
 

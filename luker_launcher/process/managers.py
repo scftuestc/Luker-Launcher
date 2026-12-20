@@ -3,7 +3,7 @@
 import contextlib
 import socket
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 from threading import RLock, Thread, current_thread
 
@@ -19,13 +19,24 @@ SHUTDOWN_HOOK = resource_path("luker_launcher/process/shutdown.cjs")
 MAX_LOG_CHUNK = 64 * 1024
 
 
-class _ProcessManagerBase:
-    """子进程生命周期的公共实现；子类只负责校验目标并构建启动命令。"""
+class LukerProcessManager:
+    """管理 Luker（node server.js）子进程。"""
 
-    name = "进程"
+    name = "Luker"
 
-    def __init__(self, target: Path, is_exiting: Callable[[], bool]) -> None:
-        self.target = target
+    def __init__(
+        self,
+        luker_path: str,
+        let_luker_open_browser: bool = True,
+        server_port: int | None = None,
+        *,
+        is_exiting: Callable[[], bool] = lambda: False,
+    ) -> None:
+        self.luker_path = Path(luker_path)
+        # 为 False 时向 Luker 传 --browserLaunchEnabled false，
+        # 由启动器自己打开 PWA，避免弹出两个浏览器窗口
+        self.let_luker_open_browser = let_luker_open_browser
+        self.server_port = server_port
         self._is_exiting = is_exiting
         self.process: subprocess.Popen[str] | None = None
         self._log_thread: Thread | None = None
@@ -34,24 +45,28 @@ class _ProcessManagerBase:
         self._op_lock = RLock()  # start 会先回收已结束的进程
         self._log_callbacks: list[Callable[[str], None]] = []
 
-    def _tag(self, level: str) -> str:
-        """生成 [信息]、[错误] 等日志前缀。"""
-        return f"[{level}]"
-
     def _startup_error(self) -> str | None:
-        """启动前校验，返回错误信息；返回 None 表示可以启动。"""
+        server_js = self.luker_path / "server.js"
+        if not server_js.exists():
+            return f"未找到 server.js: {server_js}"
+        if self.server_port and self._is_port_in_use(self.server_port):
+            return f"端口 {self.server_port} 已被占用，可能已有 Luker 在运行；请先关闭它再启动"
         return None
 
-    def _pre_start_error(self) -> str | None:
-        """目标文件检查通过后的额外检查，例如端口是否已被占用。"""
-        return None
+    @staticmethod
+    def _is_port_in_use(port: int) -> bool:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return True
+        except OSError:
+            return False
 
-    def _build_command(self) -> Sequence[str]:
-        """返回启动命令参数列表。"""
-        raise NotImplementedError
-
-    def _startup_cwd(self) -> str:
-        return str(self.target)
+    def _build_command(self) -> list[str]:
+        # 预加载参数置于入口之前，保持服务端 argv 和浏览器选项不变。
+        cmd = ["node", "--require", str(SHUTDOWN_HOOK), "server.js"]
+        if not self.let_luker_open_browser:
+            cmd.extend(["--browserLaunchEnabled", "false"])
+        return cmd
 
     @property
     def is_running(self) -> bool:
@@ -80,7 +95,7 @@ class _ProcessManagerBase:
             while line := stdout.readline(MAX_LOG_CHUNK):
                 self._emit_log(line.rstrip('\n\r'))
         except (OSError, ValueError) as e:
-            self._emit_log(f"{self._tag('错误')} 读取输出失败: {e}")
+            self._emit_log(f"[错误] 读取输出失败: {e}")
         finally:
             with contextlib.suppress(OSError):
                 stdout.close()
@@ -88,14 +103,14 @@ class _ProcessManagerBase:
     def start(self) -> bool:
         with self._op_lock:
             if self.is_running:
-                self._emit_log(f"{self._tag('信息')} {self.name} 已经在运行中")
+                self._emit_log(f"[信息] {self.name} 已经在运行中")
                 return True
             if self.process is not None and not self.stop():
                 return False
 
-            error = self._startup_error() or self._pre_start_error()
+            error = self._startup_error()
             if error:
-                self._emit_log(f"{self._tag('错误')} {error}")
+                self._emit_log(f"[错误] {error}")
                 return False
 
             try:
@@ -109,7 +124,7 @@ class _ProcessManagerBase:
                     return False
                 process = subprocess.Popen(
                     self._build_command(),
-                    cwd=self._startup_cwd(),
+                    cwd=str(self.luker_path),
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     stdin=subprocess.PIPE,
@@ -125,10 +140,7 @@ class _ProcessManagerBase:
                 self.process = process
                 self._job_thread = assign_to_job(process)
                 if self._job_thread is None:
-                    self._emit_log(
-                        f"{self._tag('警告')} 无法将子进程加入 Job Object，"
-                        f"强制退出时可能留下孤儿进程"
-                    )
+                    self._emit_log("[警告] 无法将子进程加入 Job Object，强制退出时可能留下孤儿进程")
 
                 reader = Thread(
                     target=self._read_output,
@@ -139,11 +151,11 @@ class _ProcessManagerBase:
                 reader.start()
                 self._log_thread = reader
 
-                self._emit_log(f"{self._tag('信息')} {self.name} 启动中...")
+                self._emit_log(f"[信息] {self.name} 启动中...")
                 return True
 
             except Exception as e:
-                self._emit_log(f"{self._tag('错误')} 启动失败: {e}")
+                self._emit_log(f"[错误] 启动失败: {e}")
                 if self.process is not None:
                     self.stop()
                 return False
@@ -241,51 +253,3 @@ class _ProcessManagerBase:
                 # 保留本次运行的引用，允许重试。
                 self._emit_log(f"[错误] 停止失败: {error}")
                 return False
-
-
-class LukerProcessManager(_ProcessManagerBase):
-    """管理 Luker（node server.js）子进程。"""
-
-    name = "Luker"
-
-    def __init__(
-        self,
-        luker_path: str,
-        let_luker_open_browser: bool = True,
-        server_port: int | None = None,
-        *,
-        is_exiting: Callable[[], bool] = lambda: False,
-    ) -> None:
-        super().__init__(Path(luker_path), is_exiting)
-        self.luker_path = self.target
-        # 为 False 时向 Luker 传 --browserLaunchEnabled false，
-        # 由启动器自己打开 PWA，避免弹出两个浏览器窗口
-        self.let_luker_open_browser = let_luker_open_browser
-        self.server_port = server_port
-
-    def _startup_error(self) -> str | None:
-        server_js = self.luker_path / "server.js"
-        if not server_js.exists():
-            return f"未找到 server.js: {server_js}"
-        return None
-
-    def _pre_start_error(self) -> str | None:
-        """端口被占用时阻止重复启动。"""
-        if self.server_port and self._is_port_in_use(self.server_port):
-            return f"端口 {self.server_port} 已被占用，可能已有 Luker 在运行；请先关闭它再启动"
-        return None
-
-    @staticmethod
-    def _is_port_in_use(port: int) -> bool:
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-                return True
-        except OSError:
-            return False
-
-    def _build_command(self) -> Sequence[str]:
-        # 预加载参数置于入口之前，保持服务端 argv 和浏览器选项不变。
-        cmd = ["node", "--require", str(SHUTDOWN_HOOK), "server.js"]
-        if not self.let_luker_open_browser:
-            cmd.extend(["--browserLaunchEnabled", "false"])
-        return cmd

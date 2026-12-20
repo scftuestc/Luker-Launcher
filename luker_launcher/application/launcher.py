@@ -114,22 +114,6 @@ class LukerLauncher:
         except tk.TclError:
             logger.debug("窗口已销毁，停止界面事件泵")
 
-    def _post_ui(
-        self,
-        callback: Callable[[], None],
-        coalesce_key: str | None = None,
-        *,
-        control: bool = False,
-    ) -> bool:
-        """从任意线程投递 UI 操作；返回是否被当前 UI 泵接受。
-
-        ``control=True`` 用于进程/浏览器完成等必须执行的生命周期回调，
-        这些回调不进入普通 UI 队列，不会被队列满时的丢弃策略挤掉。
-        """
-        if control:
-            return self._ui.post_control(callback)
-        return self._ui.post(callback, coalesce_key)
-
     def _apply_luker_state(self, state: LukerState) -> None:
         self._browser.on_state_change()
         window = self.log_window
@@ -144,7 +128,7 @@ class LukerLauncher:
             self.tray_icon.update_status(is_running)
 
     def _on_show_window(self) -> None:
-        self._post_ui(self._show_window, UI_KEY_VISIBILITY)
+        self._ui.post(self._show_window, UI_KEY_VISIBILITY)
 
     def _show_window(self) -> None:
         if self.log_window:
@@ -153,7 +137,7 @@ class LukerLauncher:
             self.tray_icon.set_window_visible(True)
 
     def _on_hide_window(self) -> None:
-        self._post_ui(self._hide_window, UI_KEY_VISIBILITY)
+        self._ui.post(self._hide_window, UI_KEY_VISIBILITY)
 
     def _hide_window(self) -> None:
         if self.log_window:
@@ -171,7 +155,7 @@ class LukerLauncher:
     def _on_settings(self) -> None:
         if self._lifecycle.exiting:
             return
-        self._post_ui(self._open_settings_window, UI_KEY_SETTINGS)
+        self._ui.post(self._open_settings_window, UI_KEY_SETTINGS)
 
     def _open_settings_window(self) -> None:
         """打开或聚焦设置窗口；已打开时只置前，不移动。"""
@@ -209,7 +193,7 @@ class LukerLauncher:
             previous_foreground = int(win32_api.user32.GetForegroundWindow())
         except Exception:
             previous_foreground = 0
-        self._post_ui(
+        self._ui.post(
             lambda: self._show_tray_menu(x, y, previous_foreground),
             UI_KEY_TRAY_MENU,
         )
