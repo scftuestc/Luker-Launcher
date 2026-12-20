@@ -53,6 +53,7 @@ main.py → bootstrap.entrypoint → application.launcher（组装根）
 - `RuntimeSession.browser_url` 用于打开页面。对已识别项目，`browserLaunch.hostname` 与 `browserLaunch.port` 可覆盖浏览器目标，端口为 `-1` 时继承服务端口。双栈显式启用时自动主机使用 localhost 或按 `avoidLocalhost` 使用 IPv6 回环地址。
 - 手动打开取消待执行的自动请求，使用运行会话的地址与 PWA 偏好。没有受管实例时，按当前路径识别项目和有效端口。服务端口覆盖值无效时提示检查配置，不打开其他地址。
 - Luker 按以下顺序打开。配置/自动发现 APPX → Edge `--app-id` → Edge `--app` → 默认浏览器。APPX 名称先校验。已安装应用由系统或浏览器决定启动页，`--app` 和默认浏览器直接使用传入地址。
+- 配置了 `pwa_app_id` 时，在 Edge 的 `Web Applications` 下按完整 ID 或 `_crx_<ID>` 查找应用目录。优先选择 `Default`，再按目录名顺序检查 `Profile*`。用匹配的配置目录名启动 `--app-id`，找不到时使用 `Default` 打开 `--app=<地址>`。
 - SillyTavern 和未知项目跳过 Luker 的 APPX 和 Edge 应用 ID。沉浸模式直接向 Edge `--app` 传入当前地址，失败时回退默认浏览器。普通模式直接使用默认浏览器。
 
 **关闭/退出**

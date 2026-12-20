@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -209,38 +210,6 @@ class OpenAsPwaRoutingTests(unittest.TestCase):
         self.assertEqual(open_appx.call_args_list[1].args, (VALID_FAMILY_NAME, "LukerApp"))
         find_edge.assert_not_called()
 
-    def test_edge_app_id_is_used_when_pwa_is_installed(self):
-        config = pwa_config(pwa_app_id="test-app-id")
-        with (
-            patch.object(browser, "config", config),
-            patch.object(browser, "discover_luker_appx", return_value=None),
-            patch.object(browser, "find_edge_path", return_value="C:/Edge/msedge.exe"),
-            patch.object(browser, "is_pwa_installed", return_value=True),
-            patch.object(browser.subprocess, "Popen") as popen,
-        ):
-            self.assertTrue(browser.open_as_pwa("http://127.0.0.1:8000"))
-
-        self.assertEqual(
-            popen.call_args.args[0],
-            ["C:/Edge/msedge.exe", "--app-id=test-app-id", "--profile-directory=Default"],
-        )
-
-    def test_edge_app_url_is_used_when_pwa_is_not_installed(self):
-        config = pwa_config(pwa_app_id="test-app-id")
-        with (
-            patch.object(browser, "config", config),
-            patch.object(browser, "discover_luker_appx", return_value=None),
-            patch.object(browser, "find_edge_path", return_value="C:/Edge/msedge.exe"),
-            patch.object(browser, "is_pwa_installed", return_value=False),
-            patch.object(browser.subprocess, "Popen") as popen,
-        ):
-            self.assertTrue(browser.open_as_pwa("http://127.0.0.1:8000"))
-
-        self.assertEqual(
-            popen.call_args.args[0],
-            ["C:/Edge/msedge.exe", "--app=http://127.0.0.1:8000", "--profile-directory=Default"],
-        )
-
     def test_no_edge_returns_false_without_starting_process(self):
         config = pwa_config()
         with (
@@ -331,34 +300,50 @@ class FindEdgePathTests(unittest.TestCase):
             self.assertIsNone(browser.find_edge_path())
 
 
-class PwaInstalledTests(unittest.TestCase):
-    def test_finds_default_profile(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / "Default" / "Web Applications" / "LukerApp").mkdir(parents=True)
-            with patch.object(browser.os.path, "expandvars", return_value=temp):
-                self.assertTrue(browser.is_pwa_installed("LukerApp"))
+class EdgePwaProfileTests(unittest.TestCase):
+    def setUp(self):
+        local = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=local))
+        self.user_data = Path(local) / "Microsoft" / "Edge" / "User Data"
 
-    def test_finds_numbered_profile(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / "Profile 1" / "Web Applications" / "LukerApp").mkdir(parents=True)
-            with patch.object(browser.os.path, "expandvars", return_value=temp):
-                self.assertTrue(browser.is_pwa_installed("LukerApp"))
+    def install(self, profile, directory="_crx_LukerApp"):
+        (self.user_data / profile / "Web Applications" / directory).mkdir(parents=True)
 
-    def test_missing_app_returns_false(self):
+    def assert_edge_launch(self, target, profile):
         with (
-            tempfile.TemporaryDirectory() as temp,
-            patch.object(browser.os.path, "expandvars", return_value=temp),
+            patch.object(browser, "config", pwa_config(pwa_app_id="LukerApp")),
+            patch.object(browser, "discover_luker_appx", return_value=None),
+            patch.object(browser, "find_edge_path", return_value="C:/Edge/msedge.exe"),
+            patch.object(browser.subprocess, "Popen") as popen,
         ):
-            self.assertFalse(browser.is_pwa_installed("LukerApp"))
+            self.assertTrue(browser.open_as_pwa("http://127.0.0.1:8000"))
+        popen.assert_called_once()
+        self.assertEqual(
+            popen.call_args.args[0],
+            ["C:/Edge/msedge.exe", target, f"--profile-directory={profile}"],
+        )
 
-    def test_unreadable_edge_directory_returns_false(self):
-        with (
-            patch.object(Path, "exists", return_value=True),
-            patch.object(Path, "iterdir", side_effect=PermissionError("denied")),
-        ):
+    def test_launch_uses_profile_with_the_configured_app(self):
+        self.install("Default", "_crx_LukerAppBackup")
+        self.install("Profile 1")
+        self.assertTrue(browser.is_pwa_installed("LukerApp"))
+        self.assert_edge_launch("--app-id=LukerApp", "Profile 1")
+
+    def test_default_wins_when_multiple_profiles_have_the_app(self):
+        self.install("Profile 1")
+        self.install("Default", "LukerApp")
+        self.assert_edge_launch("--app-id=LukerApp", "Default")
+
+    def test_missing_app_uses_url(self):
+        self.install("Profile 1", "OtherApp")
+        self.assertFalse(browser.is_pwa_installed("LukerApp"))
+        self.assert_edge_launch("--app=http://127.0.0.1:8000", "Default")
+
+    def test_unreadable_edge_directory_uses_url(self):
+        self.install("Default")
+        with patch.object(Path, "iterdir", side_effect=PermissionError("denied")):
             self.assertFalse(browser.is_pwa_installed("LukerApp"))
+            self.assert_edge_launch("--app=http://127.0.0.1:8000", "Default")
 
 
 class OpenInBrowserFallbackTests(unittest.TestCase):
@@ -377,7 +362,7 @@ class OpenInBrowserFallbackTests(unittest.TestCase):
             edge.assert_called_with(url)
             discover.assert_not_called()
 
-    def test_sillytavern_uses_session_url_even_with_registered_luker_apps(self):
+    def test_non_luker_sessions_skip_registered_luker_apps_and_profiles(self):
         url = "http://127.0.0.1:8123"
         config = pwa_config(pwa_appx_family_name=VALID_FAMILY_NAME, pwa_app_id="luker-id")
         with (
@@ -385,22 +370,26 @@ class OpenInBrowserFallbackTests(unittest.TestCase):
             patch.object(browser, "is_appx_installed", return_value=True) as appx,
             patch.object(browser, "discover_luker_appx") as discover,
             patch.object(browser, "open_as_appx") as open_appx,
-            patch.object(browser, "is_pwa_installed", return_value=True) as installed,
+            patch.object(browser, "_find_pwa_profile", return_value="Profile 1") as find_profile,
             patch.object(browser, "find_edge_path", return_value="C:/Edge/msedge.exe"),
             patch.object(browser.subprocess, "Popen") as popen,
             patch("webbrowser.open") as open_browser,
         ):
-            self.assertTrue(browser.open_in_browser(url, project=ProjectProfile.SILLYTAVERN))
+            for project in (ProjectProfile.SILLYTAVERN, ProjectProfile.UNKNOWN):
+                with self.subTest(project=project):
+                    popen.reset_mock()
+                    self.assertTrue(browser.open_in_browser(url, project=project))
+                    popen.assert_called_once()
+                    self.assertEqual(
+                        popen.call_args.args[0],
+                        ["C:/Edge/msedge.exe", f"--app={url}", "--profile-directory=Default"],
+                    )
 
         config.get_browser_target.assert_not_called()
         appx.assert_not_called()
         discover.assert_not_called()
         open_appx.assert_not_called()
-        installed.assert_not_called()
-        self.assertEqual(
-            popen.call_args.args[0],
-            ["C:/Edge/msedge.exe", f"--app={url}", "--profile-directory=Default"],
-        )
+        find_profile.assert_not_called()
         open_browser.assert_not_called()
 
     def test_sillytavern_edge_failure_falls_back_to_same_url(self):

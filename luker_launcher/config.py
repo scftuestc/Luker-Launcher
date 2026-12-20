@@ -257,9 +257,9 @@ class Config:
     def pwa_app_id(self) -> str | None:
         """Edge PWA 应用 ID（可选，用于 --app-id 启动模式）
 
-        安装 Luker PWA 后，可在 Edge 的
-        %LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Web Applications
-        目录下找到对应的应用 ID。
+        在安装 Luker PWA 的 Edge 配置文件（如 Default 或 Profile 1）下查看
+        %LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\<配置文件>\\Web Applications。
+        若应用目录名带有 _crx_ 前缀，填写前缀后的应用 ID。
         """
         return self._config.get('pwa_app_id')
 

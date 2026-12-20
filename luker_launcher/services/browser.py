@@ -50,33 +50,34 @@ def find_edge_path() -> str | None:
     return None
 
 
-def is_pwa_installed(app_id: str) -> bool:
-    """通过 Edge 的 PWA 数据目录判断指定 App ID 是否已安装。"""
+def _find_pwa_profile(app_id: str) -> str | None:
+    """返回安装该应用的 Edge 配置目录名，优先 Default。"""
     edge_user_data = Path(os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\User Data"))
+    # 兼容纯 ID 和 _crx_ 前缀目录，避免相似 ID 抢先命中其他配置文件。
+    app_dirs = {app_id, f"_crx_{app_id}"}
+
+    def has_app(profile: Path) -> bool:
+        apps = profile / "Web Applications"
+        return apps.is_dir() and any(
+            item.name in app_dirs and item.is_dir() for item in apps.iterdir()
+        )
 
     try:
-        # 检查 Default 配置文件中的 Web Applications
-        web_app_dir = edge_user_data / "Default" / "Web Applications"
-
-        if web_app_dir.exists():
-            for item in web_app_dir.iterdir():
-                if item.is_dir() and app_id in item.name:
-                    return True
-
-        # 也检查其他可能的配置文件
-        if edge_user_data.exists():
-            for profile_dir in edge_user_data.iterdir():
-                if profile_dir.is_dir() and profile_dir.name.startswith("Profile"):
-                    web_app_dir = profile_dir / "Web Applications"
-                    if web_app_dir.exists():
-                        for item in web_app_dir.iterdir():
-                            if item.is_dir() and app_id in item.name:
-                                return True
+        if has_app(edge_user_data / "Default"):
+            return "Default"
+        for profile in sorted(edge_user_data.glob("Profile*")):
+            if has_app(profile):
+                return profile.name
     except OSError as e:
         # Edge 正在运行或配置目录受 ACL 限制时，直接回退到 --app 模式
         logger.warning("读取 Edge PWA 目录失败: %s", e)
 
-    return False
+    return None
+
+
+def is_pwa_installed(app_id: str) -> bool:
+    """通过 Edge 的 PWA 数据目录判断指定 App ID 是否已安装。"""
+    return _find_pwa_profile(app_id) is not None
 
 
 def is_valid_appx_family_name(family_name: str) -> bool:
@@ -244,16 +245,18 @@ def _open_edge_app(url: str, app_id: str | None = None) -> bool:
         logger.warning("未找到 Edge 浏览器")
         return False
 
-    if app_id and is_pwa_installed(app_id):
+    profile = _find_pwa_profile(app_id) if app_id else None
+    if profile:
         target = f"--app-id={app_id}"
         logger.info("使用 --app-id 模式启动")
     else:
+        profile = "Default"
         target = f"--app={url}"
         logger.info("使用 --app 模式启动")
 
     try:
         subprocess.Popen(
-            [edge_path, target, "--profile-directory=Default"],
+            [edge_path, target, f"--profile-directory={profile}"],
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
