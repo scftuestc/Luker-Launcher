@@ -6,11 +6,11 @@
 
 - **分支**：当前 `ai-gijika`，从 v5.0 基线 `98628b6` 开发，未推送。`main` 保持该发布提交。
 - **质量**：1003 tests / 79% / `ruff`+`mypy` 门禁通过；`APP_VERSION = 5.0`。
-- **最近完成**：统一开发日志的追加位置。证据见 [`DEV-20261220-32`](current.md#dev-20261220-32)。
+- **最近完成**：明确开发与发布分工，区分 v5.0 和开发版能力。证据见 [`DEV-20261220-33`](current.md#dev-20261220-33)。
 - **待确认**：TODO-14 系统明暗跟随；v5.0 仅完成 100% 截图复核，125%/150% 实机验收留待发布后补做。
 - **产品边界**：不恢复旧立绘/配色、旧主题或色块预览；GCL、悬停放大、座右铭、日志窗口缩放见 ADR-08/10/11/09。日志立绘当前不启用，资产与渲染代码保留。
 - **工作区**：`UI Design/` 由 `.gitignore` 忽略；`launcher_config.json` 不得用于测试。验收 exe 仅保留在本地，不作为发布产物。
-- **下一条日志**：`DEV-20261220-33`。ID 分配规则见 [`README.md`](README.md)。
+- **下一条日志**：`DEV-20261220-34`。ID 分配规则见 [`README.md`](README.md)。
 
 ## 2. 活跃 OPEN
 
@@ -54,10 +54,11 @@ TODO-39 已完成，见 [回滚保护](archive/11-update-process-log-2026-12-19.
 
 ## 4. 发布检查
 
-1. 用户确认发布与目标版本；同步 `config.APP_VERSION` 和 `version_info.txt`。
-2. `check.bat`、`build.bat` 通过，检查 `_MEIPASS` 资源。
-3. 按 [`06-testing.md`](../handbook/06-testing.md) 做 100/125/150% 和双屏冒烟；真实更新只用一次性副本。
-4. 打标签/发布前再次确认；默认不推送。
+1. 确认 `ai-gijika` 开发测试完成，待合并提交已通过完整 `check.bat`。按 [`AGENTS.md`](../../AGENTS.md) 获得合并授权后，将 `ai-gijika` 快进合入 `main`。
+2. 用户确认发布与目标版本后，在 `main` 同步 `config.APP_VERSION`、`version_info.txt` 和 README 的版本、下载链接、功能说明及开发版标注。
+3. 对发布版本运行 `check.bat` 和 `build.bat`，检查 `_MEIPASS` 资源。
+4. 按 [`06-testing.md`](../handbook/06-testing.md) 做 100/125/150% 和双屏冒烟。真实更新只用一次性副本。
+5. 打标签或发布前再次确认，默认不推送。
 
 ## 5. 历史入口与勘误
 

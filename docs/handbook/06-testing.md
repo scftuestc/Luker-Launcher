@@ -22,7 +22,7 @@ python -m unittest -q tests.test_core_version tests.test_version_sources tests.t
 check.bat
 ```
 
-合并到 `main` 前运行完整的 `check.bat`。依次执行格式检查、lint、mypy、Git 和 Node 可用性检查、coverage 下的 unittest 和覆盖率报告。任一步失败返回非零。覆盖率门槛见 `pyproject.toml` 的 `fail_under`，文档校验由 `tests/test_docs.py` 调用 `docs/tools/check_docs.py`。
+合入 `main` 前，在 `ai-gijika` 的待合并提交上运行完整的 `check.bat`。依次执行格式检查、lint、mypy、Git 和 Node 可用性检查、coverage 下的 unittest 和覆盖率报告。任一步失败返回非零。覆盖率门槛见 `pyproject.toml` 的 `fail_under`，文档校验由 `tests/test_docs.py` 调用 `docs/tools/check_docs.py`。
 
 日常可单独运行 `python -m unittest discover -s tests -q`。缺 Git 或 Node 时会跳过相应集成用例，查看输出中的 `skipped` 数量。合并前需在工具齐全的环境完成检查。
 

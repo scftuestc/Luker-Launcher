@@ -4,9 +4,11 @@
 
 常驻系统托盘的 Luker 启动器：**一键启停**、**实时日志**、**自动打开页面**。
 
-**v5.0** · [下载最新版](../../releases/latest) · [版本对比](../../compare/v4.0...v5.0)
+**已发布 v5.0** · [下载最新版](../../releases/latest) · [版本对比](../../compare/v4.0...v5.0)
 
 </div>
+
+> 本页同时介绍 `ai-gijika` 分支的开发进展。标有「开发版」的功能尚未随 v5.0 发布。使用下载的 exe 时，请参阅 [v5.0 使用说明](https://github.com/scftuestc/Luker-Launcher/blob/v5.0/README.md)。
 
 ---
 
@@ -35,7 +37,7 @@
 - 双击运行，无需安装；配置 `launcher_config.json` 生成在 exe 同目录（模板见 `launcher_config.example.json`）。
 - 被 SmartScreen 拦截时，点“更多信息” → “仍要运行”。
 
-**运行要求**：Windows 10 / 11，已安装 Node.js 和 [Luker](https://github.com/funnycups/Luker) 或 SillyTavern。
+**v5.0 运行要求**为 Windows 10 / 11、Node.js 和 [Luker](https://github.com/funnycups/Luker)。开发版还支持 SillyTavern。
 
 ---
 
@@ -67,25 +69,34 @@
 - 🚪 关闭日志窗口时的行为
 - 📁 Luker 管理（启动路径与版本）
 
-### 使用 SillyTavern
+### 使用 SillyTavern（开发版）
 
 在设置的 **Luker 管理** 中选择含 `Start.bat` 和 `server.js` 的 SillyTavern 根目录，重启服务后生效。首次使用如提示缺少启动依赖，请在该目录运行一次 `Start.bat`，等安装完成后关闭它启动的服务，再从启动器启动。
 
-- 支持启动、停止、重启、日志和打开页面。SillyTavern 使用 `SILLYTAVERN_PORT` 或配置文件的端口，忽略 `LUKER_PORT`。
-- 启动器按项目默认的块式 `config.yaml` 读取 `ssl.enabled` 和 `protocol`。用 `browserLaunch.hostname` 和 `browserLaunch.port` 指定浏览器地址，启动器仍在本机服务端口检查就绪。HTTPS 证书需受信任并匹配探测地址。
+- 支持启动、停止、重启、查看日志和打开页面。
 - 沉浸模式使用 Edge 应用窗口，失败时用默认浏览器。已注册的 Luker 应用只用于 Luker。
 - 版本管理仅适用于 `package.json` 包名为 `@funnycups/luker` 的项目。SillyTavern 请使用自身的更新方式，启动器不会为其安装 Luker 的 SQLite 扩展。
 
+### 服务端口与浏览器地址（开发版）
+
+Luker 优先使用 `LUKER_PORT`，其次使用 `SILLYTAVERN_PORT`。SillyTavern 只读取后者。未设置适用的环境变量时，两者都使用 `config.yaml` 的顶层 `port`。
+
+两个项目均支持 HTTPS 和 IPv6 回环探测。启动器按项目默认的块式 `config.yaml` 读取 `ssl.enabled` 和 `protocol`。可用 `browserLaunch.hostname` 和 `browserLaunch.port` 单独指定浏览器地址，启动器仍在本机服务端口检查就绪。HTTPS 证书需受信任并匹配探测地址。
+
 ### Luker 版本管理
 
-设置 → **Luker 管理** 可检查并切换版本：
+v5.0 和开发版均可在 **设置 → Luker 管理** 中检查并切换到正式版或默认分支的最新提交。
 
-- 显示当前版本、最新正式 Release 和默认分支最新提交；完整哈希写入日志窗口，检查结果在本次运行期间保留。
-- 更新要求 Git 克隆的安装目录、Git 和 npm。点击“检查更新”时查询 GitHub 和获取远端版本，确认更新时再次核对所选标签或分支。若当前提交、分支或目标已变化，请重新检查。
+- 更新要求 Git 克隆的安装目录、Git 和 npm。点击“检查更新”后可查看当前版本和两个更新目标，完整哈希写入日志窗口。检查结果在本次运行期间保留。
+- 更新前请保存本地改动。已跟踪文件有未提交修改时会中止更新。
+- 代码版本变化时按 `Start.bat` 的 npm 参数安装依赖。若 `better-sqlite3` 原生模块缺失，再执行 `npm run storage:install-sqlite`。成功后按原运行状态重启，安装失败会尝试回滚。
+
+#### 更新渠道与恢复保护（开发版）
+
+- 确认更新时再次核对所选标签或分支。若当前提交、分支或目标已变化，请重新检查。
 - 与 Luker 内置更新器一样，启动器支持从默认分支或带有效版本标签的分离头更新。如果当前在自定义分支或没有版本标签的分离头，请先保留本地改动和提交，再手动切回默认分支。领先远端或历史分叉时会暂停自动更新。
 - 选择正式版会检出对应标签，保留本地分支。选择最新提交会切回并快进默认分支，缺少时会创建该分支并跟踪 `origin`。如果当前标签已经指向最新提交，只切换分支，跳过依赖安装。
-- 如果通过 `Start.bat` 等方式另行启动了 Luker，请先停止该实例。启动器只会停止自己管理的进程。发现目标端口被占用、同目录外部服务或已跟踪文件有未提交修改时会中止更新。
-- 代码版本变化时按 `Start.bat` 的 npm 参数安装依赖。若 `better-sqlite3` 原生模块缺失，再执行 `npm run storage:install-sqlite`。完成后按原运行状态重启。
+- 如果通过 `Start.bat` 等方式另行启动了 Luker，请先停止该实例。启动器只会停止自己管理的进程。发现外部进程占用目标端口或同目录有外部服务时会中止更新。
 - 安装失败会在工作区仍干净、版本与进程状态可确认时尝试恢复原代码和依赖。启动器不会强制重置工作区或清理未跟踪文件。若提示需手动检查，请先保留本地改动，核对版本、依赖和运行状态后再启动。
 
 ### 配置文件
@@ -94,7 +105,7 @@
 
 | 键 | 说明 |
 | :--- | :--- |
-| `luker_path` | Luker 或 SillyTavern 启动根目录（含 `Start.bat` 和 `server.js`） |
+| `luker_path` | 含 `Start.bat` 和 `server.js` 的 Luker 根目录，开发版也可选择 SillyTavern 根目录 |
 | `use_pwa_mode` | 沉浸应用模式（PWA） |
 | `blur_enabled` | 毛玻璃效果（万象白主题固定关闭） |
 | `close_behavior` | `ask` 询问 / `tray` 隐藏到托盘 / `exit` 退出 |
